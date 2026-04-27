@@ -1,0 +1,44 @@
+extends Resource
+class_name MapData
+## MapData holds everything that defines one map in a VTT session.
+##
+## It is a Resource so it can be saved/loaded from disk in a later version.
+## The fog field is kept separate (FogData) so fog state can be reset
+## without recreating the whole map.
+
+@export var name: String = "Unnamed Map"
+
+## Path to the map image file (res:// or user://).
+@export_file("*.png", "*.jpg", "*.jpeg", "*.webp") var image_path: String = ""
+
+## Width and height of one grid square in pixels on the source image.
+## Example: if the map image was drawn at 70px per inch and the grid
+## is 1" squares, set this to 70.
+@export var grid_cell_px: int = 70
+
+## Explicit column count. 0 = auto-calculated from (image_width - grid_offset_x) / grid_cell_px.
+@export var grid_columns: int = 0
+
+## Explicit row count. 0 = auto-calculated from (image_height - grid_offset_y) / grid_cell_px.
+@export var grid_rows: int = 0
+
+## Horizontal pixel offset of the grid origin from the image left edge.
+@export var grid_offset_x: int = 0
+
+## Vertical pixel offset of the grid origin from the image top edge.
+@export var grid_offset_y: int = 0
+
+## Fog state for this specific map. Each map carries its own fog.
+## Initialized in _init() rather than inline to avoid script loading order issues:
+## if map_data.gd is parsed before fog_data.gd, FogData is not yet registered.
+var fog: FogData
+
+func _init() -> void:
+	fog = FogData.new()
+
+## Zoom level last used on the player window for this map.
+## Stored here so switching tabs restores the previous zoom.
+var player_zoom: float = 1.0
+
+## Offset (pan position) for the player window on this map.
+var player_offset: Vector2 = Vector2.ZERO
