@@ -1,0 +1,226 @@
+class_name ProjectFile
+## Handles ZIP-based .yavtt project file serialization.
+##
+## Save: writes project.json + copies asset files into a ZIPPacker archive.
+## Load: reads project.json from a ZIPReader, reconstructs Session state.
+##
+## All methods are static — no instance is needed.
+## Returns "" on success, an error message string on failure.
+
+const VERSION := "1"
+const TMP_DIR := "user://tmp_project_assets"
+
+# --- Save ---
+
+static func save(path: String, session: Node) -> String:
+	var packer := ZIPPacker.new()
+	var err := packer.open(path)
+	if err != OK:
+		return "Could not open '%s' for writing: %s" % [path, error_string(err)]
+
+	var json_dict := {
+		"version": VERSION,
+		"player_map_index": session.player_map_index,
+		"maps": [],
+		"players": [],
+		"audio": [],
+	}
+
+	# --- Maps ---
+	for map in session.maps:
+		var map_entry := {
+			"id": map.map_id,
+			"name": map.name,
+			"image": "",
+			"grid": {
+				"cell_size_px": map.grid_cell_px,
+				"columns": map.grid_columns,
+				"rows": map.grid_rows,
+				"offset_x": map.grid_offset_x,
+				"offset_y": map.grid_offset_y,
+			},
+			"fog": [],
+		}
+		if map.image_path != "":
+			var basename: String = map.image_path.get_file()
+			var zip_key: String = "maps/" + basename
+			map_entry["image"] = zip_key
+			var write_err := _write_file_to_zip(packer, map.image_path, zip_key)
+			if write_err != "":
+				packer.close()
+				return write_err
+		for cell in map.fog.all_hidden_cells():
+			map_entry["fog"].append([cell.x, cell.y])
+		json_dict["maps"].append(map_entry)
+
+	# --- Players ---
+	for player in session.players:
+		var pos_dict := {}
+		for map_id in player.positions:
+			var cell: Vector2i = player.positions[map_id]
+			pos_dict[map_id] = [cell.x, cell.y]
+		var player_entry := {
+			"id": player.id,
+			"name": player.player_name,
+			"token": "",
+			"always_visible": player.always_visible,
+			"token_color": [player.token_color.r, player.token_color.g, player.token_color.b],
+			"positions": pos_dict,
+		}
+		if player.token_path != "":
+			var basename: String = player.token_path.get_file()
+			var zip_key: String = "tokens/" + basename
+			player_entry["token"] = zip_key
+			var write_err := _write_file_to_zip(packer, player.token_path, zip_key)
+			if write_err != "":
+				packer.close()
+				return write_err
+		json_dict["players"].append(player_entry)
+
+	# --- Audio ---
+	for track in session.audio_tracks:
+		var audio_entry := {
+			"label": track.label,
+			"file": "",
+			"volume": track.volume,
+			"is_playing": track.is_playing,
+		}
+		if track.audio_path != "":
+			var basename: String = track.audio_path.get_file()
+			var zip_key: String = "audio/" + basename
+			audio_entry["file"] = zip_key
+			var write_err := _write_file_to_zip(packer, track.audio_path, zip_key)
+			if write_err != "":
+				packer.close()
+				return write_err
+		json_dict["audio"].append(audio_entry)
+
+	# --- Write project.json ---
+	var json_str := JSON.stringify(json_dict, "\t")
+	packer.start_file("project.json")
+	packer.write_file(json_str.to_utf8_buffer())
+	packer.close_file()
+	packer.close()
+	return ""
+
+# --- Load ---
+
+static func load_file(path: String, session: Node) -> String:
+	var reader := ZIPReader.new()
+	var err := reader.open(path)
+	if err != OK:
+		return "Could not open '%s': %s" % [path, error_string(err)]
+
+	# Read project.json.
+	if not reader.file_exists("project.json"):
+		reader.close()
+		return "Not a valid .yavtt file: missing project.json"
+
+	var json_bytes := reader.read_file("project.json")
+	var json_str := json_bytes.get_string_from_utf8()
+	var json := JSON.new()
+	var parse_err := json.parse(json_str)
+	if parse_err != OK:
+		reader.close()
+		return "Corrupt project.json: %s" % json.get_error_message()
+
+	var data: Dictionary = json.data
+	if data.get("version", "") != VERSION:
+		reader.close()
+		return "Unsupported project version '%s'" % data.get("version", "?")
+
+	# Ensure temp dir exists.
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(TMP_DIR))
+
+	session.new_project()
+
+	# --- Maps ---
+	for map_data in data.get("maps", []):
+		var map := MapData.new()
+		map.map_id = map_data.get("id", map.map_id)
+		map.name = map_data.get("name", "Unnamed")
+		var grid: Dictionary = map_data.get("grid", {})
+		map.grid_cell_px = int(grid.get("cell_size_px", 70))
+		map.grid_columns = int(grid.get("columns", 0))
+		map.grid_rows = int(grid.get("rows", 0))
+		map.grid_offset_x = int(grid.get("offset_x", 0))
+		map.grid_offset_y = int(grid.get("offset_y", 0))
+		var image_key: String = map_data.get("image", "")
+		if image_key != "" and reader.file_exists(image_key):
+			var extract_path := _extract_asset(reader, image_key)
+			if extract_path != "":
+				map.image_path = extract_path
+		for pair in map_data.get("fog", []):
+			map.fog.set_cell(Vector2i(int(pair[0]), int(pair[1])), true)
+		session.maps.append(map)
+		session.map_added.emit(map)
+
+	# --- Players ---
+	for player_data in data.get("players", []):
+		var player := PlayerData.new()
+		player.id = player_data.get("id", player.id)
+		player.player_name = player_data.get("name", "Player")
+		player.always_visible = player_data.get("always_visible", true)
+		var token_key: String = player_data.get("token", "")
+		if token_key != "" and reader.file_exists(token_key):
+			var extract_path := _extract_asset(reader, token_key)
+			if extract_path != "":
+				player.token_path = extract_path
+		var color_arr: Array = player_data.get("token_color", [])
+		if color_arr.size() == 3:
+			player.token_color = Color(float(color_arr[0]), float(color_arr[1]), float(color_arr[2]), 1.0)
+		for map_id in player_data.get("positions", {}):
+			var pair: Array = player_data["positions"][map_id]
+			player.positions[map_id] = Vector2i(int(pair[0]), int(pair[1]))
+		session.players.append(player)
+		session.player_added.emit(player)
+
+	# --- Audio ---
+	for audio_data in data.get("audio", []):
+		var track := AudioTrackData.new()
+		track.label = audio_data.get("label", "")
+		track.volume = float(audio_data.get("volume", 0.8))
+		track.is_playing = bool(audio_data.get("is_playing", false))
+		var audio_key: String = audio_data.get("file", "")
+		if audio_key != "" and reader.file_exists(audio_key):
+			var extract_path := _extract_asset(reader, audio_key)
+			if extract_path != "":
+				track.audio_path = extract_path
+		session.audio_tracks.append(track)
+
+	reader.close()
+
+	# Restore player map index via the proper method so player_map_changed is emitted.
+	var pmi: int = int(data.get("player_map_index", -1))
+	if pmi >= 0 and pmi < session.maps.size():
+		session.set_player_map(pmi)
+
+	# Switch master to first map.
+	if not session.maps.is_empty():
+		session.switch_master_map(0)
+
+	return ""
+
+# --- Helpers ---
+
+static func _write_file_to_zip(packer: ZIPPacker, os_path: String, zip_key: String) -> String:
+	var bytes := FileAccess.get_file_as_bytes(os_path)
+	if bytes.is_empty() and not FileAccess.file_exists(os_path):
+		return "Asset not found: '%s'" % os_path
+	var err := packer.start_file(zip_key)
+	if err != OK:
+		return "ZIP write error for '%s': %s" % [zip_key, error_string(err)]
+	packer.write_file(bytes)
+	packer.close_file()
+	return ""
+
+static func _extract_asset(reader: ZIPReader, zip_key: String) -> String:
+	var bytes := reader.read_file(zip_key)
+	var local_path := TMP_DIR.path_join(zip_key.get_file())
+	var f := FileAccess.open(local_path, FileAccess.WRITE)
+	if f == null:
+		push_warning("ProjectFile: could not extract '%s' to '%s'" % [zip_key, local_path])
+		return ""
+	f.store_buffer(bytes)
+	f.close()
+	return ProjectSettings.globalize_path(local_path)

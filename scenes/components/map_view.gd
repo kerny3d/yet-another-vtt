@@ -16,21 +16,34 @@ class_name MapView
 ## Pan and zoom are applied to this node's position and scale.
 ## The viewport container above this node clips the visible region.
 
+enum FogTool { NONE, PAINT_SINGLE, ERASE_SINGLE, PAINT_AREA, ERASE_AREA }
+
 @export var fog_render_mode: FogLayer.RenderMode = FogLayer.RenderMode.MASTER
 
 @onready var _map_sprite: Sprite2D = $MapSprite
 @onready var _grid: GridOverlay = $GridOverlay
 @onready var _token_layer: Node2D = $TokenLayer
 @onready var _fog: FogLayer = $FogLayer
+@onready var _area_drag_overlay: Node2D = $AreaDragOverlay
+
+var active_fog_tool: FogTool = FogTool.NONE
 
 var _cell_px: int = 70
 var _map_size_px: Vector2 = Vector2.ZERO
 var _grid_offset: Vector2 = Vector2.ZERO
 
-var _dragging_token: TokenData = null
+var _dragging_player: PlayerData = null
 var _drag_offset: Vector2 = Vector2.ZERO
+var _drag_start_cell: Vector2i = Vector2i(-1, -1)
+
+var _area_drag_active: bool = false
+var _area_drag_start_cell: Vector2i = Vector2i.ZERO
+var _area_drag_end_cell: Vector2i = Vector2i.ZERO
 
 var _panning: bool = false
+
+# Index of the map this view is currently showing (-1 = none).
+var _current_map_index: int = -1
 
 const ZOOM_STEP := 1.1
 const ZOOM_MIN := 0.25
@@ -40,18 +53,45 @@ const TOKEN_SCENE := preload("res://scenes/components/token.tscn")
 
 func _ready() -> void:
 	_fog.render_mode = fog_render_mode
-	Session.map_switched.connect(_on_map_switched)
-	Session.token_added.connect(_on_token_added)
-	Session.token_moved.connect(_on_token_moved)
+	_area_drag_overlay.draw.connect(_draw_area_drag)
 
-	var map := Session.current_map()
-	if map:
-		_load_map(map)
+	if fog_render_mode == FogLayer.RenderMode.MASTER:
+		Session.master_map_switched.connect(_on_map_switched)
+	else:
+		Session.player_map_changed.connect(_on_map_switched)
+
+	Session.player_added.connect(_on_player_added)
+	Session.player_moved.connect(_on_player_moved)
+	Session.fog_rect_changed.connect(_on_fog_rect_changed)
+
+	if fog_render_mode == FogLayer.RenderMode.MASTER:
+		var map := Session.current_map()
+		if map:
+			_current_map_index = Session.master_map_index
+			_load_map(map)
+	else:
+		var idx := Session.player_map_index
+		if idx >= 0 and idx < Session.maps.size():
+			_current_map_index = idx
+			_load_map(Session.maps[idx])
 
 # --- Map loading ---
 
-func _on_map_switched(_index: int, map: MapData) -> void:
+func _on_map_switched(index: int, map: MapData) -> void:
+	_current_map_index = index
+	if map == null:
+		_clear_map()
+		return
 	_load_map(map)
+	if fog_render_mode != FogLayer.RenderMode.MASTER:
+		call_deferred("fit_to_viewport")
+
+func _clear_map() -> void:
+	_map_sprite.texture = null
+	_map_size_px = Vector2.ZERO
+	for child in _token_layer.get_children():
+		child.queue_free()
+	_rebuild_grid()
 
 func _load_map(map: MapData) -> void:
 	position = Vector2.ZERO
@@ -61,19 +101,17 @@ func _load_map(map: MapData) -> void:
 	_fog.cell_size_px = _cell_px
 	_fog.grid_offset = _grid_offset
 
-	# Clear any previous error label.
 	var prev_error := get_node_or_null("LoadError")
 	if prev_error:
 		prev_error.queue_free()
 
 	if map.image_path != "":
-		var tex := load(map.image_path) as Texture2D
+		var tex := _load_texture(map.image_path)
 		if tex:
 			_map_sprite.texture = tex
 			_map_size_px = Vector2(tex.get_width(), tex.get_height())
 			_map_sprite.offset = _map_size_px * 0.5
 		else:
-			# Show a visible error label so the master knows the load failed.
 			_map_sprite.texture = null
 			_map_size_px = Vector2.ZERO
 			var error_label := Label.new()
@@ -83,17 +121,14 @@ func _load_map(map: MapData) -> void:
 
 	_rebuild_grid()
 	_clamp_pan()
-	_rebuild_tokens()
+	_rebuild_players()
 
 func _clamp_pan() -> void:
 	if _map_size_px == Vector2.ZERO:
 		return
 	var vp := Vector2(get_viewport().size)
-	# Effective size accounts for current zoom level.
 	var effective := _map_size_px * scale.x
 	var excess := vp - effective
-	# If the map is wider/taller than the viewport, restrict pan so no empty
-	# space appears at the edges. If the map is smaller, center it.
 	position.x = excess.x * 0.5 if excess.x >= 0.0 else clampf(position.x, excess.x, 0.0)
 	position.y = excess.y * 0.5 if excess.y >= 0.0 else clampf(position.y, excess.y, 0.0)
 
@@ -101,14 +136,15 @@ func _apply_zoom(factor: float, cursor_vp: Vector2) -> void:
 	var new_scale_val := clampf(scale.x * factor, ZOOM_MIN, ZOOM_MAX)
 	if is_equal_approx(new_scale_val, scale.x):
 		return
-	# Keep the point under the cursor fixed in the viewport while zooming.
 	var cursor_local := to_local(cursor_vp)
 	scale = Vector2(new_scale_val, new_scale_val)
 	position = cursor_vp - cursor_local * new_scale_val
 	_clamp_pan()
 
 func _rebuild_grid() -> void:
-	var map := Session.current_map()
+	var map: MapData = null
+	if _current_map_index >= 0 and _current_map_index < Session.maps.size():
+		map = Session.maps[_current_map_index]
 	_grid.cell_size_px = _cell_px
 	_grid.map_size_px = _map_size_px
 	_grid.offset = _grid_offset
@@ -116,44 +152,135 @@ func _rebuild_grid() -> void:
 	_grid.rows = map.grid_rows if map else 0
 	_grid.queue_redraw()
 
-func _rebuild_tokens() -> void:
+func _rebuild_players() -> void:
 	for child in _token_layer.get_children():
 		child.queue_free()
-	for token in Session.tokens:
-		_spawn_token(token)
+	if _current_map_index < 0 or _current_map_index >= Session.maps.size():
+		return
+	var map_id := Session.maps[_current_map_index].map_id
+	for player in Session.players:
+		if player.positions.has(map_id):
+			_spawn_player(player)
 
-# --- Tokens ---
+# --- Players ---
 
-func _on_token_added(token: TokenData) -> void:
-	_spawn_token(token)
+func _on_player_added(player: PlayerData) -> void:
+	if _current_map_index < 0 or _current_map_index >= Session.maps.size():
+		return
+	var map_id := Session.maps[_current_map_index].map_id
+	if player.positions.has(map_id):
+		_spawn_player(player)
 
-func _on_token_moved(token: TokenData) -> void:
+func _on_player_moved(player: PlayerData) -> void:
+	if _current_map_index < 0 or _current_map_index >= Session.maps.size():
+		return
+	var map_id := Session.maps[_current_map_index].map_id
 	for child in _token_layer.get_children():
 		var t := child as TokenNode
-		if t and t.data == token:
-			t.move_to_cell(token.map_position, _cell_px, _grid_offset)
+		if t and t.data == player:
+			t.setup(player, _cell_px)
+			if player.positions.has(map_id):
+				t.move_to_cell(player.positions[map_id], _cell_px, _grid_offset)
 			return
+	# Player had no token on this map yet — spawn one if they now have a position here.
+	if player.positions.has(map_id):
+		_spawn_player(player)
 
-func _spawn_token(token: TokenData) -> void:
+func _on_fog_rect_changed(map_index: int) -> void:
+	if map_index == _current_map_index:
+		_fog.queue_redraw()
+
+func _spawn_player(player: PlayerData) -> void:
+	var map_id := Session.maps[_current_map_index].map_id
 	var node := TOKEN_SCENE.instantiate() as TokenNode
 	_token_layer.add_child(node)
-	node.setup(token, _cell_px)
-	node.move_to_cell(token.map_position, _cell_px, _grid_offset)
+	node.setup(player, _cell_px)
+	node.move_to_cell(player.positions[map_id], _cell_px, _grid_offset)
 
 # --- Grid helpers ---
 
+## Apply updated grid configuration from map without reloading the image or resetting pan/zoom.
+func apply_grid_config(map: MapData) -> void:
+	_cell_px = map.grid_cell_px
+	_grid_offset = Vector2(map.grid_offset_x, map.grid_offset_y)
+	_fog.cell_size_px = _cell_px
+	_fog.grid_offset = _grid_offset
+	_fog.queue_redraw()
+	_rebuild_grid()
+	_rebuild_players()
+
+func _is_valid_drop(cell: Vector2i, map_id: String) -> bool:
+	# Reject if outside map bounds (when explicit grid size is set).
+	if _current_map_index >= 0 and _current_map_index < Session.maps.size():
+		var map := Session.maps[_current_map_index]
+		if map.grid_columns > 0 and (cell.x < 0 or cell.x >= map.grid_columns):
+			return false
+		if map.grid_rows > 0 and (cell.y < 0 or cell.y >= map.grid_rows):
+			return false
+	# Also reject if cell is outside the image area.
+	if _map_size_px != Vector2.ZERO and _cell_px > 0:
+		var max_col := int(_map_size_px.x / _cell_px)
+		var max_row := int(_map_size_px.y / _cell_px)
+		if cell.x < 0 or cell.x >= max_col or cell.y < 0 or cell.y >= max_row:
+			return false
+	# Reject if occupied by another player.
+	for player in Session.players:
+		if player == _dragging_player:
+			continue
+		if player.positions.get(map_id) == cell:
+			return false
+	return true
+
+func _load_texture(path: String) -> Texture2D:
+	if path.begins_with("res://"):
+		return load(path) as Texture2D
+	var image := Image.load_from_file(path)
+	if image == null:
+		return null
+	return ImageTexture.create_from_image(image)
+
 func _fog_cell_at(local_pos: Vector2) -> Vector2i:
-	# floori() handles negative coords correctly; int() would truncate toward zero.
 	return Vector2i(
 		floori((local_pos.x - _grid_offset.x) / _cell_px),
 		floori((local_pos.y - _grid_offset.y) / _cell_px)
 	)
 
+# --- Area drag overlay drawing ---
+
+func _draw_area_drag() -> void:
+	if not _area_drag_active:
+		return
+	var tl := Vector2(
+		_grid_offset.x + min(_area_drag_start_cell.x, _area_drag_end_cell.x) * _cell_px,
+		_grid_offset.y + min(_area_drag_start_cell.y, _area_drag_end_cell.y) * _cell_px
+	)
+	var br := Vector2(
+		_grid_offset.x + (max(_area_drag_start_cell.x, _area_drag_end_cell.x) + 1) * _cell_px,
+		_grid_offset.y + (max(_area_drag_start_cell.y, _area_drag_end_cell.y) + 1) * _cell_px
+	)
+	var rect := Rect2(tl, br - tl)
+	var is_erase := active_fog_tool == FogTool.ERASE_AREA
+	var color := Color(0.2, 0.6, 1.0, 0.35) if not is_erase else Color(1.0, 0.4, 0.2, 0.35)
+	_area_drag_overlay.draw_rect(rect, color)
+	_area_drag_overlay.draw_rect(rect, Color(color.r, color.g, color.b, 0.9), false, 2.0)
+
 # --- Input ---
 
+## Scale and center the map to fill the current viewport exactly (used by player window).
+func fit_to_viewport() -> void:
+	if _map_size_px == Vector2.ZERO:
+		return
+	var vp := Vector2(get_viewport().size)
+	if vp.x == 0.0 or vp.y == 0.0:
+		return
+	var fit: float = min(vp.x / _map_size_px.x, vp.y / _map_size_px.y)
+	scale = Vector2(fit, fit)
+	_clamp_pan()
+
 func _unhandled_input(event: InputEvent) -> void:
-	# Right-click drag and scroll zoom: available in all render modes so
-	# both the master map and the player preview are independently controllable.
+	if fog_render_mode != FogLayer.RenderMode.MASTER:
+		return
+
 	if event is InputEventMouseButton:
 		var mb := event as InputEventMouseButton
 		if mb.button_index == MOUSE_BUTTON_RIGHT:
@@ -175,21 +302,24 @@ func _unhandled_input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 		return
 
-	# Left-click: master-only fog painting and token drag.
 	if fog_render_mode != FogLayer.RenderMode.MASTER:
 		return
 	if _cell_px <= 0:
 		return
 
-	var master := get_tree().root.get_node_or_null("MasterWindow") as MasterWindow
-	if master == null:
-		return
+	if event is InputEventKey:
+		var ke := event as InputEventKey
+		if ke.pressed and ke.keycode == KEY_ESCAPE and _area_drag_active:
+			_area_drag_active = false
+			_area_drag_overlay.queue_redraw()
+			get_viewport().set_input_as_handled()
+			return
 
 	if event is InputEventMouseButton:
 		var mb := event as InputEventMouseButton
 		if mb.button_index == MOUSE_BUTTON_LEFT:
 			if mb.pressed:
-				_handle_left_press(mb.global_position, master)
+				_handle_left_press(mb.global_position)
 			else:
 				_handle_left_release()
 			get_viewport().set_input_as_handled()
@@ -197,52 +327,105 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event is InputEventMouseMotion:
 		var mm := event as InputEventMouseMotion
 		if mm.button_mask & MOUSE_BUTTON_MASK_LEFT:
-			_handle_left_drag(mm.global_position, master)
+			_handle_left_drag(mm.global_position)
 			get_viewport().set_input_as_handled()
 
-func _handle_left_press(global_pos: Vector2, master: MasterWindow) -> void:
+func _handle_left_press(global_pos: Vector2) -> void:
 	var local_pos := to_local(global_pos)
 
-	# Token drag takes priority over fog painting.
-	if not master.fog_tool_active:
-		for child in _token_layer.get_children():
-			var t := child as TokenNode
-			if t == null:
-				continue
-			var half := _cell_px * 0.5
-			var token_center := t.position
-			if (local_pos - token_center).length() <= half:
-				_dragging_token = t.data
-				_drag_offset = local_pos - token_center
-				return
+	match active_fog_tool:
+		FogTool.PAINT_AREA, FogTool.ERASE_AREA:
+			if _map_size_px != Vector2.ZERO:
+				_area_drag_active = true
+				_area_drag_start_cell = _fog_cell_at(local_pos)
+				_area_drag_end_cell = _area_drag_start_cell
+				_area_drag_overlay.queue_redraw()
+			return
+		FogTool.PAINT_SINGLE:
+			if _map_size_px != Vector2.ZERO:
+				Session.paint_fog(_current_map_index, _fog_cell_at(local_pos), true)
+			return
+		FogTool.ERASE_SINGLE:
+			if _map_size_px != Vector2.ZERO:
+				Session.paint_fog(_current_map_index, _fog_cell_at(local_pos), false)
+			return
 
-	# Fog painting.
-	if master.fog_tool_active and _map_size_px != Vector2.ZERO:
-		Session.paint_fog(Session.current_map_index, _fog_cell_at(local_pos), not master.fog_erase_mode)
-
-func _handle_left_drag(global_pos: Vector2, master: MasterWindow) -> void:
-	var local_pos := to_local(global_pos)
-
-	if _dragging_token != null:
-		# Move the visual token node to follow the cursor.
-		for child in _token_layer.get_children():
-			var t := child as TokenNode
-			if t and t.data == _dragging_token:
-				t.position = local_pos - _drag_offset
-				break
+	# No fog tool — try token drag.
+	if _current_map_index < 0 or _current_map_index >= Session.maps.size():
 		return
-
-	if master.fog_tool_active and _map_size_px != Vector2.ZERO:
-		Session.paint_fog(Session.current_map_index, _fog_cell_at(local_pos), not master.fog_erase_mode)
-
-func _handle_left_release() -> void:
-	if _dragging_token == null:
-		return
-	# Find the current visual position and snap to nearest cell.
+	var map_id := Session.maps[_current_map_index].map_id
 	for child in _token_layer.get_children():
 		var t := child as TokenNode
-		if t and t.data == _dragging_token:
-			Session.move_token(_dragging_token, _fog_cell_at(t.position))
+		if t == null:
+			continue
+		var half := _cell_px * 0.5
+		if (local_pos - t.position).length() <= half:
+			_dragging_player = t.data
+			_drag_offset = local_pos - t.position
+			# Record start cell for snap-back on invalid drop.
+			_drag_start_cell = t.data.positions.get(map_id, Vector2i(-1, -1))
+			return
+
+func _handle_left_drag(global_pos: Vector2) -> void:
+	var local_pos := to_local(global_pos)
+
+	match active_fog_tool:
+		FogTool.PAINT_AREA, FogTool.ERASE_AREA:
+			if _area_drag_active:
+				_area_drag_end_cell = _fog_cell_at(local_pos)
+				_area_drag_overlay.queue_redraw()
+			return
+		FogTool.PAINT_SINGLE:
+			if _map_size_px != Vector2.ZERO:
+				Session.paint_fog(_current_map_index, _fog_cell_at(local_pos), true)
+			return
+		FogTool.ERASE_SINGLE:
+			if _map_size_px != Vector2.ZERO:
+				Session.paint_fog(_current_map_index, _fog_cell_at(local_pos), false)
+			return
+
+	if _dragging_player != null:
+		for child in _token_layer.get_children():
+			var t := child as TokenNode
+			if t and t.data == _dragging_player:
+				t.position = local_pos - _drag_offset
+				break
+
+func _handle_left_release() -> void:
+	match active_fog_tool:
+		FogTool.PAINT_AREA, FogTool.ERASE_AREA:
+			if _area_drag_active and _current_map_index >= 0:
+				var tl := Vector2i(
+					min(_area_drag_start_cell.x, _area_drag_end_cell.x),
+					min(_area_drag_start_cell.y, _area_drag_end_cell.y)
+				)
+				var br := Vector2i(
+					max(_area_drag_start_cell.x, _area_drag_end_cell.x),
+					max(_area_drag_start_cell.y, _area_drag_end_cell.y)
+				)
+				var hidden := active_fog_tool == FogTool.PAINT_AREA
+				Session.paint_fog_rect(_current_map_index, tl, br, hidden)
+			_area_drag_active = false
+			_area_drag_overlay.queue_redraw()
+			return
+
+	if _dragging_player == null:
+		return
+	if _current_map_index < 0 or _current_map_index >= Session.maps.size():
+		_dragging_player = null
+		return
+	var map_id := Session.maps[_current_map_index].map_id
+	for child in _token_layer.get_children():
+		var t := child as TokenNode
+		if t and t.data == _dragging_player:
+			var target_cell := _fog_cell_at(t.position)
+			if _is_valid_drop(target_cell, map_id):
+				Session.move_player(_dragging_player, map_id, target_cell)
+			else:
+				# Snap back to original cell.
+				if _drag_start_cell != Vector2i(-1, -1):
+					t.move_to_cell(_drag_start_cell, _cell_px, _grid_offset)
 			break
-	_dragging_token = null
+	_dragging_player = null
 	_drag_offset = Vector2.ZERO
+	_drag_start_cell = Vector2i(-1, -1)

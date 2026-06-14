@@ -10,10 +10,20 @@ config_version=5
 
 [application]
 
-config/name="VTT"
-run/main_scene="uid://l1olsbw2a0x0"
+config/name="Godot VTT"
+run/main_scene="res://scenes/master/master_window.tscn"
 config/features=PackedStringArray("4.6", "Forward Plus")
 config/icon="res://icon.svg"
+
+[autoload]
+
+Session="*res://scripts/autoload/session.gd"
+
+[display]
+
+window/size/viewport_width=1280
+window/size/viewport_height=800
+window/subwindows/embed_subwindows=false
 
 [physics]
 

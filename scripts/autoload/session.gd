@@ -1,0 +1,177 @@
+extends Node
+## Session is the single source of truth for all VTT state.
+##
+## Every other node reads from Session and writes to it through
+## the signals below. This keeps the master UI, the player window,
+## and the fog layer decoupled: none of them know about each other,
+## they only know about Session.
+##
+## Usage:
+##   Session.add_map(my_map_data)
+##   Session.switch_master_map(0)
+##   Session.paint_fog(0, Vector2i(3, 4), true)
+
+signal map_added(map: MapData)
+signal map_removed(index: int)
+signal master_map_switched(index: int, map: MapData)
+signal player_map_changed(index: int, map: MapData)
+signal fog_changed(map_index: int, cell: Vector2i, is_hidden: bool)
+signal fog_rect_changed(map_index: int)
+signal player_added(player: PlayerData)
+signal player_removed(player: PlayerData)
+signal player_moved(player: PlayerData)
+signal project_saved(path: String)
+signal project_loaded()
+signal project_cleared()
+
+var maps: Array[MapData] = []
+var players: Array[PlayerData] = []
+var audio_tracks: Array[AudioTrackData] = []
+var master_map_index: int = -1
+var player_map_index: int = -1
+var project_path: String = ""
+var is_dirty: bool = false
+
+# --- Project lifecycle ---
+
+func new_project() -> void:
+	maps.clear()
+	players.clear()
+	audio_tracks.clear()
+	master_map_index = -1
+	player_map_index = -1
+	project_path = ""
+	is_dirty = false
+	player_map_changed.emit(-1, null)
+	project_cleared.emit()
+
+func save_project(path: String) -> void:
+	var err := ProjectFile.save(path, self)
+	if err != "":
+		push_error("Session.save_project: %s" % err)
+		return
+	project_path = path
+	is_dirty = false
+	project_saved.emit(path)
+
+func load_project(path: String) -> void:
+	var err := ProjectFile.load_file(path, self)
+	if err != "":
+		push_error("Session.load_project: %s" % err)
+		return
+	project_path = path
+	is_dirty = false
+	project_loaded.emit()
+
+func mark_dirty() -> void:
+	is_dirty = true
+
+# --- Map management ---
+
+func add_map(map: MapData) -> void:
+	maps.append(map)
+	mark_dirty()
+	map_added.emit(map)
+	if master_map_index == -1:
+		switch_master_map(0)
+
+func remove_map(index: int) -> void:
+	if index < 0 or index >= maps.size():
+		push_error("Session.remove_map: index %d out of range" % index)
+		return
+
+	var player_was_on_removed := (player_map_index == index)
+	var player_was_above_removed := (player_map_index > index)
+	var master_was_on_removed := (master_map_index == index)
+	var master_was_above_removed := (master_map_index > index)
+
+	maps.remove_at(index)
+	mark_dirty()
+	map_removed.emit(index)
+
+	if maps.is_empty():
+		master_map_index = -1
+		set_player_map(-1)
+	else:
+		if master_was_on_removed:
+			master_map_index = mini(index, maps.size() - 1)
+		elif master_was_above_removed:
+			master_map_index -= 1
+
+		if player_was_on_removed:
+			set_player_map(0)
+		elif player_was_above_removed:
+			player_map_index -= 1
+
+func switch_master_map(index: int) -> void:
+	if index < 0 or index >= maps.size():
+		push_error("Session.switch_master_map: index %d out of range" % index)
+		return
+	master_map_index = index
+	master_map_switched.emit(index, maps[index])
+
+func set_player_map(index: int) -> void:
+	if index == -1:
+		player_map_index = -1
+		player_map_changed.emit(-1, null)
+		return
+	if index < 0 or index >= maps.size():
+		push_error("Session.set_player_map: index %d out of range" % index)
+		return
+	player_map_index = index
+	player_map_changed.emit(index, maps[index])
+
+func current_map() -> MapData:
+	if master_map_index < 0 or maps.is_empty():
+		return null
+	return maps[master_map_index]
+
+# --- Fog of war ---
+
+func paint_fog(map_index: int, cell: Vector2i, hidden: bool) -> void:
+	if map_index < 0 or map_index >= maps.size():
+		return
+	maps[map_index].fog.set_cell(cell, hidden)
+	mark_dirty()
+	fog_changed.emit(map_index, cell, hidden)
+
+func paint_fog_rect(map_index: int, top_left: Vector2i, bottom_right: Vector2i, hidden: bool) -> void:
+	if map_index < 0 or map_index >= maps.size():
+		return
+	var fog := maps[map_index].fog
+	for row in range(top_left.y, bottom_right.y + 1):
+		for col in range(top_left.x, bottom_right.x + 1):
+			fog.set_cell(Vector2i(col, row), hidden)
+	mark_dirty()
+	fog_rect_changed.emit(map_index)
+
+func is_fog_hidden(map_index: int, cell: Vector2i) -> bool:
+	if map_index < 0 or map_index >= maps.size():
+		return false
+	return maps[map_index].fog.is_hidden(cell)
+
+# --- Players ---
+
+func add_player(player: PlayerData) -> void:
+	if player.token_color.a == 0.0:
+		var used: Array[Color] = []
+		for p in players:
+			if p.token_color.a > 0.0:
+				used.append(p.token_color)
+		player.token_color = PlayerData.pick_color(used)
+	players.append(player)
+	mark_dirty()
+	player_added.emit(player)
+
+func remove_player(player: PlayerData) -> void:
+	var idx := players.find(player)
+	if idx < 0:
+		return
+	players.remove_at(idx)
+	mark_dirty()
+	player_removed.emit(player)
+
+func move_player(player: PlayerData, map_id: String, cell: Vector2i) -> void:
+	player.positions[map_id] = cell
+	mark_dirty()
+	player_moved.emit(player)

@@ -1,0 +1,12 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scenes/components/token.gd" id="1"]
+
+[node name="Token" type="Node2D"]
+script = ExtResource("1")
+
+[node name="Icon" type="Sprite2D" parent="."]
+
+[node name="Label" type="Label" parent="."]
+offset_top = 20.0
+horizontal_alignment = 1

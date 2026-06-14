@@ -1,0 +1,29 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://scenes/player/player_window.gd" id="1"]
+[ext_resource type="PackedScene" path="res://scenes/components/map_view.tscn" id="2"]
+
+[node name="PlayerWindowContent" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+script = ExtResource("1")
+
+[node name="AspectContainer" type="AspectRatioContainer" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+ratio = 1.7778
+
+[node name="MapContainer" type="SubViewportContainer" parent="AspectContainer"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+stretch = true
+
+[node name="SubViewport" type="SubViewport" parent="AspectContainer/MapContainer"]
+
+[node name="MapView" parent="AspectContainer/MapContainer/SubViewport" instance=ExtResource("2")]
+fog_render_mode = 1
