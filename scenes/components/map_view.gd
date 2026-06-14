@@ -61,6 +61,7 @@ func _ready() -> void:
 		Session.player_map_changed.connect(_on_map_switched)
 
 	Session.player_added.connect(_on_player_added)
+	Session.player_removed.connect(_on_player_removed)
 	Session.player_moved.connect(_on_player_moved)
 	Session.fog_rect_changed.connect(_on_fog_rect_changed)
 
@@ -170,6 +171,17 @@ func _on_player_added(player: PlayerData) -> void:
 	var map_id := Session.maps[_current_map_index].map_id
 	if player.positions.has(map_id):
 		_spawn_player(player)
+
+func _on_player_removed(player: PlayerData) -> void:
+	if _dragging_player == player:
+		_dragging_player = null
+		_drag_offset = Vector2.ZERO
+		_drag_start_cell = Vector2i(-1, -1)
+	for child in _token_layer.get_children():
+		var t := child as TokenNode
+		if t and t.data == player:
+			t.queue_free()
+			return
 
 func _on_player_moved(player: PlayerData) -> void:
 	if _current_map_index < 0 or _current_map_index >= Session.maps.size():
