@@ -78,6 +78,10 @@ As a game master managing multiple maps in one session, I want each map to remem
 - **FR-008**: The player window fog rendering MUST use the same `grid_offset` as the master window so both views are consistent.
 - **FR-009**: Grid configuration changes MUST take effect immediately without requiring a map reload.
 - **FR-010**: Each map's `grid_columns`, `grid_rows`, and `grid_offset` MUST be independent from other maps in the session.
+- **FR-011**: The master window MUST provide a "⚙ Grid" button in the top bar that opens a grid configuration dialog for the currently active map.
+- **FR-012**: The grid configuration dialog MUST expose all five parameters: columns (`grid_columns`), rows (`grid_rows`), offset X (`grid_offset_x`), offset Y (`grid_offset_y`), and cell size (`grid_cell_px`), each as an integer spinbox.
+- **FR-013**: Each spinbox change in the dialog MUST immediately update the current map's `MapData` and refresh the grid, fog, and token positions in real time — no Confirm step is required.
+- **FR-014**: The grid configuration dialog MUST pre-populate all spinboxes with the current map's values each time it is opened.
 
 ### Key Entities
 
@@ -95,11 +99,20 @@ As a game master managing multiple maps in one session, I want each map to remem
 - **SC-003**: Switching between 5 maps with different grid configurations and back restores each map's configuration correctly in 100% of attempts.
 - **SC-004**: Setting `grid_columns = 0` and `grid_rows = 0` produces identical grid output to the current auto-calculation behaviour (no regression).
 - **SC-005**: Negative or out-of-bounds offset and column/row values do not cause application errors or crashes in any of the tested configurations.
+- **SC-006**: Each spinbox change in the grid config dialog produces a visible grid update within 1 frame — no confirm step, no restart.
 
 ## Assumptions
 
-- The grid configuration UI (e.g., spinboxes or input fields in the master side panel) is out of scope for this feature. Values will be set programmatically in `MapData` (e.g., via test maps or future UI feature). The rendering and logic changes are the scope here.
-- The existing `grid_cell_px` field in `MapData` remains the authoritative cell size; this feature does not change how cell size is defined.
+- The existing `grid_cell_px` field in `MapData` remains the authoritative cell size; cell_size_px is also exposed in the grid config dialog.
 - Cell coordinates remain signed integers (`Vector2i`). Negative coordinates are valid and must not be clamped.
 - Fog and token data already stored in the session (from the previous feature) continues to use integer cell coordinates; the offset does not invalidate existing fog or token positions.
 - The player window always mirrors the master's current map and grid configuration; there is no separate grid configuration for the player view.
+- Grid configuration changes take effect live as the master adjusts spinbox values in the dialog — no explicit Confirm step is required.
+
+## Clarifications
+
+### Session 2026-04-27
+
+- Q: How should the master access and edit the grid configuration? → A: Via a dedicated dialog opened by a "⚙ Grid" button in the master top bar.
+- Q: Should the dialog expose all 5 grid parameters (columns, rows, offset_x, offset_y, cell_size_px)? → A: Yes — all 5 parameters are exposed in the dialog.
+- Q: Should grid configuration changes apply live (as the master types) or only when the master confirms the dialog? → A: Live — each spinbox change immediately updates the grid, fog, and token positions. (Amended: initial answer was on-confirm; revised to live.)

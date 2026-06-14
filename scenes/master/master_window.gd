@@ -2,86 +2,251 @@ extends Control
 class_name MasterWindow
 ## MasterWindow is the root scene of the application.
 ##
-## It owns:
-##   - The master's map view (with MASTER-mode fog)
-##   - The tab bar (map selection)
-##   - The audio panel (ambient mixer)
-##   - The calibration panel (projector zoom fine-tuning)
-##   - The player Window node (secondary display output)
-##
-## Layout overview:
-##
-##   ┌─────────────────────────────────────────────┐
-##   │  [TabBar] [+]                               │  ← top bar
-##   ├──────────────────────────┬──────────────────┤
-##   │                          │  AudioPanel      │
-##   │  MapView (MASTER mode)   │  ──────────────  │
-##   │                          │  CalibPanel      │
-##   │                          │  ──────────────  │
-##   │                          │  PlayerPreview   │
-##   └──────────────────────────┴──────────────────┘
+## Layout:
+##   MenuBar (File menu)
+##   TopBar: tabs | players-see combo | fog tools | + Map
+##   Workspace:
+##     LeftPanel: map list | remove map
+##     MapContainer: master MapView
+##     SidePanel: RightPanelTabs (Audio/Grid/Calibration/Players) | PlayerPreview
 
-@onready var _tab_bar: MapTabBar = $VBox/TopBar/MapTabBar
-@onready var _map_container: SubViewportContainer = $VBox/Workspace/MapContainer
-@onready var _side_panel: VBoxContainer = $VBox/Workspace/SidePanel
-@onready var _audio_panel: AudioPanel = $VBox/Workspace/SidePanel/AudioPanel
-@onready var _zoom_spinbox: SpinBox = $VBox/Workspace/SidePanel/ZoomSpinBox
-@onready var _player_window: Window = $PlayerWindow
+@onready var _players_see_combo: OptionButton = $VBox/TopBar/PlayersSeeCombo
 @onready var _fog_paint_btn: Button = $VBox/TopBar/FogPaintButton
 @onready var _fog_erase_btn: Button = $VBox/TopBar/FogEraseButton
+@onready var _fog_area_paint_btn: Button = $VBox/TopBar/FogAreaPaintButton
+@onready var _fog_area_erase_btn: Button = $VBox/TopBar/FogAreaEraseButton
 @onready var _add_map_btn: Button = $VBox/TopBar/AddMapButton
-@onready var _add_token_btn: Button = $VBox/TopBar/AddTokenButton
+@onready var _map_list: ItemList = $VBox/Workspace/LeftPanel/MapList
+@onready var _remove_map_btn: Button = $VBox/Workspace/LeftPanel/RemoveMapButton
+@onready var _master_map_view: MapView = $VBox/Workspace/MapContainer/SubViewport/MapView
+@onready var _preview_map_view: MapView = $VBox/Workspace/SidePanel/PlayerPreviewContainer/PreviewViewport/PreviewMapView
+@onready var _audio_panel: AudioPanel = $VBox/Workspace/SidePanel/RightPanelTabs/Audio/AudioPanel
+@onready var _add_track_btn: Button = $VBox/Workspace/SidePanel/RightPanelTabs/Audio/AddTrackButton
+@onready var _cols_spin: SpinBox = $VBox/Workspace/SidePanel/RightPanelTabs/Grid/GridSettingsPanel/ColumnsSpinBox
+@onready var _rows_spin: SpinBox = $VBox/Workspace/SidePanel/RightPanelTabs/Grid/GridSettingsPanel/RowsSpinBox
+@onready var _offset_x_spin: SpinBox = $VBox/Workspace/SidePanel/RightPanelTabs/Grid/GridSettingsPanel/OffsetXSpinBox
+@onready var _offset_y_spin: SpinBox = $VBox/Workspace/SidePanel/RightPanelTabs/Grid/GridSettingsPanel/OffsetYSpinBox
+@onready var _cell_px_spin: SpinBox = $VBox/Workspace/SidePanel/RightPanelTabs/Grid/GridSettingsPanel/CellSizeSpinBox
+@onready var _player_list_vbox: VBoxContainer = $VBox/Workspace/SidePanel/RightPanelTabs/Players/PlayerScrollContainer/PlayerListVBox
+@onready var _add_player_btn: Button = $VBox/Workspace/SidePanel/RightPanelTabs/Players/AddPlayerButton
+@onready var _file_menu: PopupMenu = $VBox/MenuBar/FileMenu
 @onready var _map_file_dialog: FileDialog = $MapFileDialog
-@onready var _token_file_dialog: FileDialog = $TokenFileDialog
-@onready var _token_name_dialog: AcceptDialog = $TokenNameDialog
-@onready var _token_name_edit: LineEdit = $TokenNameDialog/TokenNameEdit
+@onready var _save_file_dialog: FileDialog = $SaveFileDialog
+@onready var _open_file_dialog: FileDialog = $OpenFileDialog
 @onready var _tab_rename_dialog: AcceptDialog = $TabRenameDialog
 @onready var _tab_rename_edit: LineEdit = $TabRenameDialog/TabRenameEdit
+@onready var _remove_map_dialog: ConfirmationDialog = $RemoveMapDialog
+@onready var _discard_dialog: ConfirmationDialog = $DiscardDialog
+@onready var _error_dialog: AcceptDialog = $ErrorDialog
+@onready var _player_name_dialog: AcceptDialog = $PlayerNameDialog
+@onready var _player_name_edit: LineEdit = $PlayerNameDialog/PlayerAddVBox/PlayerNameEdit
+@onready var _player_token_path_label: Label = $PlayerNameDialog/PlayerAddVBox/PlayerTokenRow/PlayerTokenPathLabel
+@onready var _player_token_browse_btn: Button = $PlayerNameDialog/PlayerAddVBox/PlayerTokenRow/PlayerTokenBrowseBtn
+@onready var _player_token_file_dialog: FileDialog = $PlayerTokenFileDialog
+@onready var _remove_player_dialog: ConfirmationDialog = $RemovePlayerDialog
+@onready var _audio_track_file_dialog: FileDialog = $AudioTrackFileDialog
+@onready var _player_window: Window = $PlayerWindow
 
-var _pending_token_path: String = ""
 var _rename_tab_index: int = -1
-
-var _audio_tracks: Array[AudioTrackData] = []
 var _audio_players: Dictionary = {}
 var _player_window_content: PlayerWindowContent = null
+var _on_discard_confirmed: Callable
 
-var fog_tool_active: bool = false
-var fog_erase_mode: bool = false
+# Tracks UI row nodes per player for dynamic updates (e.g. Place button visibility).
+var _player_rows: Dictionary = {}  # PlayerData → {place_btn: Button, thumb: TextureRect}
+
+# Prevents spurious set_player_map calls: Godot 4 emits item_selected(0) on first add_item.
+var _updating_combo: bool = false
+
+# Pending token path while Add Player dialog is open.
+var _pending_token_path: String = ""
+# Pending player reference while Remove Player dialog is open.
+var _pending_remove_player: PlayerData = null
+# Pending map index for removal confirmation.
+var _pending_remove_map_index: int = -1
+
+var _working_dir: String = ""
 
 const PLAYER_WINDOW_SCENE := preload("res://scenes/player/player_window.tscn")
 
 func _ready() -> void:
-	_setup_audio()
+	_working_dir = _resolve_working_dir()
+	_setup_fog_tool_buttons()
+	_setup_map_management()
+	_setup_grid_spinboxes()
+	_setup_file_menu()
+	_setup_player_panel()
 	_setup_player_window()
-	# Bring the master window back to focus after the player window opens.
-	get_window().grab_focus()
-	_zoom_spinbox.value_changed.connect(set_player_zoom)
-	_fog_paint_btn.toggled.connect(func(on: bool) -> void:
-		if on and _fog_erase_btn.button_pressed:
-			_fog_erase_btn.set_pressed_no_signal(false)
-		fog_tool_active = _fog_paint_btn.button_pressed or _fog_erase_btn.button_pressed
-		fog_erase_mode = _fog_erase_btn.button_pressed)
-	_fog_erase_btn.toggled.connect(func(on: bool) -> void:
-		if on and _fog_paint_btn.button_pressed:
-			_fog_paint_btn.set_pressed_no_signal(false)
-		fog_tool_active = _fog_paint_btn.button_pressed or _fog_erase_btn.button_pressed
-		fog_erase_mode = _fog_erase_btn.button_pressed)
-	_add_map_btn.pressed.connect(func() -> void:
-		_map_file_dialog.popup_centered())
-	_map_file_dialog.file_selected.connect(func(path: String) -> void:
-		_tab_bar.add_map_from_file(path))
-	_add_token_btn.pressed.connect(func() -> void:
-		_token_file_dialog.popup_centered())
-	_token_file_dialog.file_selected.connect(_on_token_file_selected)
-	_token_name_dialog.confirmed.connect(_on_token_name_confirmed)
-	_tab_bar.rename_requested.connect(_on_tab_rename_requested)
+	_setup_audio()
+	_setup_session_signals()
 	_tab_rename_dialog.confirmed.connect(_on_tab_rename_confirmed)
-	_load_test_maps()
+	_players_see_combo.item_selected.connect(_on_players_see_combo_selected)
+	Session.player_map_changed.connect(_on_player_map_changed)
+	get_window().grab_focus()
+	# Intercept window close button; app won't quit until we call get_tree().quit().
+	get_tree().auto_accept_quit = false
 
-func _on_token_file_selected(path: String) -> void:
-	_pending_token_path = path
-	_token_name_edit.text = ""
-	_token_name_dialog.popup_centered()
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_CLOSE_REQUEST:
+		_on_window_close_requested()
+
+# --- Fog tool buttons ---
+
+func _setup_fog_tool_buttons() -> void:
+	var fog_btns := [_fog_paint_btn, _fog_erase_btn, _fog_area_paint_btn, _fog_area_erase_btn]
+	for btn in fog_btns:
+		btn.toggled.connect(func(_on: bool) -> void: _sync_fog_tool())
+
+func _sync_fog_tool() -> void:
+	var active_btn: Button = null
+	for btn in [_fog_paint_btn, _fog_erase_btn, _fog_area_paint_btn, _fog_area_erase_btn]:
+		if btn.button_pressed:
+			if active_btn != null:
+				active_btn.set_pressed_no_signal(false)
+			active_btn = btn
+
+	if active_btn == _fog_paint_btn:
+		_master_map_view.active_fog_tool = MapView.FogTool.PAINT_SINGLE
+	elif active_btn == _fog_erase_btn:
+		_master_map_view.active_fog_tool = MapView.FogTool.ERASE_SINGLE
+	elif active_btn == _fog_area_paint_btn:
+		_master_map_view.active_fog_tool = MapView.FogTool.PAINT_AREA
+	elif active_btn == _fog_area_erase_btn:
+		_master_map_view.active_fog_tool = MapView.FogTool.ERASE_AREA
+	else:
+		_master_map_view.active_fog_tool = MapView.FogTool.NONE
+
+# --- Map management ---
+
+func _setup_map_management() -> void:
+	_add_map_btn.pressed.connect(func() -> void: _map_file_dialog.popup_centered())
+	_map_file_dialog.current_dir = _working_dir.path_join("maps")
+	_map_file_dialog.file_selected.connect(func(path: String) -> void:
+		var map := MapData.new()
+		map.image_path = path
+		map.name = path.get_file().get_basename()
+		Session.add_map(map))
+	_map_list.item_selected.connect(func(idx: int) -> void: Session.switch_master_map(idx))
+	_map_list.item_activated.connect(func(idx: int) -> void:
+		if idx >= 0 and idx < Session.maps.size():
+			_on_tab_rename_requested(idx, Session.maps[idx].name))
+	_remove_map_btn.pressed.connect(_on_remove_map_pressed)
+	_remove_map_dialog.confirmed.connect(_on_remove_map_confirmed)
+
+func _on_remove_map_pressed() -> void:
+	var idx := _map_list.get_selected_items()
+	if idx.is_empty():
+		return
+	_pending_remove_map_index = idx[0]
+	_remove_map_dialog.popup_centered()
+
+func _on_remove_map_confirmed() -> void:
+	if _pending_remove_map_index < 0:
+		return
+	Session.remove_map(_pending_remove_map_index)
+	_pending_remove_map_index = -1
+
+func _setup_session_signals() -> void:
+	Session.map_added.connect(_on_map_added)
+	Session.map_removed.connect(_on_map_removed)
+	Session.master_map_switched.connect(_on_master_map_switched)
+	Session.player_added.connect(_on_player_added_to_session)
+	Session.player_removed.connect(_on_player_removed_from_session)
+	Session.project_cleared.connect(_on_project_cleared)
+	Session.project_loaded.connect(_on_project_loaded)
+
+func _on_map_added(map: MapData) -> void:
+	_updating_combo = true
+	_players_see_combo.add_item(map.name)
+	_updating_combo = false
+	_map_list.add_item(map.name)
+
+func _on_map_removed(index: int) -> void:
+	_updating_combo = true
+	_players_see_combo.remove_item(index)
+	_updating_combo = false
+	_map_list.remove_item(index)
+
+func _on_master_map_switched(index: int, map: MapData) -> void:
+	_sync_grid_spinboxes_to_map(map)
+	_update_place_buttons()
+	if index < _map_list.item_count:
+		_map_list.select(index)
+
+func _on_players_see_combo_selected(index: int) -> void:
+	if not _updating_combo:
+		Session.set_player_map(index)
+
+func _on_player_map_changed(index: int, _map: MapData) -> void:
+	if index < 0:
+		_players_see_combo.select(-1)
+	else:
+		_players_see_combo.select(index)
+
+func _on_project_cleared() -> void:
+	_updating_combo = true
+	_players_see_combo.clear()
+	_updating_combo = false
+	_map_list.clear()
+	_player_rows.clear()
+	for child in _player_list_vbox.get_children():
+		child.queue_free()
+	_stop_all_audio()
+
+func _on_project_loaded() -> void:
+	_updating_combo = true
+	_players_see_combo.clear()
+	_map_list.clear()
+	for map in Session.maps:
+		_players_see_combo.add_item(map.name)
+		_map_list.add_item(map.name)
+	_updating_combo = false
+	_player_rows.clear()
+	for child in _player_list_vbox.get_children():
+		child.queue_free()
+	for player in Session.players:
+		_add_player_row(player)
+	_rebuild_audio()
+	# Restore visual combobox selection (clear() above wiped it; session already has correct index).
+	_players_see_combo.select(Session.player_map_index)
+	if not Session.maps.is_empty():
+		_map_list.select(Session.master_map_index)
+		Session.switch_master_map(Session.master_map_index)
+
+# --- Grid spinboxes ---
+
+func _setup_grid_spinboxes() -> void:
+	for spin in [_cols_spin, _rows_spin, _offset_x_spin, _offset_y_spin, _cell_px_spin]:
+		spin.value_changed.connect(func(_v: float) -> void: _on_grid_spinbox_changed())
+
+func _sync_grid_spinboxes_to_map(map: MapData) -> void:
+	_cols_spin.set_value_no_signal(map.grid_columns)
+	_rows_spin.set_value_no_signal(map.grid_rows)
+	_offset_x_spin.set_value_no_signal(map.grid_offset_x)
+	_offset_y_spin.set_value_no_signal(map.grid_offset_y)
+	_cell_px_spin.set_value_no_signal(map.grid_cell_px)
+
+func _on_grid_spinbox_changed() -> void:
+	var map := Session.current_map()
+	if map == null:
+		return
+	map.grid_columns = int(_cols_spin.value)
+	map.grid_rows = int(_rows_spin.value)
+	map.grid_offset_x = int(_offset_x_spin.value)
+	map.grid_offset_y = int(_offset_y_spin.value)
+	map.grid_cell_px = int(_cell_px_spin.value)
+	Session.mark_dirty()
+	_master_map_view.apply_grid_config(map)
+	# Only propagate grid changes to preview/player when they are showing this same map.
+	if Session.player_map_index == Session.master_map_index:
+		_preview_map_view.apply_grid_config(map)
+		if _player_window_content:
+			var player_map := _player_window_content.get_node_or_null(
+					"AspectContainer/MapContainer/SubViewport/MapView") as MapView
+			if player_map:
+				player_map.apply_grid_config(map)
+
+# --- Tab rename ---
 
 func _on_tab_rename_requested(index: int, current_name: String) -> void:
 	_rename_tab_index = index
@@ -94,29 +259,189 @@ func _on_tab_rename_confirmed() -> void:
 	var new_name := _tab_rename_edit.text.strip_edges()
 	if new_name.is_empty():
 		return
-	_tab_bar.rename_tab(_rename_tab_index, new_name)
+	if _rename_tab_index >= 0 and _rename_tab_index < Session.maps.size():
+		Session.maps[_rename_tab_index].name = new_name
+		Session.mark_dirty()
+	if _rename_tab_index < _players_see_combo.item_count:
+		_players_see_combo.set_item_text(_rename_tab_index, new_name)
+	if _rename_tab_index < _map_list.item_count:
+		_map_list.set_item_text(_rename_tab_index, new_name)
 	_rename_tab_index = -1
 
-func _on_token_name_confirmed() -> void:
-	var name_text := _token_name_edit.text.strip_edges()
+# --- Player panel ---
+
+func _setup_player_panel() -> void:
+	_add_player_btn.pressed.connect(_on_add_player_pressed)
+	_player_name_dialog.confirmed.connect(_on_player_name_confirmed)
+	_player_token_browse_btn.pressed.connect(func() -> void:
+		_player_token_file_dialog.popup_centered())
+	_player_token_file_dialog.file_selected.connect(_on_player_token_selected)
+	_remove_player_dialog.confirmed.connect(_on_remove_player_confirmed)
+
+func _on_add_player_pressed() -> void:
+	_player_name_edit.text = ""
+	_player_token_path_label.text = "(none)"
+	_pending_token_path = ""
+	_player_name_dialog.popup_centered()
+
+func _on_player_token_selected(path: String) -> void:
+	_pending_token_path = path
+	_player_token_path_label.text = path.get_file()
+
+func _on_player_name_confirmed() -> void:
+	var name_text := _player_name_edit.text.strip_edges()
 	if name_text.is_empty():
-		name_text = "Token"
-	var token := TokenData.create(name_text, _pending_token_path)
-	Session.add_token(token)
+		name_text = "Player"
+	var player := PlayerData.create(name_text, _pending_token_path)
+	# Auto-place on current master map.
+	var map := Session.current_map()
+	if map != null:
+		var cell := _find_first_free_cell(map)
+		player.positions[map.map_id] = cell
+	Session.add_player(player)
 
-func _setup_audio() -> void:
-	_audio_tracks = AudioTrackData.make_defaults()
-	_audio_panel.setup(_audio_tracks)
-	_audio_panel.track_toggled.connect(_on_track_toggled)
-	_audio_panel.volume_changed.connect(_on_volume_changed)
+func _on_player_added_to_session(player: PlayerData) -> void:
+	_add_player_row(player)
 
-	for track in _audio_tracks:
-		var player := AudioStreamPlayer.new()
-		add_child(player)
-		_audio_players[track] = player
-		# Connect finished signal for manual looping (OGG streams loop internally
-		# only if loop is set in the import settings; we restart here as a fallback).
-		player.finished.connect(_on_audio_finished.bind(track))
+func _on_player_removed_from_session(player: PlayerData) -> void:
+	if _player_rows.has(player):
+		var row_data: Dictionary = _player_rows[player]
+		var row: Node = row_data.get("row")
+		if row:
+			row.queue_free()
+		_player_rows.erase(player)
+
+func _add_player_row(player: PlayerData) -> void:
+	var row := HBoxContainer.new()
+
+	var thumb := TextureRect.new()
+	thumb.custom_minimum_size = Vector2(32, 32)
+	thumb.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	thumb.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	if player.token_path != "":
+		var image := Image.load_from_file(player.token_path)
+		if image:
+			thumb.texture = ImageTexture.create_from_image(image)
+	if thumb.texture == null:
+		thumb.texture = _make_color_swatch(player.token_color, 32)
+
+	# Editable name — click to rename inline (FR-011).
+	var name_edit := LineEdit.new()
+	name_edit.text = player.player_name
+	name_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	name_edit.text_submitted.connect(func(new_name: String) -> void:
+		var trimmed := new_name.strip_edges()
+		if not trimmed.is_empty():
+			player.player_name = trimmed
+			Session.mark_dirty()
+	)
+	name_edit.focus_exited.connect(func() -> void:
+		var trimmed := name_edit.text.strip_edges()
+		if not trimmed.is_empty():
+			player.player_name = trimmed
+			Session.mark_dirty()
+		else:
+			name_edit.text = player.player_name
+	)
+
+	var change_btn := Button.new()
+	change_btn.text = "Token"
+	change_btn.pressed.connect(func() -> void: _on_change_token(player, thumb))
+
+	var place_btn := Button.new()
+	place_btn.text = "Place"
+	place_btn.pressed.connect(func() -> void: _on_place_on_map(player))
+
+	var remove_btn := Button.new()
+	remove_btn.text = "✕"
+	remove_btn.custom_minimum_size = Vector2(24, 0)
+	remove_btn.pressed.connect(func() -> void: _on_request_remove_player(player))
+
+	row.add_child(thumb)
+	row.add_child(name_edit)
+	row.add_child(change_btn)
+	row.add_child(place_btn)
+	row.add_child(remove_btn)
+	_player_list_vbox.add_child(row)
+	_player_rows[player] = {"row": row, "place_btn": place_btn, "thumb": thumb}
+
+	_update_place_button_for(player)
+
+func _on_change_token(player: PlayerData, thumb: TextureRect) -> void:
+	# Use a one-shot lambda to capture which player and thumb to update.
+	var dialog := FileDialog.new()
+	dialog.access = FileDialog.ACCESS_FILESYSTEM
+	dialog.filters = PackedStringArray(["*.png,*.jpg,*.jpeg,*.webp"])
+	dialog.file_mode = FileDialog.FILE_MODE_OPEN_FILE
+	add_child(dialog)
+	dialog.file_selected.connect(func(path: String) -> void:
+		player.token_path = path
+		var image := Image.load_from_file(path)
+		if image:
+			thumb.texture = ImageTexture.create_from_image(image)
+		else:
+			thumb.texture = _make_color_swatch(player.token_color, 32)
+		Session.mark_dirty()
+		# Refresh map view tokens.
+		Session.player_moved.emit(player)
+		dialog.queue_free()
+	)
+	dialog.canceled.connect(func() -> void: dialog.queue_free())
+	dialog.popup_centered(Vector2i(640, 480))
+
+func _make_color_swatch(color: Color, size: int) -> ImageTexture:
+	var img := Image.create(size, size, false, Image.FORMAT_RGBA8)
+	img.fill(color if color.a > 0.0 else Color.GRAY)
+	return ImageTexture.create_from_image(img)
+
+func _on_place_on_map(player: PlayerData) -> void:
+	var map := Session.current_map()
+	if map == null:
+		return
+	var cell := _find_first_free_cell(map)
+	Session.move_player(player, map.map_id, cell)
+	_update_place_button_for(player)
+
+func _on_request_remove_player(player: PlayerData) -> void:
+	_pending_remove_player = player
+	_remove_player_dialog.popup_centered()
+
+func _on_remove_player_confirmed() -> void:
+	if _pending_remove_player == null:
+		return
+	Session.remove_player(_pending_remove_player)
+	_pending_remove_player = null
+
+func _update_place_buttons() -> void:
+	for player in _player_rows:
+		_update_place_button_for(player)
+
+func _update_place_button_for(player: PlayerData) -> void:
+	var row_data: Dictionary = _player_rows.get(player, {})
+	var place_btn: Button = row_data.get("place_btn")
+	if place_btn == null:
+		return
+	var map := Session.current_map()
+	if map == null:
+		place_btn.visible = false
+		return
+	place_btn.visible = not player.positions.has(map.map_id)
+
+func _find_first_free_cell(map: MapData) -> Vector2i:
+	var occupied: Dictionary = {}
+	for p in Session.players:
+		if p.positions.has(map.map_id):
+			occupied[p.positions[map.map_id]] = true
+	var cols := map.grid_columns if map.grid_columns > 0 else 20
+	var rows_count := map.grid_rows if map.grid_rows > 0 else 20
+	for r in range(rows_count):
+		for c in range(cols):
+			var cell := Vector2i(c, r)
+			if not occupied.has(cell):
+				return cell
+	return Vector2i.ZERO
+
+# --- Player window ---
 
 func _setup_player_window() -> void:
 	_player_window_content = PLAYER_WINDOW_SCENE.instantiate() as PlayerWindowContent
@@ -127,23 +452,137 @@ func _setup_player_window() -> void:
 		_player_window.current_screen = 1
 		_player_window.mode = Window.MODE_FULLSCREEN
 	else:
-		# Single display: shrink the player window to half-size and position it
-		# in the lower-right quadrant so the master window stays visible.
 		var screen_size := DisplayServer.screen_get_size(0)
 		_player_window.size = Vector2i(screen_size.x / 2, screen_size.y / 2)
 		_player_window.position = Vector2i(screen_size.x / 2, screen_size.y / 2)
-		var no_display_label := Label.new()
-		no_display_label.text = "No secondary display — PlayerWindow in windowed mode (bottom-right)"
-		_side_panel.add_child(no_display_label)
 
-	# Re-show on primary display if secondary disconnects.
 	_player_window.close_requested.connect(func() -> void:
 		_player_window.current_screen = 0
 		_player_window.mode = Window.MODE_WINDOWED
 		_player_window.show())
 	_player_window.show()
 
+# --- File menu ---
+
+func _setup_file_menu() -> void:
+	# Keyboard accelerators for File menu items (ids 0-4).
+	_file_menu.set_item_accelerator(0, KEY_MASK_CTRL | KEY_N)
+	_file_menu.set_item_accelerator(1, KEY_MASK_CTRL | KEY_O)
+	_file_menu.set_item_accelerator(2, KEY_MASK_CTRL | KEY_S)
+	_file_menu.set_item_accelerator(3, KEY_MASK_CTRL | KEY_S | KEY_MASK_SHIFT)
+	_file_menu.id_pressed.connect(_on_file_menu_id_pressed)
+	_save_file_dialog.file_selected.connect(_on_save_path_selected)
+	_open_file_dialog.file_selected.connect(_on_open_path_selected)
+
+func _on_file_menu_id_pressed(id: int) -> void:
+	match id:
+		0: _on_file_new()
+		1: _on_file_open()
+		2: _on_file_save()
+		3: _on_file_save_as()
+		4: _on_file_exit()
+
+func _on_file_new() -> void:
+	_confirm_discard_changes(Session.new_project)
+
+func _on_file_open() -> void:
+	_confirm_discard_changes(func() -> void: _open_file_dialog.popup_centered())
+
+func _on_file_save() -> void:
+	if Session.project_path != "":
+		_do_save(Session.project_path)
+	else:
+		_on_file_save_as()
+
+func _on_file_save_as() -> void:
+	_save_file_dialog.popup_centered()
+
+func _on_file_exit() -> void:
+	_confirm_discard_changes(func() -> void: get_tree().quit())
+
+func _on_window_close_requested() -> void:
+	_confirm_discard_changes(func() -> void: get_tree().quit())
+
+func _on_save_path_selected(path: String) -> void:
+	_do_save(path)
+
+func _on_open_path_selected(path: String) -> void:
+	Session.load_project(path)
+	if Session.project_path == "":
+		_show_error("Failed to load project. Check the console for details.")
+
+func _do_save(path: String) -> void:
+	Session.save_project(path)
+	if Session.is_dirty:
+		_show_error("Failed to save project. Check the console for details.")
+
+func _confirm_discard_changes(on_confirmed: Callable) -> void:
+	if not Session.is_dirty:
+		on_confirmed.call()
+		return
+	_on_discard_confirmed = on_confirmed
+	_discard_dialog.confirmed.connect(_execute_discard, CONNECT_ONE_SHOT)
+	_discard_dialog.popup_centered()
+
+func _execute_discard() -> void:
+	_on_discard_confirmed.call()
+
+func _show_error(message: String) -> void:
+	_error_dialog.dialog_text = message
+	_error_dialog.popup_centered()
+
 # --- Audio ---
+
+func _setup_audio() -> void:
+	if Session.audio_tracks.is_empty():
+		_ensure_audio_dir()
+		Session.audio_tracks = AudioTrackData.make_from_directory(
+				_working_dir.path_join("audio"))
+	_rebuild_audio()
+	_add_track_btn.pressed.connect(func() -> void:
+		_audio_track_file_dialog.current_dir = _working_dir.path_join("audio")
+		_audio_track_file_dialog.popup_centered())
+	_audio_track_file_dialog.file_selected.connect(_on_audio_track_selected)
+
+func _on_audio_track_selected(path: String) -> void:
+	var track := AudioTrackData.new()
+	track.label = path.get_file().get_basename()
+	track.audio_path = path
+	Session.audio_tracks.append(track)
+	Session.mark_dirty()
+	_rebuild_audio()
+
+func _rebuild_audio() -> void:
+	_stop_all_audio()
+	for child in get_children():
+		if child is AudioStreamPlayer:
+			child.queue_free()
+	_audio_players.clear()
+	_audio_panel.setup(Session.audio_tracks)
+	for track in Session.audio_tracks:
+		var player := AudioStreamPlayer.new()
+		add_child(player)
+		_audio_players[track] = player
+		player.finished.connect(_on_audio_finished.bind(track))
+	_audio_panel.track_toggled.connect(_on_track_toggled)
+	_audio_panel.volume_changed.connect(_on_volume_changed)
+	_audio_panel.track_removed.connect(_on_audio_track_removed)
+
+func _on_audio_track_removed(track: AudioTrackData) -> void:
+	var player := _audio_players.get(track) as AudioStreamPlayer
+	if player:
+		player.stop()
+		player.queue_free()
+	_audio_players.erase(track)
+	Session.audio_tracks.erase(track)
+	Session.mark_dirty()
+	_rebuild_audio()
+
+func _stop_all_audio() -> void:
+	for track in _audio_players:
+		var player := _audio_players[track] as AudioStreamPlayer
+		if player:
+			player.stop()
 
 func _on_track_toggled(track: AudioTrackData) -> void:
 	var player := _audio_players.get(track) as AudioStreamPlayer
@@ -154,7 +593,13 @@ func _on_track_toggled(track: AudioTrackData) -> void:
 			push_warning("AudioTrack '%s' has no audio_path — skipping playback" % track.label)
 			return
 		if player.stream == null:
-			var stream := load(track.audio_path)
+			var stream: AudioStream
+			if track.audio_path.begins_with("res://"):
+				stream = load(track.audio_path)
+			elif track.audio_path.get_extension().to_lower() == "ogg":
+				stream = AudioStreamOggVorbis.load_from_file(track.audio_path)
+			elif track.audio_path.get_extension().to_lower() == "wav":
+				stream = AudioStreamWAV.load_from_file(track.audio_path)
 			if stream == null:
 				push_warning("AudioTrack '%s': failed to load '%s'" % [track.label, track.audio_path])
 				return
@@ -167,7 +612,6 @@ func _on_volume_changed(track: AudioTrackData, value: float) -> void:
 	var player := _audio_players.get(track) as AudioStreamPlayer
 	if player == null:
 		return
-	# Guard against linear_to_db(0) = -INF; use -80 dB for silence.
 	player.volume_db = -80.0 if value <= 0.0 else linear_to_db(value)
 
 func _on_audio_finished(track: AudioTrackData) -> void:
@@ -176,46 +620,14 @@ func _on_audio_finished(track: AudioTrackData) -> void:
 		if player:
 			player.play()
 
-# --- Calibration ---
-func set_player_zoom(zoom: float) -> void:
-	if _player_window_content:
-		_player_window_content.set_zoom(zoom)
+# --- Working directory ---
 
-# --- Test data ---
-## Loads the test map images from assets/maps/test/ so the app
-## opens with something visible during development.
-func _load_test_maps() -> void:
-	var dir := DirAccess.open("res://assets/maps/test")
-	if dir == null:
-		return
-	dir.list_dir_begin()
-	var file := dir.get_next()
-	var first_image_path := ""
-	while file != "":
-		if file.ends_with(".jpg") or file.ends_with(".png"):
-			var path := "res://assets/maps/test/" + file
-			if first_image_path == "":
-				first_image_path = path
-			var map := MapData.new()
-			map.name = file.get_basename()
-			map.image_path = path
-			Session.add_map(map)
-		file = dir.get_next()
+func _resolve_working_dir() -> String:
+	if OS.has_feature("editor"):
+		return ProjectSettings.globalize_path("res://")
+	return OS.get_executable_path().get_base_dir()
 
-	# Demonstrate explicit column/row count: reuse first image with 10×8 grid.
-	if first_image_path != "":
-		var map_counts := MapData.new()
-		map_counts.name = "Test — Explicit 10×8 grid"
-		map_counts.image_path = first_image_path
-		map_counts.grid_columns = 10
-		map_counts.grid_rows = 8
-		Session.add_map(map_counts)
-
-	# Demonstrate grid offset: reuse first image with 40px border offset.
-	if first_image_path != "":
-		var map_offset := MapData.new()
-		map_offset.name = "Test — Offset (40, 40)"
-		map_offset.image_path = first_image_path
-		map_offset.grid_offset_x = 40
-		map_offset.grid_offset_y = 40
-		Session.add_map(map_offset)
+func _ensure_audio_dir() -> void:
+	var audio_path := _working_dir.path_join("audio")
+	if not DirAccess.dir_exists_absolute(audio_path):
+		DirAccess.make_dir_recursive_absolute(audio_path)

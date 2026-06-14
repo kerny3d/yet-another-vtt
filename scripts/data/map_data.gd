@@ -33,12 +33,9 @@ class_name MapData
 ## if map_data.gd is parsed before fog_data.gd, FogData is not yet registered.
 var fog: FogData
 
+## Stable identifier assigned at creation time. Never changes on rename.
+var map_id: String = ""
+
 func _init() -> void:
+	map_id = "%d_%d" % [Time.get_ticks_msec(), randi()]
 	fog = FogData.new()
-
-## Zoom level last used on the player window for this map.
-## Stored here so switching tabs restores the previous zoom.
-var player_zoom: float = 1.0
-
-## Offset (pan position) for the player window on this map.
-var player_offset: Vector2 = Vector2.ZERO

@@ -1,3 +1,12 @@
 # Godot 4+ specific ignores
 .godot/
 /android/
+*.import
+export_presets.cfg
+.mono/
+*.uid
+
+# Working-directory asset folders (dev mode: placed at project root)
+/maps/
+/tokens/
+/audio/
