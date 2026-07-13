@@ -20,6 +20,8 @@ signal fog_rect_changed(map_index: int)
 signal player_added(player: PlayerData)
 signal player_removed(player: PlayerData)
 signal player_moved(player: PlayerData)
+signal player_zoom_changed(factor: float)
+signal player_pan_changed(norm_center: Vector2)
 signal project_saved(path: String)
 signal project_loaded()
 signal project_cleared()
@@ -29,6 +31,8 @@ var players: Array[PlayerData] = []
 var audio_tracks: Array[AudioTrackData] = []
 var master_map_index: int = -1
 var player_map_index: int = -1
+var player_zoom_factor: float = 1.0
+var player_view_center: Vector2 = Vector2(0.5, 0.5)
 var project_path: String = ""
 var is_dirty: bool = false
 
@@ -42,6 +46,10 @@ func new_project() -> void:
 	player_map_index = -1
 	project_path = ""
 	is_dirty = false
+	player_zoom_factor = 1.0
+	player_view_center = Vector2(0.5, 0.5)
+	player_zoom_changed.emit(1.0)
+	player_pan_changed.emit(Vector2(0.5, 0.5))
 	player_map_changed.emit(-1, null)
 	project_cleared.emit()
 
@@ -111,6 +119,10 @@ func switch_master_map(index: int) -> void:
 	master_map_switched.emit(index, maps[index])
 
 func set_player_map(index: int) -> void:
+	player_zoom_factor = 1.0
+	player_view_center = Vector2(0.5, 0.5)
+	player_zoom_changed.emit(1.0)
+	player_pan_changed.emit(Vector2(0.5, 0.5))
 	if index == -1:
 		player_map_index = -1
 		player_map_changed.emit(-1, null)
@@ -120,6 +132,14 @@ func set_player_map(index: int) -> void:
 		return
 	player_map_index = index
 	player_map_changed.emit(index, maps[index])
+
+func set_player_zoom(factor: float) -> void:
+	player_zoom_factor = clampf(factor, 0.1, 8.0)
+	player_zoom_changed.emit(player_zoom_factor)
+
+func set_player_pan(norm_center: Vector2) -> void:
+	player_view_center = norm_center.clamp(Vector2.ZERO, Vector2.ONE)
+	player_pan_changed.emit(player_view_center)
 
 func current_map() -> MapData:
 	if master_map_index < 0 or maps.is_empty():

@@ -19,6 +19,7 @@ class_name MasterWindow
 @onready var _map_list: ItemList = $VBox/Workspace/LeftPanel/MapList
 @onready var _remove_map_btn: Button = $VBox/Workspace/LeftPanel/RemoveMapButton
 @onready var _master_map_view: MapView = $VBox/Workspace/MapContainer/SubViewport/MapView
+@onready var _preview_container: SubViewportContainer = $VBox/Workspace/SidePanel/PlayerPreviewContainer
 @onready var _preview_map_view: MapView = $VBox/Workspace/SidePanel/PlayerPreviewContainer/PreviewViewport/PreviewMapView
 @onready var _audio_panel: AudioPanel = $VBox/Workspace/SidePanel/RightPanelTabs/Audio/AudioPanel
 @onready var _add_track_btn: Button = $VBox/Workspace/SidePanel/RightPanelTabs/Audio/AddTrackButton
@@ -62,6 +63,7 @@ var _updating_combo: bool = false
 var _pending_token_path: String = ""
 # Pending player reference while Remove Player dialog is open.
 var _pending_remove_player: PlayerData = null
+var _preview_panning: bool = false
 # Pending map index for removal confirmation.
 var _pending_remove_map_index: int = -1
 
@@ -82,6 +84,7 @@ func _ready() -> void:
 	_tab_rename_dialog.confirmed.connect(_on_tab_rename_confirmed)
 	_players_see_combo.item_selected.connect(_on_players_see_combo_selected)
 	Session.player_map_changed.connect(_on_player_map_changed)
+	_preview_container.gui_input.connect(_on_preview_gui_input)
 	get_window().grab_focus()
 	# Intercept window close button; app won't quit until we call get_tree().quit().
 	get_tree().auto_accept_quit = false
@@ -631,3 +634,26 @@ func _ensure_audio_dir() -> void:
 	var audio_path := _working_dir.path_join("audio")
 	if not DirAccess.dir_exists_absolute(audio_path):
 		DirAccess.make_dir_recursive_absolute(audio_path)
+
+# --- Player preview zoom ---
+
+func _on_preview_gui_input(event: InputEvent) -> void:
+	if event is InputEventMouseButton:
+		var mb := event as InputEventMouseButton
+		if mb.button_index == MOUSE_BUTTON_RIGHT:
+			_preview_panning = mb.pressed
+			get_viewport().set_input_as_handled()
+		elif mb.pressed:
+			if mb.button_index == MOUSE_BUTTON_WHEEL_UP:
+				Session.set_player_zoom(Session.player_zoom_factor * MapView.ZOOM_STEP)
+				get_viewport().set_input_as_handled()
+			elif mb.button_index == MOUSE_BUTTON_WHEEL_DOWN:
+				Session.set_player_zoom(Session.player_zoom_factor / MapView.ZOOM_STEP)
+				get_viewport().set_input_as_handled()
+	elif event is InputEventMouseMotion and _preview_panning:
+		var mm := event as InputEventMouseMotion
+		var map_size := _preview_map_view.map_size_px
+		if map_size != Vector2.ZERO and _preview_map_view.scale.x > 0.0:
+			var delta_norm := mm.relative / (_preview_map_view.scale.x * map_size)
+			Session.set_player_pan(Session.player_view_center - delta_norm)
+		get_viewport().set_input_as_handled()

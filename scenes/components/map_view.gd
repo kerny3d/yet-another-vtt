@@ -32,6 +32,11 @@ var _cell_px: int = 70
 var _map_size_px: Vector2 = Vector2.ZERO
 var _grid_offset: Vector2 = Vector2.ZERO
 
+var _fit_scale: float = 1.0
+
+var map_size_px: Vector2:
+	get: return _map_size_px
+
 var _dragging_player: PlayerData = null
 var _drag_offset: Vector2 = Vector2.ZERO
 var _drag_start_cell: Vector2i = Vector2i(-1, -1)
@@ -64,6 +69,9 @@ func _ready() -> void:
 	Session.player_removed.connect(_on_player_removed)
 	Session.player_moved.connect(_on_player_moved)
 	Session.fog_rect_changed.connect(_on_fog_rect_changed)
+	if fog_render_mode == FogLayer.RenderMode.PLAYER:
+		Session.player_zoom_changed.connect(_on_player_zoom_changed)
+		Session.player_pan_changed.connect(_on_player_pan_changed)
 
 	if fog_render_mode == FogLayer.RenderMode.MASTER:
 		var map := Session.current_map()
@@ -286,8 +294,29 @@ func fit_to_viewport() -> void:
 	if vp.x == 0.0 or vp.y == 0.0:
 		return
 	var fit: float = min(vp.x / _map_size_px.x, vp.y / _map_size_px.y)
+	_fit_scale = fit
 	scale = Vector2(fit, fit)
 	_clamp_pan()
+
+func apply_player_zoom_factor(factor: float) -> void:
+	if _fit_scale <= 0.0 or _map_size_px == Vector2.ZERO:
+		return
+	scale = Vector2(_fit_scale * factor, _fit_scale * factor)
+	apply_player_pan(Session.player_view_center)
+
+func apply_player_pan(norm_center: Vector2) -> void:
+	if _map_size_px == Vector2.ZERO or scale.x <= 0.0:
+		return
+	var center_map := _map_size_px * norm_center
+	var vp := Vector2(get_viewport().size)
+	position = vp * 0.5 - center_map * scale.x
+	_clamp_pan()
+
+func _on_player_zoom_changed(factor: float) -> void:
+	apply_player_zoom_factor(factor)
+
+func _on_player_pan_changed(norm_center: Vector2) -> void:
+	apply_player_pan(norm_center)
 
 func _unhandled_input(event: InputEvent) -> void:
 	if fog_render_mode != FogLayer.RenderMode.MASTER:

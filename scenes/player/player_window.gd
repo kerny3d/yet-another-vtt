@@ -27,3 +27,4 @@ func _on_resized() -> void:
 
 func _fit_map() -> void:
 	_map_view.fit_to_viewport()
+	_map_view.apply_player_zoom_factor(Session.player_zoom_factor)
