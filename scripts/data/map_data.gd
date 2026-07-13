@@ -6,7 +6,16 @@ class_name MapData
 ## The fog field is kept separate (FogData) so fog state can be reset
 ## without recreating the whole map.
 
+## Rendering intent for a map (feature 008).
+## COMBAT: grid rendered at true physical scale on the player screen, pan only.
+## AMBIENT: fit-to-screen scenic map, grid hidden, free zoom/pan.
+enum MapType { COMBAT, AMBIENT }
+
 @export var name: String = "Unnamed Map"
+
+## Map rendering type. Defaults to COMBAT so projects predating this field
+## load as combat maps.
+@export var map_type: int = MapType.COMBAT
 
 ## Path to the map image file (res:// or user://).
 @export_file("*.png", "*.jpg", "*.jpeg", "*.webp") var image_path: String = ""
