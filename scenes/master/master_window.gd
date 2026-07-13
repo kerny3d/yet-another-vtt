@@ -400,13 +400,13 @@ func _add_player_row(player: PlayerData) -> void:
 		var trimmed := new_name.strip_edges()
 		if not trimmed.is_empty():
 			player.player_name = trimmed
-			Session.mark_dirty()
+			Session.update_player(player)
 	)
 	name_edit.focus_exited.connect(func() -> void:
 		var trimmed := name_edit.text.strip_edges()
 		if not trimmed.is_empty():
 			player.player_name = trimmed
-			Session.mark_dirty()
+			Session.update_player(player)
 		else:
 			name_edit.text = player.player_name
 	)
