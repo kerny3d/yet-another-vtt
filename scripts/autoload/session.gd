@@ -20,6 +20,7 @@ signal fog_rect_changed(map_index: int)
 signal player_added(player: PlayerData)
 signal player_removed(player: PlayerData)
 signal player_moved(player: PlayerData)
+signal player_updated(player: PlayerData)
 signal player_zoom_changed(factor: float)
 signal player_pan_changed(norm_center: Vector2)
 signal player_physical_scale_changed(ppcm: float, calibrated: bool)
@@ -224,6 +225,12 @@ func remove_player(player: PlayerData) -> void:
 	players.remove_at(idx)
 	mark_dirty()
 	player_removed.emit(player)
+
+## Notify views that a player's display attributes (e.g. name) changed so they
+## refresh the affected token (feature 009).
+func update_player(player: PlayerData) -> void:
+	mark_dirty()
+	player_updated.emit(player)
 
 func move_player(player: PlayerData, map_id: String, cell: Vector2i) -> void:
 	player.positions[map_id] = cell

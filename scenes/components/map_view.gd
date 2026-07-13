@@ -80,6 +80,7 @@ func _ready() -> void:
 	Session.player_added.connect(_on_player_added)
 	Session.player_removed.connect(_on_player_removed)
 	Session.player_moved.connect(_on_player_moved)
+	Session.player_updated.connect(_on_player_updated)
 	Session.fog_rect_changed.connect(_on_fog_rect_changed)
 	if fog_render_mode == FogLayer.RenderMode.PLAYER:
 		Session.player_zoom_changed.connect(_on_player_zoom_changed)
@@ -226,13 +227,26 @@ func _on_player_moved(player: PlayerData) -> void:
 	for child in _token_layer.get_children():
 		var t := child as TokenNode
 		if t and t.data == player:
-			t.setup(player, _cell_px)
+			t.setup(player, _cell_px, _show_token_initials())
 			if player.positions.has(map_id):
 				t.move_to_cell(player.positions[map_id], _cell_px, _grid_offset)
 			return
 	# Player had no token on this map yet — spawn one if they now have a position here.
 	if player.positions.has(map_id):
 		_spawn_player(player)
+
+## Feature 009: only the actual Player Display shows in-token initials; the
+## master editing view and the master preview show full names.
+func _show_token_initials() -> bool:
+	return fog_render_mode == FogLayer.RenderMode.PLAYER and not is_master_preview
+
+## Re-render a token after its player's display attributes (e.g. name) changed.
+func _on_player_updated(player: PlayerData) -> void:
+	for child in _token_layer.get_children():
+		var t := child as TokenNode
+		if t and t.data == player:
+			t.setup(player, _cell_px, _show_token_initials())
+			return
 
 func _on_fog_rect_changed(map_index: int) -> void:
 	if map_index == _current_map_index:
@@ -242,7 +256,7 @@ func _spawn_player(player: PlayerData) -> void:
 	var map_id := Session.maps[_current_map_index].map_id
 	var node := TOKEN_SCENE.instantiate() as TokenNode
 	_token_layer.add_child(node)
-	node.setup(player, _cell_px)
+	node.setup(player, _cell_px, _show_token_initials())
 	node.move_to_cell(player.positions[map_id], _cell_px, _grid_offset)
 
 # --- Grid helpers ---
