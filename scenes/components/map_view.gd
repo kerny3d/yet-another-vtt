@@ -20,6 +20,11 @@ enum FogTool { NONE, PAINT_SINGLE, ERASE_SINGLE, PAINT_AREA, ERASE_AREA }
 
 @export var fog_render_mode: FogLayer.RenderMode = FogLayer.RenderMode.MASTER
 
+## True only for the master's small preview MapView. A preview cannot render a
+## combat map at true physical scale (its screen differs from the players'), so
+## it instead frames the same map region the players see (feature 008).
+@export var is_master_preview: bool = false
+
 @onready var _map_sprite: Sprite2D = $MapSprite
 @onready var _grid: GridOverlay = $GridOverlay
 @onready var _token_layer: Node2D = $TokenLayer
@@ -54,6 +59,13 @@ const ZOOM_STEP := 1.1
 const ZOOM_MIN := 0.25
 const ZOOM_MAX := 8.0
 
+## Physical-scale constants (feature 008).
+## A combat map cell is rendered at exactly this many centimetres on the
+## physical player screen; conversions go through pixels-per-cm.
+const CM_PER_COMBAT_CELL := 2.5
+const CM_PER_INCH := 2.54
+const CALIBRATION_REFERENCE_CM := 10.0
+
 const TOKEN_SCENE := preload("res://scenes/components/token.tscn")
 
 func _ready() -> void:
@@ -72,6 +84,7 @@ func _ready() -> void:
 	if fog_render_mode == FogLayer.RenderMode.PLAYER:
 		Session.player_zoom_changed.connect(_on_player_zoom_changed)
 		Session.player_pan_changed.connect(_on_player_pan_changed)
+		Session.player_physical_scale_changed.connect(_on_player_physical_scale_changed)
 
 	if fog_render_mode == FogLayer.RenderMode.MASTER:
 		var map := Session.current_map()
@@ -93,7 +106,20 @@ func _on_map_switched(index: int, map: MapData) -> void:
 		return
 	_load_map(map)
 	if fog_render_mode != FogLayer.RenderMode.MASTER:
-		call_deferred("fit_to_viewport")
+		if _is_combat_map():
+			call_deferred("_render_combat")
+		else:
+			call_deferred("fit_to_viewport")
+
+## The MapData this view is currently showing, or null.
+func _current_map() -> MapData:
+	if _current_map_index >= 0 and _current_map_index < Session.maps.size():
+		return Session.maps[_current_map_index]
+	return null
+
+func _is_combat_map() -> bool:
+	var map := _current_map()
+	return map != null and int(map.map_type) == MapData.MapType.COMBAT
 
 func _clear_map() -> void:
 	_map_sprite.texture = null
@@ -159,6 +185,8 @@ func _rebuild_grid() -> void:
 	_grid.offset = _grid_offset
 	_grid.columns = map.grid_columns if map else 0
 	_grid.rows = map.grid_rows if map else 0
+	# Feature 008: the grid is a combat concept; ambient maps hide it.
+	_grid.visible = map == null or int(map.map_type) == MapData.MapType.COMBAT
 	_grid.queue_redraw()
 
 func _rebuild_players() -> void:
@@ -304,6 +332,46 @@ func apply_player_zoom_factor(factor: float) -> void:
 	scale = Vector2(_fit_scale * factor, _fit_scale * factor)
 	apply_player_pan(Session.player_view_center)
 
+## Feature 008: scale a combat map so one grid cell measures CM_PER_COMBAT_CELL
+## on the physical player screen. The Node2D scale converts a source-image cell
+## (grid_cell_px) into physical on-screen pixels (player_physical_ppcm cm⁻¹).
+func apply_combat_physical_scale() -> void:
+	if _map_size_px == Vector2.ZERO or _cell_px <= 0:
+		return
+	var ppcm := Session.player_physical_ppcm
+	if ppcm <= 0.0:
+		return
+	var physical_cell_px := ppcm * CM_PER_COMBAT_CELL
+	var combat_scale := physical_cell_px / float(_cell_px)
+	scale = Vector2(combat_scale, combat_scale)
+	apply_player_pan(Session.player_view_center)
+
+## Combat rendering entry point: the real player window uses true physical scale;
+## the master preview frames the players' visible region instead. Feature 008.
+func _render_combat() -> void:
+	if is_master_preview:
+		apply_preview_framing()
+	else:
+		apply_combat_physical_scale()
+
+## Frame the same map rectangle the players currently see (their on-screen size
+## divided by the combat physical scale), fitted into this preview viewport.
+func apply_preview_framing() -> void:
+	if _map_size_px == Vector2.ZERO or _cell_px <= 0:
+		return
+	var ppcm := Session.player_physical_ppcm
+	var player_vp := Session.player_viewport_px
+	if ppcm <= 0.0 or player_vp == Vector2.ZERO:
+		return
+	var combat_scale := (ppcm * CM_PER_COMBAT_CELL) / float(_cell_px)
+	var visible_map_px := player_vp / combat_scale
+	var vp := Vector2(get_viewport().size)
+	if visible_map_px.x <= 0.0 or visible_map_px.y <= 0.0:
+		return
+	var preview_scale: float = min(vp.x / visible_map_px.x, vp.y / visible_map_px.y)
+	scale = Vector2(preview_scale, preview_scale)
+	apply_player_pan(Session.player_view_center)
+
 func apply_player_pan(norm_center: Vector2) -> void:
 	if _map_size_px == Vector2.ZERO or scale.x <= 0.0:
 		return
@@ -312,11 +380,31 @@ func apply_player_pan(norm_center: Vector2) -> void:
 	position = vp * 0.5 - center_map * scale.x
 	_clamp_pan()
 
+## Feature 008: re-apply the correct render for the current map type (used by a
+## PLAYER-mode view — preview or player window — when the map type changes).
+func refresh_render() -> void:
+	if fog_render_mode == FogLayer.RenderMode.MASTER:
+		return
+	_rebuild_grid()
+	if _is_combat_map():
+		_render_combat()
+	else:
+		fit_to_viewport()
+		apply_player_zoom_factor(Session.player_zoom_factor)
+
 func _on_player_zoom_changed(factor: float) -> void:
+	# Feature 008: free zoom applies only to ambient maps; a combat map's scale
+	# is fixed by the physical calibration and must never be overridden.
+	if _is_combat_map():
+		return
 	apply_player_zoom_factor(factor)
 
 func _on_player_pan_changed(norm_center: Vector2) -> void:
 	apply_player_pan(norm_center)
+
+func _on_player_physical_scale_changed(_ppcm: float, _calibrated: bool) -> void:
+	if _is_combat_map():
+		_render_combat()
 
 func _unhandled_input(event: InputEvent) -> void:
 	if fog_render_mode != FogLayer.RenderMode.MASTER:

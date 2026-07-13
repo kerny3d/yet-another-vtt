@@ -22,6 +22,9 @@ signal player_removed(player: PlayerData)
 signal player_moved(player: PlayerData)
 signal player_zoom_changed(factor: float)
 signal player_pan_changed(norm_center: Vector2)
+signal player_physical_scale_changed(ppcm: float, calibrated: bool)
+signal calibration_reference_toggled(visible: bool)
+signal calibration_reference_scale_changed(ppcm: float)
 signal project_saved(path: String)
 signal project_loaded()
 signal project_cleared()
@@ -33,6 +36,14 @@ var master_map_index: int = -1
 var player_map_index: int = -1
 var player_zoom_factor: float = 1.0
 var player_view_center: Vector2 = Vector2(0.5, 0.5)
+# Physical scale (feature 008): pixels-per-cm applied to the current player
+# screen, whether it came from an explicit calibration or an estimated default.
+var player_physical_ppcm: float = 0.0
+var player_screen_calibrated: bool = false
+# On-screen pixel size of the player window's map area — used by the master
+# preview to frame the same region the players see (feature 008).
+var player_viewport_px: Vector2 = Vector2.ZERO
+var calibration_reference_visible: bool = false
 var project_path: String = ""
 var is_dirty: bool = false
 
@@ -140,6 +151,29 @@ func set_player_zoom(factor: float) -> void:
 func set_player_pan(norm_center: Vector2) -> void:
 	player_view_center = norm_center.clamp(Vector2.ZERO, Vector2.ONE)
 	player_pan_changed.emit(player_view_center)
+
+# --- Physical scale & calibration (feature 008) ---
+
+## Set the pixels-per-cm applied to the current player screen. `calibrated`
+## distinguishes an explicit calibration from an estimated default (so the
+## master can be warned). Combat MapViews rescale in response.
+func set_player_screen_metrics(ppcm: float, calibrated: bool) -> void:
+	player_physical_ppcm = ppcm
+	player_screen_calibrated = calibrated
+	player_physical_scale_changed.emit(ppcm, calibrated)
+
+func begin_calibration_reference() -> void:
+	calibration_reference_visible = true
+	calibration_reference_toggled.emit(true)
+
+func end_calibration_reference() -> void:
+	calibration_reference_visible = false
+	calibration_reference_toggled.emit(false)
+
+## Broadcast an in-progress calibration value so the on-screen reference
+## redraws live, without committing it as the applied physical scale.
+func preview_calibration_scale(ppcm: float) -> void:
+	calibration_reference_scale_changed.emit(ppcm)
 
 func current_map() -> MapData:
 	if master_map_index < 0 or maps.is_empty():

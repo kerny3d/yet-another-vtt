@@ -28,6 +28,11 @@ class_name MasterWindow
 @onready var _offset_x_spin: SpinBox = $VBox/Workspace/SidePanel/RightPanelTabs/Grid/GridSettingsPanel/OffsetXSpinBox
 @onready var _offset_y_spin: SpinBox = $VBox/Workspace/SidePanel/RightPanelTabs/Grid/GridSettingsPanel/OffsetYSpinBox
 @onready var _cell_px_spin: SpinBox = $VBox/Workspace/SidePanel/RightPanelTabs/Grid/GridSettingsPanel/CellSizeSpinBox
+@onready var _map_type_option: OptionButton = $VBox/Workspace/SidePanel/RightPanelTabs/Grid/GridSettingsPanel/MapTypeOption
+@onready var _calib_status_label: Label = $VBox/Workspace/SidePanel/RightPanelTabs/Calibration/CalibrationStatusLabel
+@onready var _calib_show_reference_btn: CheckButton = $VBox/Workspace/SidePanel/RightPanelTabs/Calibration/ShowReferenceButton
+@onready var _calib_ppcm_spin: SpinBox = $VBox/Workspace/SidePanel/RightPanelTabs/Calibration/PpcmRow/PpcmSpinBox
+@onready var _calib_save_btn: Button = $VBox/Workspace/SidePanel/RightPanelTabs/Calibration/SaveCalibrationButton
 @onready var _player_list_vbox: VBoxContainer = $VBox/Workspace/SidePanel/RightPanelTabs/Players/PlayerScrollContainer/PlayerListVBox
 @onready var _add_player_btn: Button = $VBox/Workspace/SidePanel/RightPanelTabs/Players/AddPlayerButton
 @onready var _file_menu: PopupMenu = $VBox/MenuBar/FileMenu
@@ -64,6 +69,8 @@ var _pending_token_path: String = ""
 # Pending player reference while Remove Player dialog is open.
 var _pending_remove_player: PlayerData = null
 var _preview_panning: bool = false
+# Composite identity of the screen currently hosting the player window (feature 008).
+var _player_screen_key: String = ""
 # Pending map index for removal confirmation.
 var _pending_remove_map_index: int = -1
 
@@ -76,6 +83,7 @@ func _ready() -> void:
 	_setup_fog_tool_buttons()
 	_setup_map_management()
 	_setup_grid_spinboxes()
+	_setup_calibration_panel()
 	_setup_file_menu()
 	_setup_player_panel()
 	_setup_player_window()
@@ -221,6 +229,10 @@ func _on_project_loaded() -> void:
 func _setup_grid_spinboxes() -> void:
 	for spin in [_cols_spin, _rows_spin, _offset_x_spin, _offset_y_spin, _cell_px_spin]:
 		spin.value_changed.connect(func(_v: float) -> void: _on_grid_spinbox_changed())
+	# Map-type selector (feature 008): order matches MapData.MapType enum.
+	_map_type_option.add_item("Combat", MapData.MapType.COMBAT)
+	_map_type_option.add_item("Ambient", MapData.MapType.AMBIENT)
+	_map_type_option.item_selected.connect(_on_map_type_selected)
 
 func _sync_grid_spinboxes_to_map(map: MapData) -> void:
 	_cols_spin.set_value_no_signal(map.grid_columns)
@@ -228,6 +240,7 @@ func _sync_grid_spinboxes_to_map(map: MapData) -> void:
 	_offset_x_spin.set_value_no_signal(map.grid_offset_x)
 	_offset_y_spin.set_value_no_signal(map.grid_offset_y)
 	_cell_px_spin.set_value_no_signal(map.grid_cell_px)
+	_map_type_option.select(_map_type_option.get_item_index(int(map.map_type)))
 
 func _on_grid_spinbox_changed() -> void:
 	var map := Session.current_map()
@@ -243,11 +256,62 @@ func _on_grid_spinbox_changed() -> void:
 	# Only propagate grid changes to preview/player when they are showing this same map.
 	if Session.player_map_index == Session.master_map_index:
 		_preview_map_view.apply_grid_config(map)
-		if _player_window_content:
-			var player_map := _player_window_content.get_node_or_null(
-					"AspectContainer/MapContainer/SubViewport/MapView") as MapView
-			if player_map:
-				player_map.apply_grid_config(map)
+		var player_map := _player_window_map_view()
+		if player_map:
+			player_map.apply_grid_config(map)
+
+## The MapView inside the player window, or null if not available.
+func _player_window_map_view() -> MapView:
+	if _player_window_content == null:
+		return null
+	return _player_window_content.get_node_or_null(
+			"MapContainer/SubViewport/MapView") as MapView
+
+## Feature 008: change the selected map's type and re-render the views that show
+## it. Combat → physical scale + grid; ambient → fit + free zoom, grid hidden.
+func _on_map_type_selected(index: int) -> void:
+	var map := Session.current_map()
+	if map == null:
+		return
+	map.map_type = _map_type_option.get_item_id(index)
+	Session.mark_dirty()
+	_master_map_view.apply_grid_config(map)
+	if Session.player_map_index == Session.master_map_index:
+		_preview_map_view.refresh_render()
+		var player_map := _player_window_map_view()
+		if player_map:
+			player_map.refresh_render()
+
+# --- Screen calibration (feature 008) ---
+
+func _setup_calibration_panel() -> void:
+	_calib_show_reference_btn.toggled.connect(_on_show_reference_toggled)
+	_calib_ppcm_spin.value_changed.connect(_on_calibration_ppcm_changed)
+	_calib_save_btn.pressed.connect(_on_save_calibration)
+	Session.player_physical_scale_changed.connect(_on_player_physical_scale_changed)
+
+func _on_show_reference_toggled(pressed: bool) -> void:
+	if pressed:
+		Session.preview_calibration_scale(_calib_ppcm_spin.value)
+		Session.begin_calibration_reference()
+	else:
+		Session.end_calibration_reference()
+
+func _on_calibration_ppcm_changed(value: float) -> void:
+	# Live-preview the reference without committing the applied physical scale.
+	Session.preview_calibration_scale(value)
+
+func _on_save_calibration() -> void:
+	var value := _calib_ppcm_spin.value
+	ScreenCalibrationStore.save_for(_player_screen_key, value)
+	Session.set_player_screen_metrics(value, true)
+
+func _on_player_physical_scale_changed(ppcm: float, calibrated: bool) -> void:
+	_calib_ppcm_spin.set_value_no_signal(ppcm)
+	if calibrated:
+		_calib_status_label.text = "Screen calibrated"
+	else:
+		_calib_status_label.text = "Screen not calibrated: miniatures may not match"
 
 # --- Tab rename ---
 
@@ -462,8 +526,28 @@ func _setup_player_window() -> void:
 	_player_window.close_requested.connect(func() -> void:
 		_player_window.current_screen = 0
 		_player_window.mode = Window.MODE_WINDOWED
-		_player_window.show())
+		_player_window.show()
+		_update_player_screen_metrics())
+	_player_window.size_changed.connect(_update_player_screen_metrics)
 	_player_window.show()
+	_update_player_screen_metrics()
+
+## Recompute the physical scale (pixels-per-cm) for the screen currently hosting
+## the player window: use a saved calibration if present, otherwise an estimate
+## from the OS-reported DPI (and flag it as not calibrated). Feature 008.
+func _update_player_screen_metrics() -> void:
+	var screen := _player_window.current_screen
+	_player_screen_key = ScreenCalibrationStore.screen_key(screen)
+	# The player map area fills the window (see player_window.tscn), so the
+	# window size is the on-screen pixel size the preview needs to frame.
+	Session.player_viewport_px = Vector2(_player_window.size)
+	var saved := ScreenCalibrationStore.get_for(_player_screen_key)
+	if not saved.is_empty():
+		Session.set_player_screen_metrics(float(saved[ScreenCalibrationStore.KEY_PPCM]), true)
+	else:
+		var dpi := DisplayServer.screen_get_dpi(screen)
+		var estimated := dpi / MapView.CM_PER_INCH
+		Session.set_player_screen_metrics(estimated, false)
 
 # --- File menu ---
 
@@ -637,13 +721,21 @@ func _ensure_audio_dir() -> void:
 
 # --- Player preview zoom ---
 
+func _player_map_is_combat() -> bool:
+	var idx := Session.player_map_index
+	if idx < 0 or idx >= Session.maps.size():
+		return false
+	return int(Session.maps[idx].map_type) == MapData.MapType.COMBAT
+
 func _on_preview_gui_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton:
 		var mb := event as InputEventMouseButton
 		if mb.button_index == MOUSE_BUTTON_RIGHT:
 			_preview_panning = mb.pressed
 			get_viewport().set_input_as_handled()
-		elif mb.pressed:
+		elif mb.pressed and not _player_map_is_combat():
+			# Free zoom is scenic and applies to ambient maps only; a combat map's
+			# scale is fixed by physical calibration (feature 008).
 			if mb.button_index == MOUSE_BUTTON_WHEEL_UP:
 				Session.set_player_zoom(Session.player_zoom_factor * MapView.ZOOM_STEP)
 				get_viewport().set_input_as_handled()
