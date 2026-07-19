@@ -19,8 +19,10 @@ class_name MasterWindow
 @onready var _map_list: ItemList = $VBox/Workspace/LeftPanel/MapList
 @onready var _remove_map_btn: Button = $VBox/Workspace/LeftPanel/RemoveMapButton
 @onready var _master_map_view: MapView = $VBox/Workspace/MapContainer/SubViewport/MapView
-@onready var _preview_container: SubViewportContainer = $VBox/Workspace/SidePanel/PlayerPreviewContainer
-@onready var _preview_map_view: MapView = $VBox/Workspace/SidePanel/PlayerPreviewContainer/PreviewViewport/PreviewMapView
+@onready var _preview_aspect: AspectRatioContainer = $VBox/Workspace/SidePanel/PreviewAspect
+@onready var _preview_container: SubViewportContainer = $VBox/Workspace/SidePanel/PreviewAspect/PlayerPreviewContainer
+@onready var _preview_map_view: MapView = $VBox/Workspace/SidePanel/PreviewAspect/PlayerPreviewContainer/PreviewViewport/PreviewMapView
+@onready var _player_resolution_label: Label = $VBox/Workspace/SidePanel/PlayerResolutionLabel
 @onready var _audio_panel: AudioPanel = $VBox/Workspace/SidePanel/RightPanelTabs/Audio/AudioPanel
 @onready var _add_track_btn: Button = $VBox/Workspace/SidePanel/RightPanelTabs/Audio/AddTrackButton
 @onready var _cols_spin: SpinBox = $VBox/Workspace/SidePanel/RightPanelTabs/Grid/GridSettingsPanel/ColumnsSpinBox
@@ -82,6 +84,9 @@ var _pending_remove_map_index: int = -1
 var _working_dir: String = ""
 
 const PLAYER_WINDOW_SCENE := preload("res://scenes/player/player_window.tscn")
+
+## Preview aspect ratio used until the player window's real size is known (feature 012).
+const PREVIEW_FALLBACK_RATIO := 16.0 / 9.0
 
 func _ready() -> void:
 	_working_dir = _resolve_working_dir()
@@ -618,7 +623,16 @@ func _update_player_screen_metrics() -> void:
 	_player_screen_key = ScreenCalibrationStore.screen_key(screen)
 	# The player map area fills the window (see player_window.tscn), so the
 	# window size is the on-screen pixel size the preview needs to frame.
-	Session.player_viewport_px = Vector2(_player_window.size)
+	var size := Vector2(_player_window.size)
+	Session.player_viewport_px = size
+	# Feature 012: make the preview a faithful scaled copy of the player window —
+	# same aspect ratio (letterboxed) and a resolution readout for the master.
+	if size.x > 0.0 and size.y > 0.0:
+		_preview_aspect.ratio = size.x / size.y
+		_player_resolution_label.text = "%d×%d" % [int(size.x), int(size.y)]
+	else:
+		_preview_aspect.ratio = PREVIEW_FALLBACK_RATIO
+		_player_resolution_label.text = "—"
 	var saved := ScreenCalibrationStore.get_for(_player_screen_key)
 	if not saved.is_empty():
 		Session.set_player_screen_metrics(float(saved[ScreenCalibrationStore.KEY_PPCM]), true)
@@ -626,6 +640,9 @@ func _update_player_screen_metrics() -> void:
 		var dpi := DisplayServer.screen_get_dpi(screen)
 		var estimated := dpi / MapView.CM_PER_INCH
 		Session.set_player_screen_metrics(estimated, false)
+	# The aspect change resizes the preview viewport; reframe once the letterbox
+	# layout has settled so the framed region stays correct (feature 012).
+	_preview_map_view.refresh_render.call_deferred()
 
 # --- File menu ---
 
