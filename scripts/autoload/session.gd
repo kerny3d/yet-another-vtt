@@ -21,6 +21,10 @@ signal player_added(player: PlayerData)
 signal player_removed(player: PlayerData)
 signal player_moved(player: PlayerData)
 signal player_updated(player: PlayerData)
+signal enemy_added(map_index: int, enemy: EnemyData)
+signal enemy_removed(map_index: int, enemy: EnemyData)
+signal enemy_moved(enemy: EnemyData)
+signal enemy_updated(enemy: EnemyData)
 signal player_zoom_changed(factor: float)
 signal player_pan_changed(norm_center: Vector2)
 signal player_physical_scale_changed(ppcm: float, calibrated: bool)
@@ -236,3 +240,51 @@ func move_player(player: PlayerData, map_id: String, cell: Vector2i) -> void:
 	player.positions[map_id] = cell
 	mark_dirty()
 	player_moved.emit(player)
+
+# --- Enemies (feature 010) ---
+
+## Create an enemy on a map with a name unique to that map (a " N" suffix is
+## appended on duplicates for the master's own disambiguation; players never see
+## enemy names). Returns the created EnemyData.
+func add_enemy(map_index: int, name: String, color: Color) -> EnemyData:
+	if map_index < 0 or map_index >= maps.size():
+		push_error("Session.add_enemy: map index %d out of range" % map_index)
+		return null
+	var enemy := EnemyData.new()
+	enemy.name = _unique_enemy_name(map_index, name)
+	enemy.color = color
+	maps[map_index].enemies.append(enemy)
+	mark_dirty()
+	enemy_added.emit(map_index, enemy)
+	return enemy
+
+func remove_enemy(map_index: int, enemy: EnemyData) -> void:
+	if map_index < 0 or map_index >= maps.size():
+		return
+	var idx := maps[map_index].enemies.find(enemy)
+	if idx < 0:
+		return
+	maps[map_index].enemies.remove_at(idx)
+	mark_dirty()
+	enemy_removed.emit(map_index, enemy)
+
+func move_enemy(enemy: EnemyData, cell: Vector2i) -> void:
+	enemy.cell = cell
+	mark_dirty()
+	enemy_moved.emit(enemy)
+
+func set_enemy_dead(enemy: EnemyData, dead: bool) -> void:
+	enemy.is_dead = dead
+	mark_dirty()
+	enemy_updated.emit(enemy)
+
+func _unique_enemy_name(map_index: int, base_name: String) -> String:
+	var existing: Array[String] = []
+	for e in maps[map_index].enemies:
+		existing.append(e.name)
+	if not existing.has(base_name):
+		return base_name
+	var n := 2
+	while existing.has("%s %d" % [base_name, n]):
+		n += 1
+	return "%s %d" % [base_name, n]

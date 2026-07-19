@@ -42,7 +42,8 @@ var _fit_scale: float = 1.0
 var map_size_px: Vector2:
 	get: return _map_size_px
 
-var _dragging_player: PlayerData = null
+# The token currently being dragged on the master editing view (player or enemy).
+var _dragging_token: TokenNode = null
 var _drag_offset: Vector2 = Vector2.ZERO
 var _drag_start_cell: Vector2i = Vector2i(-1, -1)
 
@@ -81,6 +82,10 @@ func _ready() -> void:
 	Session.player_removed.connect(_on_player_removed)
 	Session.player_moved.connect(_on_player_moved)
 	Session.player_updated.connect(_on_player_updated)
+	Session.enemy_added.connect(_on_enemy_added)
+	Session.enemy_removed.connect(_on_enemy_removed)
+	Session.enemy_moved.connect(_on_enemy_moved)
+	Session.enemy_updated.connect(_on_enemy_updated)
 	Session.fog_rect_changed.connect(_on_fog_rect_changed)
 	if fog_render_mode == FogLayer.RenderMode.PLAYER:
 		Session.player_zoom_changed.connect(_on_player_zoom_changed)
@@ -158,6 +163,7 @@ func _load_map(map: MapData) -> void:
 	_rebuild_grid()
 	_clamp_pan()
 	_rebuild_players()
+	_rebuild_enemies()
 
 func _clamp_pan() -> void:
 	if _map_size_px == Vector2.ZERO:
@@ -210,8 +216,8 @@ func _on_player_added(player: PlayerData) -> void:
 		_spawn_player(player)
 
 func _on_player_removed(player: PlayerData) -> void:
-	if _dragging_player == player:
-		_dragging_player = null
+	if _dragging_token and _dragging_token.data == player:
+		_dragging_token = null
 		_drag_offset = Vector2.ZERO
 		_drag_start_cell = Vector2i(-1, -1)
 	for child in _token_layer.get_children():
@@ -259,6 +265,60 @@ func _spawn_player(player: PlayerData) -> void:
 	node.setup(player, _cell_px, _show_token_initials())
 	node.move_to_cell(player.positions[map_id], _cell_px, _grid_offset)
 
+# --- Enemies (feature 010) ---
+#
+# Enemy tokens live in _token_layer, which sits BELOW the FogLayer. In player
+# render mode the fog is opaque, so an enemy on a fog-covered cell is hidden.
+# Crucially — unlike always-visible player tokens — enemies are never registered
+# in FogLayer's reveal exception, so they NEVER punch a hole in the fog: they
+# stay concealed until the master manually erases the fog over their cell.
+
+## Enemy names are shown only on the master's surfaces (editing view + preview),
+## never on the actual Player Display.
+func _show_enemy_name() -> bool:
+	return fog_render_mode == FogLayer.RenderMode.MASTER or is_master_preview
+
+func _rebuild_enemies() -> void:
+	if _current_map_index < 0 or _current_map_index >= Session.maps.size():
+		return
+	for enemy in Session.maps[_current_map_index].enemies:
+		_spawn_enemy(enemy)
+
+func _spawn_enemy(enemy: EnemyData) -> void:
+	var node := TOKEN_SCENE.instantiate() as TokenNode
+	_token_layer.add_child(node)
+	node.setup_enemy(enemy, _cell_px, _show_enemy_name())
+	node.move_to_cell(enemy.cell, _cell_px, _grid_offset)
+
+func _enemy_token(enemy: EnemyData) -> TokenNode:
+	for child in _token_layer.get_children():
+		var t := child as TokenNode
+		if t and t.is_enemy() and t.enemy == enemy:
+			return t
+	return null
+
+func _on_enemy_added(map_index: int, enemy: EnemyData) -> void:
+	if map_index == _current_map_index:
+		_spawn_enemy(enemy)
+
+func _on_enemy_removed(map_index: int, enemy: EnemyData) -> void:
+	if _dragging_token and _dragging_token.enemy == enemy:
+		_dragging_token = null
+	var t := _enemy_token(enemy)
+	if t:
+		t.queue_free()
+
+func _on_enemy_moved(enemy: EnemyData) -> void:
+	var t := _enemy_token(enemy)
+	if t:
+		t.move_to_cell(enemy.cell, _cell_px, _grid_offset)
+
+func _on_enemy_updated(enemy: EnemyData) -> void:
+	var t := _enemy_token(enemy)
+	if t:
+		t.setup_enemy(enemy, _cell_px, _show_enemy_name())
+		t.move_to_cell(enemy.cell, _cell_px, _grid_offset)
+
 # --- Grid helpers ---
 
 ## Apply updated grid configuration from map without reloading the image or resetting pan/zoom.
@@ -270,6 +330,7 @@ func apply_grid_config(map: MapData) -> void:
 	_fog.queue_redraw()
 	_rebuild_grid()
 	_rebuild_players()
+	_rebuild_enemies()
 
 func _is_valid_drop(cell: Vector2i, map_id: String) -> bool:
 	# Reject if outside map bounds (when explicit grid size is set).
@@ -285,12 +346,14 @@ func _is_valid_drop(cell: Vector2i, map_id: String) -> bool:
 		var max_row := int(_map_size_px.y / _cell_px)
 		if cell.x < 0 or cell.x >= max_col or cell.y < 0 or cell.y >= max_row:
 			return false
-	# Reject if occupied by another player.
-	for player in Session.players:
-		if player == _dragging_player:
-			continue
-		if player.positions.get(map_id) == cell:
-			return false
+	# Reject if occupied by another player. Enemies may share a cell with players
+	# and are allowed to stack, so occupancy only constrains player drags.
+	if _dragging_token == null or not _dragging_token.is_enemy():
+		for player in Session.players:
+			if _dragging_token and player == _dragging_token.data:
+				continue
+			if player.positions.get(map_id) == cell:
+				return false
 	return true
 
 func _load_texture(path: String) -> Texture2D:
@@ -503,10 +566,13 @@ func _handle_left_press(global_pos: Vector2) -> void:
 			continue
 		var half := _cell_px * 0.5
 		if (local_pos - t.position).length() <= half:
-			_dragging_player = t.data
+			_dragging_token = t
 			_drag_offset = local_pos - t.position
 			# Record start cell for snap-back on invalid drop.
-			_drag_start_cell = t.data.positions.get(map_id, Vector2i(-1, -1))
+			if t.is_enemy():
+				_drag_start_cell = t.enemy.cell
+			else:
+				_drag_start_cell = t.data.positions.get(map_id, Vector2i(-1, -1))
 			return
 
 func _handle_left_drag(global_pos: Vector2) -> void:
@@ -527,12 +593,8 @@ func _handle_left_drag(global_pos: Vector2) -> void:
 				Session.paint_fog(_current_map_index, _fog_cell_at(local_pos), false)
 			return
 
-	if _dragging_player != null:
-		for child in _token_layer.get_children():
-			var t := child as TokenNode
-			if t and t.data == _dragging_player:
-				t.position = local_pos - _drag_offset
-				break
+	if _dragging_token != null:
+		_dragging_token.position = local_pos - _drag_offset
 
 func _handle_left_release() -> void:
 	match active_fog_tool:
@@ -552,23 +614,22 @@ func _handle_left_release() -> void:
 			_area_drag_overlay.queue_redraw()
 			return
 
-	if _dragging_player == null:
+	if _dragging_token == null:
 		return
 	if _current_map_index < 0 or _current_map_index >= Session.maps.size():
-		_dragging_player = null
+		_dragging_token = null
 		return
 	var map_id := Session.maps[_current_map_index].map_id
-	for child in _token_layer.get_children():
-		var t := child as TokenNode
-		if t and t.data == _dragging_player:
-			var target_cell := _fog_cell_at(t.position)
-			if _is_valid_drop(target_cell, map_id):
-				Session.move_player(_dragging_player, map_id, target_cell)
-			else:
-				# Snap back to original cell.
-				if _drag_start_cell != Vector2i(-1, -1):
-					t.move_to_cell(_drag_start_cell, _cell_px, _grid_offset)
-			break
-	_dragging_player = null
+	var t := _dragging_token
+	var target_cell := _fog_cell_at(t.position)
+	if _is_valid_drop(target_cell, map_id):
+		if t.is_enemy():
+			Session.move_enemy(t.enemy, target_cell)
+		else:
+			Session.move_player(t.data, map_id, target_cell)
+	elif _drag_start_cell != Vector2i(-1, -1):
+		# Snap back to original cell.
+		t.move_to_cell(_drag_start_cell, _cell_px, _grid_offset)
+	_dragging_token = null
 	_drag_offset = Vector2.ZERO
 	_drag_start_cell = Vector2i(-1, -1)

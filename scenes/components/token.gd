@@ -12,7 +12,13 @@ class_name TokenNode
 @onready var _icon: Sprite2D = $Icon
 @onready var _label: Label = $Label
 
+## A token renders either a player (circle) or an enemy (square). Feature 010.
+enum Kind { PLAYER, ENEMY }
+var _kind: int = Kind.PLAYER
+
 var data: PlayerData = null
+## Backing enemy when _kind == ENEMY (feature 010).
+var enemy: EnemyData = null
 
 var _use_fallback: bool = false
 var _fallback_color: Color = Color.WHITE
@@ -30,6 +36,17 @@ const INITIALS_FONT_FRACTION := 0.45
 ## Perceived-luminance threshold above which a fill counts as "light".
 const LIGHT_LUMINANCE_THRESHOLD := 0.55
 const INITIALS_OUTLINE_PX := 4
+
+# Enemy rendering (feature 010).
+## Enemy square side as a fraction of the cell size.
+const ENEMY_SQUARE_FRACTION := 0.72
+const ENEMY_BORDER_PX := 2.0
+## How far a dead enemy's color is pushed toward mid-gray (0 = none, 1 = full).
+const DEAD_DESATURATION := 0.7
+const DEAD_X_THICKNESS := 3.0
+
+func is_enemy() -> bool:
+	return _kind == Kind.ENEMY
 
 ## Derive display initials from a player name (feature 009).
 ## Multiple words → first letter of the first three words; single word → its
@@ -56,6 +73,8 @@ static func _has_letter(text: String) -> bool:
 	return text.to_lower() != text.to_upper()
 
 func setup(player_data: PlayerData, cell_size_px: int, show_initials: bool = false) -> void:
+	_kind = Kind.PLAYER
+	enemy = null
 	data = player_data
 	_cell_px = cell_size_px
 	_show_initials = show_initials
@@ -83,12 +102,49 @@ func setup(player_data: PlayerData, cell_size_px: int, show_initials: bool = fal
 		_radius = cell_size_px * 0.40
 	queue_redraw()
 
+## Configure this token to render an enemy (feature 010): a colored square, with
+## the name shown only on master surfaces (show_name), and a defeated style when
+## the enemy is dead.
+func setup_enemy(enemy_data: EnemyData, cell_size_px: int, show_name: bool) -> void:
+	_kind = Kind.ENEMY
+	enemy = enemy_data
+	data = null
+	_cell_px = cell_size_px
+	_show_initials = false
+	_icon.texture = null
+	_use_fallback = false
+	_label.visible = show_name
+	_label.text = enemy_data.name
+	queue_redraw()
+
 func _draw() -> void:
+	if _kind == Kind.ENEMY:
+		_draw_enemy()
+		return
 	if _use_fallback:
 		draw_circle(Vector2.ZERO, _radius, _fallback_color)
 		draw_arc(Vector2.ZERO, _radius, 0.0, TAU, 48, Color(0, 0, 0, 0.5), 2.0)
 	if _show_initials and _initials != "":
 		_draw_initials()
+
+## Draw an enemy as a filled square (circle-distinct), with a defeated overlay
+## when dead. Feature 010.
+func _draw_enemy() -> void:
+	if enemy == null:
+		return
+	var side := _cell_px * ENEMY_SQUARE_FRACTION
+	var half := side * 0.5
+	var rect := Rect2(-half, -half, side, side)
+	var fill := enemy.color
+	if enemy.is_dead:
+		var gray := fill.get_luminance()
+		fill = fill.lerp(Color(gray, gray, gray), DEAD_DESATURATION)
+	draw_rect(rect, fill)
+	draw_rect(rect, Color(0, 0, 0, 0.5), false, ENEMY_BORDER_PX)
+	if enemy.is_dead:
+		var x_color := Color(0.1, 0.0, 0.0)
+		draw_line(Vector2(-half, -half), Vector2(half, half), x_color, DEAD_X_THICKNESS)
+		draw_line(Vector2(-half, half), Vector2(half, -half), x_color, DEAD_X_THICKNESS)
 
 ## Draw the initials centered on the token origin (feature 009). Disc tokens get
 ## a luminance-based contrast color; icon tokens get an outlined glyph so the

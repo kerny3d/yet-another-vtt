@@ -45,6 +45,11 @@ var fog: FogData
 ## Stable identifier assigned at creation time. Never changes on rename.
 var map_id: String = ""
 
+## Enemies placed on this map (feature 010). Initialized in _init() rather than
+## inline to avoid script load-order issues (EnemyData may parse after MapData).
+var enemies: Array[EnemyData] = []
+
 func _init() -> void:
 	map_id = "%d_%d" % [Time.get_ticks_msec(), randi()]
 	fog = FogData.new()
+	enemies = []

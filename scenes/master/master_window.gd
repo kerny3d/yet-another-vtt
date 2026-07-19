@@ -33,6 +33,10 @@ class_name MasterWindow
 @onready var _calib_show_reference_btn: CheckButton = $VBox/Workspace/SidePanel/RightPanelTabs/Calibration/ShowReferenceButton
 @onready var _calib_ppcm_spin: SpinBox = $VBox/Workspace/SidePanel/RightPanelTabs/Calibration/PpcmRow/PpcmSpinBox
 @onready var _calib_save_btn: Button = $VBox/Workspace/SidePanel/RightPanelTabs/Calibration/SaveCalibrationButton
+@onready var _enemy_name_edit: LineEdit = $VBox/Workspace/SidePanel/RightPanelTabs/Enemies/AddEnemyRow/EnemyNameEdit
+@onready var _enemy_color_btn: ColorPickerButton = $VBox/Workspace/SidePanel/RightPanelTabs/Enemies/AddEnemyRow/EnemyColorButton
+@onready var _add_enemy_btn: Button = $VBox/Workspace/SidePanel/RightPanelTabs/Enemies/AddEnemyRow/AddEnemyButton
+@onready var _enemy_list_vbox: VBoxContainer = $VBox/Workspace/SidePanel/RightPanelTabs/Enemies/EnemyScroll/EnemyListVBox
 @onready var _player_list_vbox: VBoxContainer = $VBox/Workspace/SidePanel/RightPanelTabs/Players/PlayerScrollContainer/PlayerListVBox
 @onready var _add_player_btn: Button = $VBox/Workspace/SidePanel/RightPanelTabs/Players/AddPlayerButton
 @onready var _file_menu: PopupMenu = $VBox/MenuBar/FileMenu
@@ -84,6 +88,7 @@ func _ready() -> void:
 	_setup_map_management()
 	_setup_grid_spinboxes()
 	_setup_calibration_panel()
+	_setup_enemy_panel()
 	_setup_file_menu()
 	_setup_player_panel()
 	_setup_player_window()
@@ -181,6 +186,7 @@ func _on_map_removed(index: int) -> void:
 func _on_master_map_switched(index: int, map: MapData) -> void:
 	_sync_grid_spinboxes_to_map(map)
 	_update_place_buttons()
+	_rebuild_enemy_list()
 	if index < _map_list.item_count:
 		_map_list.select(index)
 
@@ -312,6 +318,66 @@ func _on_player_physical_scale_changed(ppcm: float, calibrated: bool) -> void:
 		_calib_status_label.text = "Screen calibrated"
 	else:
 		_calib_status_label.text = "Screen not calibrated: miniatures may not match"
+
+# --- Enemies (feature 010) ---
+
+func _setup_enemy_panel() -> void:
+	_add_enemy_btn.pressed.connect(_on_add_enemy_pressed)
+	_enemy_name_edit.text_submitted.connect(func(_text: String) -> void: _on_add_enemy_pressed())
+	Session.enemy_added.connect(func(_mi: int, _e: EnemyData) -> void: _rebuild_enemy_list())
+	Session.enemy_removed.connect(func(_mi: int, _e: EnemyData) -> void: _rebuild_enemy_list())
+	Session.enemy_updated.connect(func(_e: EnemyData) -> void: _rebuild_enemy_list())
+	_rebuild_enemy_list()
+
+func _on_add_enemy_pressed() -> void:
+	var enemy_name := _enemy_name_edit.text.strip_edges()
+	if enemy_name.is_empty():
+		return
+	var mi := Session.master_map_index
+	if mi < 0 or mi >= Session.maps.size():
+		return
+	var enemy := Session.add_enemy(mi, enemy_name, _enemy_color_btn.color)
+	if enemy:
+		Session.move_enemy(enemy, _find_first_free_cell(Session.maps[mi]))
+	_enemy_name_edit.text = ""
+
+func _rebuild_enemy_list() -> void:
+	for child in _enemy_list_vbox.get_children():
+		child.queue_free()
+	var mi := Session.master_map_index
+	if mi < 0 or mi >= Session.maps.size():
+		return
+	for enemy in Session.maps[mi].enemies:
+		_enemy_list_vbox.add_child(_make_enemy_row(enemy, mi))
+
+func _make_enemy_row(enemy: EnemyData, map_index: int) -> Control:
+	var row := HBoxContainer.new()
+
+	var name_label := Label.new()
+	name_label.text = enemy.name
+	name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(name_label)
+
+	var dead_check := CheckButton.new()
+	dead_check.text = "Dead"
+	dead_check.button_pressed = enemy.is_dead
+	dead_check.toggled.connect(func(pressed: bool) -> void:
+		Session.set_enemy_dead(enemy, pressed))
+	row.add_child(dead_check)
+
+	var place_btn := Button.new()
+	place_btn.text = "Place"
+	place_btn.pressed.connect(func() -> void:
+		Session.move_enemy(enemy, _find_first_free_cell(Session.maps[map_index])))
+	row.add_child(place_btn)
+
+	var remove_btn := Button.new()
+	remove_btn.text = "X"
+	remove_btn.pressed.connect(func() -> void:
+		Session.remove_enemy(map_index, enemy))
+	row.add_child(remove_btn)
+
+	return row
 
 # --- Tab rename ---
 
