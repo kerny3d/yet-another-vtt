@@ -374,15 +374,24 @@ size_flags_horizontal = 3
 layout_mode = 2
 text = "Player Preview"
 
-[node name="PlayerPreviewContainer" type="SubViewportContainer" parent="VBox/Workspace/SidePanel"]
+[node name="PlayerResolutionLabel" type="Label" parent="VBox/Workspace/SidePanel"]
+layout_mode = 2
+text = "—"
+
+[node name="PreviewAspect" type="AspectRatioContainer" parent="VBox/Workspace/SidePanel"]
 layout_mode = 2
 custom_minimum_size = Vector2(0, 180)
 size_flags_vertical = 3
+ratio = 1.7778
+
+[node name="PlayerPreviewContainer" type="SubViewportContainer" parent="VBox/Workspace/SidePanel/PreviewAspect"]
+layout_mode = 2
+size_flags_vertical = 3
 stretch = true
 
-[node name="PreviewViewport" type="SubViewport" parent="VBox/Workspace/SidePanel/PlayerPreviewContainer"]
+[node name="PreviewViewport" type="SubViewport" parent="VBox/Workspace/SidePanel/PreviewAspect/PlayerPreviewContainer"]
 
-[node name="PreviewMapView" parent="VBox/Workspace/SidePanel/PlayerPreviewContainer/PreviewViewport" instance=ExtResource("3")]
+[node name="PreviewMapView" parent="VBox/Workspace/SidePanel/PreviewAspect/PlayerPreviewContainer/PreviewViewport" instance=ExtResource("3")]
 fog_render_mode = 1
 is_master_preview = true
 
