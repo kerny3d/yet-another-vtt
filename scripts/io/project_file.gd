@@ -41,6 +41,7 @@ static func save(path: String, session: Node) -> String:
 				"offset_y": map.grid_offset_y,
 			},
 			"fog": [],
+			"enemies": [],
 		}
 		if map.image_path != "":
 			var basename: String = map.image_path.get_file()
@@ -52,6 +53,14 @@ static func save(path: String, session: Node) -> String:
 				return write_err
 		for cell in map.fog.all_hidden_cells():
 			map_entry["fog"].append([cell.x, cell.y])
+		for enemy in map.enemies:
+			map_entry["enemies"].append({
+				"id": enemy.id,
+				"name": enemy.name,
+				"color": [enemy.color.r, enemy.color.g, enemy.color.b],
+				"cell": [enemy.cell.x, enemy.cell.y],
+				"dead": enemy.is_dead,
+			})
 		json_dict["maps"].append(map_entry)
 
 	# --- Players ---
@@ -154,6 +163,17 @@ static func load_file(path: String, session: Node) -> String:
 				map.image_path = extract_path
 		for pair in map_data.get("fog", []):
 			map.fog.set_cell(Vector2i(int(pair[0]), int(pair[1])), true)
+		for enemy_dict in map_data.get("enemies", []):
+			var enemy := EnemyData.new()
+			enemy.id = enemy_dict.get("id", enemy.id)
+			enemy.name = enemy_dict.get("name", "Enemy")
+			var color_arr: Array = enemy_dict.get("color", [])
+			if color_arr.size() == 3:
+				enemy.color = Color(float(color_arr[0]), float(color_arr[1]), float(color_arr[2]), 1.0)
+			var cell_arr: Array = enemy_dict.get("cell", [0, 0])
+			enemy.cell = Vector2i(int(cell_arr[0]), int(cell_arr[1]))
+			enemy.is_dead = bool(enemy_dict.get("dead", false))
+			map.enemies.append(enemy)
 		session.maps.append(map)
 		session.map_added.emit(map)
 

@@ -1,0 +1,27 @@
+extends Resource
+class_name EnemyData
+## EnemyData describes one enemy placed on a specific map (feature 010).
+##
+## Enemies belong to a single map (the encounter) and do not roam, so the
+## position is a single cell rather than a per-map dictionary like PlayerData.
+## Enemies are concealed from players by the fog of war; they carry no hit
+## points, only an alive/dead flag.
+
+## Stable identifier assigned at creation time.
+var id: String = ""
+
+## Master-facing name. Never shown to players; used for the master's own
+## identification (with automatic numbering when names collide on a map).
+@export var name: String = "Enemy"
+
+## Master-chosen fill color of the square token.
+@export var color: Color = Color(0.75, 0.15, 0.15)
+
+## Cell position on the owning map.
+@export var cell: Vector2i = Vector2i.ZERO
+
+## Alive/dead state. Dead enemies stay on the map, shown as defeated.
+@export var is_dead: bool = false
+
+func _init() -> void:
+	id = "%d_%d" % [Time.get_ticks_msec(), randi()]
