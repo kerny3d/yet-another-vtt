@@ -321,8 +321,11 @@ func _on_show_reference_toggled(pressed: bool) -> void:
 		Session.end_calibration_reference()
 
 func _on_calibration_ppcm_changed(value: float) -> void:
-	# Live-preview the reference without committing the applied physical scale.
+	# Redraw the on-screen reference and apply the new scale to the player display
+	# live, so the master sees the effect immediately. The value is only persisted
+	# on Save; the calibrated flag is left unchanged until then.
 	Session.preview_calibration_scale(value)
+	Session.set_player_screen_metrics(value, Session.player_screen_calibrated)
 
 func _on_save_calibration() -> void:
 	var value := _calib_ppcm_spin.value
