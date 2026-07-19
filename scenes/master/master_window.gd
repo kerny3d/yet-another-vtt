@@ -29,6 +29,7 @@ class_name MasterWindow
 @onready var _offset_y_spin: SpinBox = $VBox/Workspace/SidePanel/RightPanelTabs/Grid/GridSettingsPanel/OffsetYSpinBox
 @onready var _cell_px_spin: SpinBox = $VBox/Workspace/SidePanel/RightPanelTabs/Grid/GridSettingsPanel/CellSizeSpinBox
 @onready var _map_type_option: OptionButton = $VBox/Workspace/SidePanel/RightPanelTabs/Grid/GridSettingsPanel/MapTypeOption
+@onready var _rotation_option: OptionButton = $VBox/Workspace/SidePanel/RightPanelTabs/Grid/GridSettingsPanel/RotationOption
 @onready var _calib_status_label: Label = $VBox/Workspace/SidePanel/RightPanelTabs/Calibration/CalibrationStatusLabel
 @onready var _calib_show_reference_btn: CheckButton = $VBox/Workspace/SidePanel/RightPanelTabs/Calibration/ShowReferenceButton
 @onready var _calib_ppcm_spin: SpinBox = $VBox/Workspace/SidePanel/RightPanelTabs/Calibration/PpcmRow/PpcmSpinBox
@@ -239,6 +240,10 @@ func _setup_grid_spinboxes() -> void:
 	_map_type_option.add_item("Combat", MapData.MapType.COMBAT)
 	_map_type_option.add_item("Ambient", MapData.MapType.AMBIENT)
 	_map_type_option.item_selected.connect(_on_map_type_selected)
+	# Rotation selector (feature 011): item id = degrees.
+	for degrees in [0, 90, 180, 270]:
+		_rotation_option.add_item("%d°" % degrees, degrees)
+	_rotation_option.item_selected.connect(_on_rotation_selected)
 
 func _sync_grid_spinboxes_to_map(map: MapData) -> void:
 	_cols_spin.set_value_no_signal(map.grid_columns)
@@ -247,6 +252,7 @@ func _sync_grid_spinboxes_to_map(map: MapData) -> void:
 	_offset_y_spin.set_value_no_signal(map.grid_offset_y)
 	_cell_px_spin.set_value_no_signal(map.grid_cell_px)
 	_map_type_option.select(_map_type_option.get_item_index(int(map.map_type)))
+	_rotation_option.select(_rotation_option.get_item_index(map.rotation_degrees))
 
 func _on_grid_spinbox_changed() -> void:
 	var map := Session.current_map()
@@ -275,6 +281,12 @@ func _player_window_map_view() -> MapView:
 
 ## Feature 008: change the selected map's type and re-render the views that show
 ## it. Combat → physical scale + grid; ambient → fit + free zoom, grid hidden.
+## Feature 011: set the selected map's player-facing rotation.
+func _on_rotation_selected(index: int) -> void:
+	if Session.master_map_index < 0:
+		return
+	Session.set_map_rotation(Session.master_map_index, _rotation_option.get_item_id(index))
+
 func _on_map_type_selected(index: int) -> void:
 	var map := Session.current_map()
 	if map == null:
@@ -812,6 +824,15 @@ func _on_preview_gui_input(event: InputEvent) -> void:
 		var mm := event as InputEventMouseMotion
 		var map_size := _preview_map_view.map_size_px
 		if map_size != Vector2.ZERO and _preview_map_view.scale.x > 0.0:
-			var delta_norm := mm.relative / (_preview_map_view.scale.x * map_size)
+			# The preview shows rotated content; map the screen delta back into map
+			# space with the inverse rotation before converting to a pan (feature 011).
+			var rel := mm.relative.rotated(-_player_map_rotation_rad())
+			var delta_norm := rel / (_preview_map_view.scale.x * map_size)
 			Session.set_player_pan(Session.player_view_center - delta_norm)
 		get_viewport().set_input_as_handled()
+
+func _player_map_rotation_rad() -> float:
+	var idx := Session.player_map_index
+	if idx < 0 or idx >= Session.maps.size():
+		return 0.0
+	return deg_to_rad(Session.maps[idx].rotation_degrees)

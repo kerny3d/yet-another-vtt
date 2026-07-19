@@ -14,6 +14,7 @@ extends Node
 signal map_added(map: MapData)
 signal map_removed(index: int)
 signal master_map_switched(index: int, map: MapData)
+signal map_rotation_changed(map_index: int, degrees: int)
 signal player_map_changed(index: int, map: MapData)
 signal fog_changed(map_index: int, cell: Vector2i, is_hidden: bool)
 signal fog_rect_changed(map_index: int)
@@ -179,6 +180,17 @@ func end_calibration_reference() -> void:
 ## redraws live, without committing it as the applied physical scale.
 func preview_calibration_scale(ppcm: float) -> void:
 	calibration_reference_scale_changed.emit(ppcm)
+
+## Set a map's player-facing display rotation (feature 011), normalized to one of
+## 0/90/180/270. Display-only; does not touch cell/grid/fog/token data.
+func set_map_rotation(map_index: int, degrees: int) -> void:
+	if map_index < 0 or map_index >= maps.size():
+		push_error("Session.set_map_rotation: index %d out of range" % map_index)
+		return
+	var normalized := ((int(round(degrees / 90.0)) % 4) + 4) % 4 * 90
+	maps[map_index].rotation_degrees = normalized
+	mark_dirty()
+	map_rotation_changed.emit(map_index, normalized)
 
 func current_map() -> MapData:
 	if master_map_index < 0 or maps.is_empty():
