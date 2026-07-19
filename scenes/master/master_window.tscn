@@ -284,6 +284,14 @@ text = "Map type"
 [node name="MapTypeOption" type="OptionButton" parent="VBox/Workspace/SidePanel/RightPanelTabs/Grid/GridSettingsPanel"]
 layout_mode = 2
 
+[node name="RotationLabel" type="Label" parent="VBox/Workspace/SidePanel/RightPanelTabs/Grid/GridSettingsPanel"]
+layout_mode = 2
+size_flags_horizontal = 3
+text = "Rotation"
+
+[node name="RotationOption" type="OptionButton" parent="VBox/Workspace/SidePanel/RightPanelTabs/Grid/GridSettingsPanel"]
+layout_mode = 2
+
 [node name="Players" type="VBoxContainer" parent="VBox/Workspace/SidePanel/RightPanelTabs"]
 layout_mode = 2
 

@@ -17,6 +17,11 @@ enum MapType { COMBAT, AMBIENT }
 ## load as combat maps.
 @export var map_type: int = MapType.COMBAT
 
+## Display orientation for the player-facing views, one of 0/90/180/270
+## (feature 011). Display-only: it never alters cell/grid/fog/token data, and it
+## is not applied to the master editing view. Default 0.
+@export var rotation_degrees: int = 0
+
 ## Path to the map image file (res:// or user://).
 @export_file("*.png", "*.jpg", "*.jpeg", "*.webp") var image_path: String = ""
 

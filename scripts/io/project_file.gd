@@ -32,6 +32,7 @@ static func save(path: String, session: Node) -> String:
 			"id": map.map_id,
 			"name": map.name,
 			"map_type": map.map_type,
+			"rotation": map.rotation_degrees,
 			"image": "",
 			"grid": {
 				"cell_size_px": map.grid_cell_px,
@@ -150,6 +151,7 @@ static func load_file(path: String, session: Node) -> String:
 		map.map_id = map_data.get("id", map.map_id)
 		map.name = map_data.get("name", "Unnamed")
 		map.map_type = int(map_data.get("map_type", MapData.MapType.COMBAT))
+		map.rotation_degrees = int(map_data.get("rotation", 0))
 		var grid: Dictionary = map_data.get("grid", {})
 		map.grid_cell_px = int(grid.get("cell_size_px", 70))
 		map.grid_columns = int(grid.get("columns", 0))

@@ -91,6 +91,7 @@ func _ready() -> void:
 		Session.player_zoom_changed.connect(_on_player_zoom_changed)
 		Session.player_pan_changed.connect(_on_player_pan_changed)
 		Session.player_physical_scale_changed.connect(_on_player_physical_scale_changed)
+		Session.map_rotation_changed.connect(_on_map_rotation_changed)
 
 	if fog_render_mode == FogLayer.RenderMode.MASTER:
 		var map := Session.current_map()
@@ -137,6 +138,7 @@ func _clear_map() -> void:
 func _load_map(map: MapData) -> void:
 	position = Vector2.ZERO
 	scale = Vector2.ONE
+	rotation = _view_rotation_rad()
 	_cell_px = map.grid_cell_px
 	_grid_offset = Vector2(map.grid_offset_x, map.grid_offset_y)
 	_fog.cell_size_px = _cell_px
@@ -392,16 +394,43 @@ func _draw_area_drag() -> void:
 # --- Input ---
 
 ## Scale and center the map to fill the current viewport exactly (used by player window).
+# --- Rotation (feature 011) ---
+#
+# Rotation is a display transform applied only to player-facing views (PLAYER
+# render mode = player window + preview); the MASTER editing view stays upright.
+# A map-local point maps to viewport space as
+#     world = position + R(θ)·(scale·local)
+# so framing solves `position = viewport_center − R(θ)·(scale·center_map)`.
+# At 90°/270° the visible region's width and height swap, captured by the
+# oriented viewport size.
+
+func _view_rotation_rad() -> float:
+	if fog_render_mode != FogLayer.RenderMode.PLAYER:
+		return 0.0
+	var map := _current_map()
+	return deg_to_rad(map.rotation_degrees) if map else 0.0
+
+## Viewport size mapped into map axes: swapped at 90°/270°, unchanged at 0°/180°.
+func _oriented_viewport_size() -> Vector2:
+	var vp := Vector2(get_viewport().size)
+	var quarter := 0
+	var map := _current_map()
+	if fog_render_mode == FogLayer.RenderMode.PLAYER and map:
+		quarter = (int(round(map.rotation_degrees / 90.0)) % 4 + 4) % 4
+	if quarter == 1 or quarter == 3:
+		return Vector2(vp.y, vp.x)
+	return vp
+
 func fit_to_viewport() -> void:
 	if _map_size_px == Vector2.ZERO:
 		return
-	var vp := Vector2(get_viewport().size)
+	var vp := _oriented_viewport_size()
 	if vp.x == 0.0 or vp.y == 0.0:
 		return
 	var fit: float = min(vp.x / _map_size_px.x, vp.y / _map_size_px.y)
 	_fit_scale = fit
 	scale = Vector2(fit, fit)
-	_clamp_pan()
+	apply_player_pan(Session.player_view_center)
 
 func apply_player_zoom_factor(factor: float) -> void:
 	if _fit_scale <= 0.0 or _map_size_px == Vector2.ZERO:
@@ -441,21 +470,36 @@ func apply_preview_framing() -> void:
 	if ppcm <= 0.0 or player_vp == Vector2.ZERO:
 		return
 	var combat_scale := (ppcm * CM_PER_COMBAT_CELL) / float(_cell_px)
-	var visible_map_px := player_vp / combat_scale
-	var vp := Vector2(get_viewport().size)
+	# Orient the player window's on-screen size the same way this preview rotates,
+	# so the framed region matches what the players actually see (feature 011).
+	var quarter := (int(round(_current_map().rotation_degrees / 90.0)) % 4 + 4) % 4 if _current_map() else 0
+	var oriented_player_vp := Vector2(player_vp.y, player_vp.x) if (quarter == 1 or quarter == 3) else player_vp
+	var visible_map_px := oriented_player_vp / combat_scale
+	var vp := _oriented_viewport_size()
 	if visible_map_px.x <= 0.0 or visible_map_px.y <= 0.0:
 		return
 	var preview_scale: float = min(vp.x / visible_map_px.x, vp.y / visible_map_px.y)
 	scale = Vector2(preview_scale, preview_scale)
 	apply_player_pan(Session.player_view_center)
 
+## Frame the map so `norm_center` (normalized map point) sits at the viewport
+## center, accounting for the view rotation. Clamps the center so the map still
+## covers the viewport where it is larger than the visible region.
 func apply_player_pan(norm_center: Vector2) -> void:
 	if _map_size_px == Vector2.ZERO or scale.x <= 0.0:
 		return
-	var center_map := _map_size_px * norm_center
+	var theta := _view_rotation_rad()
+	rotation = theta
+	# Visible region size in map units (oriented viewport back-projected by scale).
+	var visible_map := _oriented_viewport_size() / scale.x
+	var half_norm := (visible_map / _map_size_px) * 0.5
+	var clamped := Vector2(
+		0.5 if half_norm.x >= 0.5 else clampf(norm_center.x, half_norm.x, 1.0 - half_norm.x),
+		0.5 if half_norm.y >= 0.5 else clampf(norm_center.y, half_norm.y, 1.0 - half_norm.y)
+	)
+	var center_map := _map_size_px * clamped
 	var vp := Vector2(get_viewport().size)
-	position = vp * 0.5 - center_map * scale.x
-	_clamp_pan()
+	position = vp * 0.5 - (center_map * scale.x).rotated(theta)
 
 ## Feature 008: re-apply the correct render for the current map type (used by a
 ## PLAYER-mode view — preview or player window — when the map type changes).
@@ -482,6 +526,12 @@ func _on_player_pan_changed(norm_center: Vector2) -> void:
 func _on_player_physical_scale_changed(_ppcm: float, _calibrated: bool) -> void:
 	if _is_combat_map():
 		_render_combat()
+
+## Feature 011: the player-facing map's rotation changed — re-apply orientation
+## and reframe. Only affects PLAYER-mode views showing that map.
+func _on_map_rotation_changed(map_index: int, _degrees: int) -> void:
+	if map_index == _current_map_index:
+		refresh_render()
 
 func _unhandled_input(event: InputEvent) -> void:
 	if fog_render_mode != FogLayer.RenderMode.MASTER:
