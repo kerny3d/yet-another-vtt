@@ -363,6 +363,13 @@ layout_mode = 2
 custom_minimum_size = Vector2(40, 0)
 color = Color(0.75, 0.15, 0.15, 1)
 
+[node name="EnemySizeSpin" type="SpinBox" parent="VBox/Workspace/SidePanel/RightPanelTabs/Enemies/AddEnemyRow"]
+layout_mode = 2
+min_value = 1.0
+max_value = 20.0
+value = 1.0
+prefix = "×"
+
 [node name="AddEnemyButton" type="Button" parent="VBox/Workspace/SidePanel/RightPanelTabs/Enemies/AddEnemyRow"]
 layout_mode = 2
 text = "Add"

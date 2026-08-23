@@ -317,7 +317,7 @@ func _spawn_enemy(enemy: EnemyData) -> void:
 	var node := TOKEN_SCENE.instantiate() as TokenNode
 	_token_layer.add_child(node)
 	node.setup_enemy(enemy, _cell_px, _show_enemy_name())
-	node.move_to_cell(enemy.cell, _cell_px, _grid_offset)
+	node.move_to_cell(enemy.cell, _cell_px, _grid_offset, enemy.size)
 
 func _enemy_token(enemy: EnemyData) -> TokenNode:
 	for child in _token_layer.get_children():
@@ -340,13 +340,13 @@ func _on_enemy_removed(map_index: int, enemy: EnemyData) -> void:
 func _on_enemy_moved(enemy: EnemyData) -> void:
 	var t := _enemy_token(enemy)
 	if t:
-		t.move_to_cell(enemy.cell, _cell_px, _grid_offset)
+		t.move_to_cell(enemy.cell, _cell_px, _grid_offset, enemy.size)
 
 func _on_enemy_updated(enemy: EnemyData) -> void:
 	var t := _enemy_token(enemy)
 	if t:
 		t.setup_enemy(enemy, _cell_px, _show_enemy_name())
-		t.move_to_cell(enemy.cell, _cell_px, _grid_offset)
+		t.move_to_cell(enemy.cell, _cell_px, _grid_offset, enemy.size)
 
 # --- Grid helpers ---
 
@@ -362,18 +362,24 @@ func apply_grid_config(map: MapData) -> void:
 	_rebuild_enemies()
 
 func _is_valid_drop(cell: Vector2i, map_id: String) -> bool:
+	# Feature 014: an N×N enemy must fit its whole footprint; the top-left is `cell`
+	# and the bottom-right is cell + (N-1, N-1). Players/1×1 use N = 1.
+	var footprint := 1
+	if _dragging_token and _dragging_token.is_enemy():
+		footprint = _dragging_token.enemy.size
+	var far := cell + Vector2i(footprint - 1, footprint - 1)
 	# Reject if outside map bounds (when explicit grid size is set).
 	if _current_map_index >= 0 and _current_map_index < Session.maps.size():
 		var map := Session.maps[_current_map_index]
-		if map.grid_columns > 0 and (cell.x < 0 or cell.x >= map.grid_columns):
+		if map.grid_columns > 0 and (cell.x < 0 or far.x >= map.grid_columns):
 			return false
-		if map.grid_rows > 0 and (cell.y < 0 or cell.y >= map.grid_rows):
+		if map.grid_rows > 0 and (cell.y < 0 or far.y >= map.grid_rows):
 			return false
-	# Also reject if cell is outside the image area.
+	# Also reject if the footprint is outside the image area.
 	if _map_size_px != Vector2.ZERO and _cell_px > 0:
 		var max_col := int(_map_size_px.x / _cell_px)
 		var max_row := int(_map_size_px.y / _cell_px)
-		if cell.x < 0 or cell.x >= max_col or cell.y < 0 or cell.y >= max_row:
+		if cell.x < 0 or far.x >= max_col or cell.y < 0 or far.y >= max_row:
 			return false
 	# Reject if occupied by another player. Enemies may share a cell with players
 	# and are allowed to stack, so occupancy only constrains player drags.
@@ -704,7 +710,16 @@ func _handle_left_release() -> void:
 		return
 	var map_id := Session.maps[_current_map_index].map_id
 	var t := _dragging_token
-	var target_cell := _fog_cell_at(t.position)
+	# Feature 014: for an N×N enemy the node sits at the block center, so derive the
+	# top-left cell from the block's top-left corner; players use the cell under the token.
+	var target_cell: Vector2i
+	var size := 1
+	if t.is_enemy():
+		size = t.enemy.size
+		var rel := (t.position - _grid_offset - Vector2(size, size) * (_cell_px * 0.5)) / float(_cell_px)
+		target_cell = Vector2i(roundi(rel.x), roundi(rel.y))
+	else:
+		target_cell = _fog_cell_at(t.position)
 	if _is_valid_drop(target_cell, map_id):
 		if t.is_enemy():
 			Session.move_enemy(t.enemy, target_cell)
@@ -712,7 +727,7 @@ func _handle_left_release() -> void:
 			Session.move_player(t.data, map_id, target_cell)
 	elif _drag_start_cell != Vector2i(-1, -1):
 		# Snap back to original cell.
-		t.move_to_cell(_drag_start_cell, _cell_px, _grid_offset)
+		t.move_to_cell(_drag_start_cell, _cell_px, _grid_offset, size)
 	_dragging_token = null
 	_drag_offset = Vector2.ZERO
 	_drag_start_cell = Vector2i(-1, -1)
