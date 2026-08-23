@@ -305,6 +305,45 @@ func set_enemy_size(enemy: EnemyData, size: int) -> void:
 	mark_dirty()
 	enemy_updated.emit(enemy)
 
+## Clone an enemy on the same map (feature 015): copies color and size, is alive,
+## and gets a unique numbered name so no duplicates arise. The caller repositions
+## it. Returns the clone, or null if the map index or source is invalid.
+func clone_enemy(map_index: int, source: EnemyData) -> EnemyData:
+	if map_index < 0 or map_index >= maps.size() or source == null:
+		return null
+	var clone := EnemyData.new()
+	clone.color = source.color
+	clone.size = source.size
+	clone.is_dead = false
+	clone.cell = source.cell
+	clone.name = _numbered_enemy_name(map_index, _strip_trailing_number(source.name))
+	maps[map_index].enemies.append(clone)
+	mark_dirty()
+	enemy_added.emit(map_index, clone)
+	return clone
+
+## Return the trimmed name without a trailing " <digits>" token (e.g. "Goblin 2" →
+## "Goblin"); the whole name if the last space-separated token is not all digits.
+func _strip_trailing_number(name: String) -> String:
+	var trimmed := name.strip_edges()
+	var space := trimmed.rfind(" ")
+	if space > 0:
+		var last := trimmed.substr(space + 1)
+		if last.length() > 0 and last.is_valid_int():
+			return trimmed.substr(0, space)
+	return trimmed
+
+## Smallest suffix n >= 2 such that "base n" is unused on the map. Clones are
+## always numbered (they never keep the bare base), guaranteeing uniqueness.
+func _numbered_enemy_name(map_index: int, base: String) -> String:
+	var existing: Array[String] = []
+	for e in maps[map_index].enemies:
+		existing.append(e.name)
+	var n := 2
+	while existing.has("%s %d" % [base, n]):
+		n += 1
+	return "%s %d" % [base, n]
+
 func _unique_enemy_name(map_index: int, base_name: String) -> String:
 	var existing: Array[String] = []
 	for e in maps[map_index].enemies:
