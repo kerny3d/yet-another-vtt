@@ -410,6 +410,16 @@ func _make_enemy_row(enemy: EnemyData, map_index: int) -> Control:
 		Session.move_enemy(enemy, _find_first_free_cell(Session.maps[map_index])))
 	row.add_child(place_btn)
 
+	var clone_btn := Button.new()
+	clone_btn.text = "Clone"
+	clone_btn.pressed.connect(func() -> void:
+		var clone := Session.clone_enemy(map_index, enemy)
+		if clone:
+			var cell := _free_cell_for_size(map_index, clone.size)
+			if cell != Vector2i(-1, -1):
+				Session.move_enemy(clone, cell))
+	row.add_child(clone_btn)
+
 	var remove_btn := Button.new()
 	remove_btn.text = "X"
 	remove_btn.pressed.connect(func() -> void:
@@ -598,6 +608,29 @@ func _update_place_button_for(player: PlayerData) -> void:
 		place_btn.visible = false
 		return
 	place_btn.visible = not player.positions.has(map.map_id)
+
+## First top-left cell whose N×N footprint fits the map bounds and is not already
+## another enemy's cell (feature 015); Vector2i(-1, -1) if none — caller keeps the
+## source cell (overlap is allowed, this just avoids exact stacking).
+func _free_cell_for_size(map_index: int, size: int) -> Vector2i:
+	if map_index < 0 or map_index >= Session.maps.size():
+		return Vector2i(-1, -1)
+	var map := Session.maps[map_index]
+	var cell_px := maxi(1, map.grid_cell_px)
+	var size_px := _master_map_view.map_size_px
+	var max_col := map.grid_columns if map.grid_columns > 0 else int(size_px.x / cell_px)
+	var max_row := map.grid_rows if map.grid_rows > 0 else int(size_px.y / cell_px)
+	if max_col <= 0 or max_row <= 0:
+		return Vector2i(-1, -1)
+	var occupied: Dictionary = {}
+	for e in map.enemies:
+		occupied[e.cell] = true
+	for r in range(max_row - size + 1):
+		for c in range(max_col - size + 1):
+			var cell := Vector2i(c, r)
+			if not occupied.has(cell):
+				return cell
+	return Vector2i(-1, -1)
 
 func _find_first_free_cell(map: MapData) -> Vector2i:
 	var occupied: Dictionary = {}
