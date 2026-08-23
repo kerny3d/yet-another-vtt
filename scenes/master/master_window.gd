@@ -15,6 +15,7 @@ class_name MasterWindow
 @onready var _fog_erase_btn: Button = $VBox/TopBar/FogEraseButton
 @onready var _fog_area_paint_btn: Button = $VBox/TopBar/FogAreaPaintButton
 @onready var _fog_area_erase_btn: Button = $VBox/TopBar/FogAreaEraseButton
+@onready var _ping_btn: Button = $VBox/TopBar/PingButton
 @onready var _add_map_btn: Button = $VBox/TopBar/AddMapButton
 @onready var _map_list: ItemList = $VBox/Workspace/LeftPanel/MapList
 @onready var _remove_map_btn: Button = $VBox/Workspace/LeftPanel/RemoveMapButton
@@ -115,17 +116,21 @@ func _notification(what: int) -> void:
 # --- Fog tool buttons ---
 
 func _setup_fog_tool_buttons() -> void:
-	var fog_btns := [_fog_paint_btn, _fog_erase_btn, _fog_area_paint_btn, _fog_area_erase_btn]
-	for btn in fog_btns:
+	# Ping (feature 013) shares the same exclusive-toggle group as the fog tools.
+	var tool_btns := [_fog_paint_btn, _fog_erase_btn, _fog_area_paint_btn, _fog_area_erase_btn, _ping_btn]
+	for btn in tool_btns:
 		btn.toggled.connect(func(_on: bool) -> void: _sync_fog_tool())
 
 func _sync_fog_tool() -> void:
 	var active_btn: Button = null
-	for btn in [_fog_paint_btn, _fog_erase_btn, _fog_area_paint_btn, _fog_area_erase_btn]:
+	for btn in [_fog_paint_btn, _fog_erase_btn, _fog_area_paint_btn, _fog_area_erase_btn, _ping_btn]:
 		if btn.button_pressed:
 			if active_btn != null:
 				active_btn.set_pressed_no_signal(false)
 			active_btn = btn
+
+	# Ping mode is mutually exclusive with the fog tools.
+	_master_map_view.ping_mode = active_btn == _ping_btn
 
 	if active_btn == _fog_paint_btn:
 		_master_map_view.active_fog_tool = MapView.FogTool.PAINT_SINGLE

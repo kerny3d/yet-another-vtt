@@ -82,6 +82,11 @@ text = "Area Erase [R]"
 toggle_mode = true
 shortcut = SubResource("ShortcutEraseArea")
 
+[node name="PingButton" type="Button" parent="VBox/TopBar"]
+layout_mode = 2
+text = "Ping"
+toggle_mode = true
+
 [node name="AddMapButton" type="Button" parent="VBox/TopBar"]
 layout_mode = 2
 text = "+ Map"

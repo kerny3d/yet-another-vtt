@@ -17,3 +17,5 @@ script = ExtResource("3")
 [node name="FogLayer" parent="." instance=ExtResource("2")]
 
 [node name="AreaDragOverlay" type="Node2D" parent="."]
+
+[node name="PingLayer" type="Node2D" parent="."]
