@@ -132,7 +132,9 @@ func _draw() -> void:
 func _draw_enemy() -> void:
 	if enemy == null:
 		return
-	var side := _cell_px * ENEMY_SQUARE_FRACTION
+	# Feature 014: cover the enemy's N×N block, leaving the same thin margin a 1×1
+	# token has (so grid lines stay visible around the block).
+	var side := enemy.size * _cell_px - _cell_px * (1.0 - ENEMY_SQUARE_FRACTION)
 	var half := side * 0.5
 	var rect := Rect2(-half, -half, side, side)
 	var fill := enemy.color
@@ -170,11 +172,10 @@ func _is_light(color: Color) -> bool:
 	var luminance := 0.299 * color.r + 0.587 * color.g + 0.114 * color.b
 	return luminance > LIGHT_LUMINANCE_THRESHOLD
 
-func move_to_cell(cell: Vector2i, cell_size_px: int, grid_offset: Vector2 = Vector2.ZERO) -> void:
-	position = grid_offset + Vector2(
-		(cell.x + 0.5) * cell_size_px,
-		(cell.y + 0.5) * cell_size_px
-	)
+## Center the token on its cell, or on the N×N block for a multi-cell enemy
+## (feature 014). `cell` is the top-left cell; size 1 == single cell (unchanged).
+func move_to_cell(cell: Vector2i, cell_size_px: int, grid_offset: Vector2 = Vector2.ZERO, size: int = 1) -> void:
+	position = grid_offset + (Vector2(cell) + Vector2(size, size) * 0.5) * cell_size_px
 
 func _load_texture(path: String) -> Texture2D:
 	if path.begins_with("res://"):

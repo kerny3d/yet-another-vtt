@@ -61,6 +61,7 @@ static func save(path: String, session: Node) -> String:
 				"color": [enemy.color.r, enemy.color.g, enemy.color.b],
 				"cell": [enemy.cell.x, enemy.cell.y],
 				"dead": enemy.is_dead,
+				"size": enemy.size,
 			})
 		json_dict["maps"].append(map_entry)
 
@@ -175,6 +176,7 @@ static func load_file(path: String, session: Node) -> String:
 			var cell_arr: Array = enemy_dict.get("cell", [0, 0])
 			enemy.cell = Vector2i(int(cell_arr[0]), int(cell_arr[1]))
 			enemy.is_dead = bool(enemy_dict.get("dead", false))
+			enemy.size = maxi(1, int(enemy_dict.get("size", 1)))
 			map.enemies.append(enemy)
 		session.maps.append(map)
 		session.map_added.emit(map)

@@ -23,5 +23,9 @@ var id: String = ""
 ## Alive/dead state. Dead enemies stay on the map, shown as defeated.
 @export var is_dead: bool = false
 
+## Square size in grid cells (feature 014): the enemy occupies an N×N block whose
+## top-left cell is `cell`. Default 1 (single cell); legacy enemies load as 1.
+@export var size: int = 1
+
 func _init() -> void:
 	id = "%d_%d" % [Time.get_ticks_msec(), randi()]

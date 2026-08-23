@@ -39,6 +39,7 @@ class_name MasterWindow
 @onready var _calib_save_btn: Button = $VBox/Workspace/SidePanel/RightPanelTabs/Calibration/SaveCalibrationButton
 @onready var _enemy_name_edit: LineEdit = $VBox/Workspace/SidePanel/RightPanelTabs/Enemies/AddEnemyRow/EnemyNameEdit
 @onready var _enemy_color_btn: ColorPickerButton = $VBox/Workspace/SidePanel/RightPanelTabs/Enemies/AddEnemyRow/EnemyColorButton
+@onready var _enemy_size_spin: SpinBox = $VBox/Workspace/SidePanel/RightPanelTabs/Enemies/AddEnemyRow/EnemySizeSpin
 @onready var _add_enemy_btn: Button = $VBox/Workspace/SidePanel/RightPanelTabs/Enemies/AddEnemyRow/AddEnemyButton
 @onready var _enemy_list_vbox: VBoxContainer = $VBox/Workspace/SidePanel/RightPanelTabs/Enemies/EnemyScroll/EnemyListVBox
 @onready var _player_list_vbox: VBoxContainer = $VBox/Workspace/SidePanel/RightPanelTabs/Players/PlayerScrollContainer/PlayerListVBox
@@ -88,6 +89,10 @@ const PLAYER_WINDOW_SCENE := preload("res://scenes/player/player_window.tscn")
 
 ## Preview aspect ratio used until the player window's real size is known (feature 012).
 const PREVIEW_FALLBACK_RATIO := 16.0 / 9.0
+
+## Enemy square-size range for the size spinboxes (feature 014).
+const ENEMY_SIZE_MIN := 1
+const ENEMY_SIZE_MAX := 20
 
 func _ready() -> void:
 	_working_dir = _resolve_working_dir()
@@ -361,7 +366,7 @@ func _on_add_enemy_pressed() -> void:
 	var mi := Session.master_map_index
 	if mi < 0 or mi >= Session.maps.size():
 		return
-	var enemy := Session.add_enemy(mi, enemy_name, _enemy_color_btn.color)
+	var enemy := Session.add_enemy(mi, enemy_name, _enemy_color_btn.color, int(_enemy_size_spin.value))
 	if enemy:
 		Session.move_enemy(enemy, _find_first_free_cell(Session.maps[mi]))
 	_enemy_name_edit.text = ""
@@ -382,6 +387,15 @@ func _make_enemy_row(enemy: EnemyData, map_index: int) -> Control:
 	name_label.text = enemy.name
 	name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(name_label)
+
+	var size_spin := SpinBox.new()
+	size_spin.min_value = ENEMY_SIZE_MIN
+	size_spin.max_value = ENEMY_SIZE_MAX
+	size_spin.value = enemy.size
+	size_spin.prefix = "×"
+	size_spin.value_changed.connect(func(value: float) -> void:
+		Session.set_enemy_size(enemy, int(value)))
+	row.add_child(size_spin)
 
 	var dead_check := CheckButton.new()
 	dead_check.text = "Dead"
