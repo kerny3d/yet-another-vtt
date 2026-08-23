@@ -30,8 +30,13 @@ enum FogTool { NONE, PAINT_SINGLE, ERASE_SINGLE, PAINT_AREA, ERASE_AREA }
 @onready var _token_layer: Node2D = $TokenLayer
 @onready var _fog: FogLayer = $FogLayer
 @onready var _area_drag_overlay: Node2D = $AreaDragOverlay
+@onready var _ping_layer: Node2D = $PingLayer
 
 var active_fog_tool: FogTool = FogTool.NONE
+
+## Feature 013: when true (master Ping tool active), a left-click pings instead of
+## dragging tokens or painting fog.
+var ping_mode: bool = false
 
 var _cell_px: int = 70
 var _map_size_px: Vector2 = Vector2.ZERO
@@ -68,6 +73,7 @@ const CM_PER_INCH := 2.54
 const CALIBRATION_REFERENCE_CM := 10.0
 
 const TOKEN_SCENE := preload("res://scenes/components/token.tscn")
+const PING_SCENE := preload("res://scenes/components/ping_marker.tscn")
 
 func _ready() -> void:
 	_fog.render_mode = fog_render_mode
@@ -82,6 +88,7 @@ func _ready() -> void:
 	Session.player_removed.connect(_on_player_removed)
 	Session.player_moved.connect(_on_player_moved)
 	Session.player_updated.connect(_on_player_updated)
+	Session.ping_placed.connect(_on_ping_placed)
 	Session.enemy_added.connect(_on_enemy_added)
 	Session.enemy_removed.connect(_on_enemy_removed)
 	Session.enemy_moved.connect(_on_enemy_moved)
@@ -133,6 +140,7 @@ func _clear_map() -> void:
 	_map_size_px = Vector2.ZERO
 	for child in _token_layer.get_children():
 		child.queue_free()
+	_clear_pings()
 	_rebuild_grid()
 
 func _load_map(map: MapData) -> void:
@@ -166,6 +174,7 @@ func _load_map(map: MapData) -> void:
 	_clamp_pan()
 	_rebuild_players()
 	_rebuild_enemies()
+	_clear_pings()
 
 func _clamp_pan() -> void:
 	if _map_size_px == Vector2.ZERO:
@@ -255,6 +264,24 @@ func _on_player_updated(player: PlayerData) -> void:
 		if t and t.data == player:
 			t.setup(player, _cell_px, _show_token_initials())
 			return
+
+# --- Ping marker (feature 013) ---
+#
+# Markers live in PingLayer, which is the last child of MapView (above FogLayer),
+# so they draw over the fog. They are positioned in normalized map coordinates, so
+# every surface (player, preview, master editing) places them at the same map point
+# under any pan / physical scale / rotation.
+func _on_ping_placed(map_index: int, norm_pos: Vector2) -> void:
+	if map_index != _current_map_index or _map_size_px == Vector2.ZERO:
+		return
+	var marker := PING_SCENE.instantiate() as PingMarker
+	_ping_layer.add_child(marker)
+	marker.position = norm_pos * _map_size_px
+	marker.start(_cell_px)
+
+func _clear_pings() -> void:
+	for child in _ping_layer.get_children():
+		child.queue_free()
 
 func _on_fog_rect_changed(map_index: int) -> void:
 	if map_index == _current_map_index:
@@ -588,6 +615,12 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func _handle_left_press(global_pos: Vector2) -> void:
 	var local_pos := to_local(global_pos)
+
+	# Feature 013: Ping tool takes precedence over drag/fog when active.
+	if ping_mode:
+		if _map_size_px != Vector2.ZERO:
+			Session.ping(_current_map_index, local_pos / _map_size_px)
+		return
 
 	match active_fog_tool:
 		FogTool.PAINT_AREA, FogTool.ERASE_AREA:

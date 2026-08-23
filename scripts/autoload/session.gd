@@ -15,6 +15,7 @@ signal map_added(map: MapData)
 signal map_removed(index: int)
 signal master_map_switched(index: int, map: MapData)
 signal map_rotation_changed(map_index: int, degrees: int)
+signal ping_placed(map_index: int, norm_pos: Vector2)
 signal player_map_changed(index: int, map: MapData)
 signal fog_changed(map_index: int, cell: Vector2i, is_hidden: bool)
 signal fog_rect_changed(map_index: int)
@@ -191,6 +192,13 @@ func set_map_rotation(map_index: int, degrees: int) -> void:
 	maps[map_index].rotation_degrees = normalized
 	mark_dirty()
 	map_rotation_changed.emit(map_index, normalized)
+
+## Broadcast a transient ping at a normalized map point (feature 013). Ephemeral:
+## no state is stored and the project is not marked dirty.
+func ping(map_index: int, norm_pos: Vector2) -> void:
+	if map_index < 0 or map_index >= maps.size():
+		return
+	ping_placed.emit(map_index, norm_pos)
 
 func current_map() -> MapData:
 	if master_map_index < 0 or maps.is_empty():
