@@ -17,8 +17,9 @@ enum RenderMode { MASTER, PLAYER }
 		if is_node_ready():
 			_reconnect_map_signal()
 
-@export var cell_size_px: int = 70
-@export var grid_offset: Vector2 = Vector2.ZERO
+## Size of one cell of the global grid (feature 017). Cell (c, r) covers
+## (c, r) * cell_size_px — the lattice starts at the origin, with no offset.
+@export var cell_size_px: int = 100
 
 const MASTER_FOG_COLOR := Color(0.2, 0.4, 0.8, 0.4)
 const PLAYER_FOG_COLOR := Color(0.25, 0.25, 0.25, 1.0)
@@ -72,8 +73,8 @@ func _draw() -> void:
 		if render_mode == RenderMode.PLAYER and _has_always_visible_player(cell, map_id):
 			continue
 		var rect := Rect2(
-			grid_offset.x + cell.x * cell_size_px,
-			grid_offset.y + cell.y * cell_size_px,
+			cell.x * cell_size_px,
+			cell.y * cell_size_px,
 			cell_size_px,
 			cell_size_px
 		)

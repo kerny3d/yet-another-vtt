@@ -87,6 +87,11 @@ layout_mode = 2
 text = "Ping"
 toggle_mode = true
 
+[node name="AlignButton" type="Button" parent="VBox/TopBar"]
+layout_mode = 2
+text = "Align map"
+toggle_mode = true
+
 [node name="AddMapButton" type="Button" parent="VBox/TopBar"]
 layout_mode = 2
 text = "+ Map"
@@ -233,58 +238,38 @@ layout_mode = 2
 layout_mode = 2
 columns = 2
 
-[node name="ColsLabel" type="Label" parent="VBox/Workspace/InnerSplit/SidePanel/RightPanelTabs/Grid/GridSettingsPanel"]
-layout_mode = 2
-size_flags_horizontal = 3
-text = "Columns (0=auto)"
-
-[node name="ColumnsSpinBox" type="SpinBox" parent="VBox/Workspace/InnerSplit/SidePanel/RightPanelTabs/Grid/GridSettingsPanel"]
-layout_mode = 2
-max_value = 9999.0
-step = 1.0
-
-[node name="RowsLabel" type="Label" parent="VBox/Workspace/InnerSplit/SidePanel/RightPanelTabs/Grid/GridSettingsPanel"]
-layout_mode = 2
-size_flags_horizontal = 3
-text = "Rows (0=auto)"
-
-[node name="RowsSpinBox" type="SpinBox" parent="VBox/Workspace/InnerSplit/SidePanel/RightPanelTabs/Grid/GridSettingsPanel"]
-layout_mode = 2
-max_value = 9999.0
-step = 1.0
-
 [node name="OffsetXLabel" type="Label" parent="VBox/Workspace/InnerSplit/SidePanel/RightPanelTabs/Grid/GridSettingsPanel"]
 layout_mode = 2
 size_flags_horizontal = 3
-text = "Offset X (px)"
+text = "Image offset X (px)"
 
 [node name="OffsetXSpinBox" type="SpinBox" parent="VBox/Workspace/InnerSplit/SidePanel/RightPanelTabs/Grid/GridSettingsPanel"]
 layout_mode = 2
-min_value = -9999.0
-max_value = 9999.0
-step = 1.0
+min_value = -99999.0
+max_value = 99999.0
+step = 0.1
 
 [node name="OffsetYLabel" type="Label" parent="VBox/Workspace/InnerSplit/SidePanel/RightPanelTabs/Grid/GridSettingsPanel"]
 layout_mode = 2
 size_flags_horizontal = 3
-text = "Offset Y (px)"
+text = "Image offset Y (px)"
 
 [node name="OffsetYSpinBox" type="SpinBox" parent="VBox/Workspace/InnerSplit/SidePanel/RightPanelTabs/Grid/GridSettingsPanel"]
 layout_mode = 2
-min_value = -9999.0
-max_value = 9999.0
-step = 1.0
+min_value = -99999.0
+max_value = 99999.0
+step = 0.1
 
 [node name="CellSizeLabel" type="Label" parent="VBox/Workspace/InnerSplit/SidePanel/RightPanelTabs/Grid/GridSettingsPanel"]
 layout_mode = 2
 size_flags_horizontal = 3
-text = "Cell size (px)"
+text = "Image px per cell"
 
 [node name="CellSizeSpinBox" type="SpinBox" parent="VBox/Workspace/InnerSplit/SidePanel/RightPanelTabs/Grid/GridSettingsPanel"]
 layout_mode = 2
 min_value = 1.0
 max_value = 9999.0
-step = 1.0
+step = 0.01
 value = 70.0
 
 [node name="MapTypeLabel" type="Label" parent="VBox/Workspace/InnerSplit/SidePanel/RightPanelTabs/Grid/GridSettingsPanel"]

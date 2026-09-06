@@ -11,6 +11,22 @@ class_name MapData
 ## AMBIENT: fit-to-screen scenic map, grid hidden, free zoom/pan.
 enum MapType { COMBAT, AMBIENT }
 
+## The grid is GLOBAL (feature 017): one square lattice shared by every map, whose
+## on-screen cell size comes only from the screen calibration (2.5 cm on combat
+## maps). GRID_CELL_UNIT is the internal size of one cell in grid space; cell
+## (c, r) always sits at (c, r) * GRID_CELL_UNIT, with no per-map offset.
+## What varies per map is how its IMAGE is placed under that grid: map_scale and
+## map_offset below.
+const GRID_CELL_UNIT := 100.0
+
+## Starting assumption for a freshly added map: its artwork uses this many image
+## pixels per grid square (the historical default).
+const DEFAULT_IMAGE_PX_PER_CELL := 70.0
+
+## Sane bounds for the per-map image scale.
+const MAP_SCALE_MIN := 0.02
+const MAP_SCALE_MAX := 50.0
+
 @export var name: String = "Unnamed Map"
 
 ## Map rendering type. Defaults to COMBAT so projects predating this field
@@ -25,22 +41,13 @@ enum MapType { COMBAT, AMBIENT }
 ## Path to the map image file (res:// or user://).
 @export_file("*.png", "*.jpg", "*.jpeg", "*.webp") var image_path: String = ""
 
-## Width and height of one grid square in pixels on the source image.
-## Example: if the map image was drawn at 70px per inch and the grid
-## is 1" squares, set this to 70.
-@export var grid_cell_px: int = 70
+## Image alignment under the global grid (feature 017).
+## map_scale: grid units per image pixel — how much the image is scaled so its
+## own printed squares match the global grid.
+@export var map_scale: float = GRID_CELL_UNIT / DEFAULT_IMAGE_PX_PER_CELL
 
-## Explicit column count. 0 = auto-calculated from (image_width - grid_offset_x) / grid_cell_px.
-@export var grid_columns: int = 0
-
-## Explicit row count. 0 = auto-calculated from (image_height - grid_offset_y) / grid_cell_px.
-@export var grid_rows: int = 0
-
-## Horizontal pixel offset of the grid origin from the image left edge.
-@export var grid_offset_x: int = 0
-
-## Vertical pixel offset of the grid origin from the image top edge.
-@export var grid_offset_y: int = 0
+## map_offset: where the image's top-left corner sits in grid space.
+@export var map_offset: Vector2 = Vector2.ZERO
 
 ## Fog state for this specific map. Each map carries its own fog.
 ## Initialized in _init() rather than inline to avoid script loading order issues:

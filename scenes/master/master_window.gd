@@ -16,6 +16,7 @@ class_name MasterWindow
 @onready var _fog_area_paint_btn: Button = $VBox/TopBar/FogAreaPaintButton
 @onready var _fog_area_erase_btn: Button = $VBox/TopBar/FogAreaEraseButton
 @onready var _ping_btn: Button = $VBox/TopBar/PingButton
+@onready var _align_btn: Button = $VBox/TopBar/AlignButton
 @onready var _add_map_btn: Button = $VBox/TopBar/AddMapButton
 @onready var _map_list: ItemList = $VBox/Workspace/LeftPanel/MapList
 @onready var _remove_map_btn: Button = $VBox/Workspace/LeftPanel/RemoveMapButton
@@ -29,8 +30,6 @@ class_name MasterWindow
 @onready var _player_resolution_label: Label = $VBox/Workspace/InnerSplit/SidePanel/PlayerResolutionLabel
 @onready var _audio_panel: AudioPanel = $VBox/Workspace/InnerSplit/SidePanel/RightPanelTabs/Audio/AudioPanel
 @onready var _add_track_btn: Button = $VBox/Workspace/InnerSplit/SidePanel/RightPanelTabs/Audio/AddTrackButton
-@onready var _cols_spin: SpinBox = $VBox/Workspace/InnerSplit/SidePanel/RightPanelTabs/Grid/GridSettingsPanel/ColumnsSpinBox
-@onready var _rows_spin: SpinBox = $VBox/Workspace/InnerSplit/SidePanel/RightPanelTabs/Grid/GridSettingsPanel/RowsSpinBox
 @onready var _offset_x_spin: SpinBox = $VBox/Workspace/InnerSplit/SidePanel/RightPanelTabs/Grid/GridSettingsPanel/OffsetXSpinBox
 @onready var _offset_y_spin: SpinBox = $VBox/Workspace/InnerSplit/SidePanel/RightPanelTabs/Grid/GridSettingsPanel/OffsetYSpinBox
 @onready var _cell_px_spin: SpinBox = $VBox/Workspace/InnerSplit/SidePanel/RightPanelTabs/Grid/GridSettingsPanel/CellSizeSpinBox
@@ -272,21 +271,24 @@ func _setup_theme() -> void:
 # --- Fog tool buttons ---
 
 func _setup_fog_tool_buttons() -> void:
-	# Ping (feature 013) shares the same exclusive-toggle group as the fog tools.
-	var tool_btns := [_fog_paint_btn, _fog_erase_btn, _fog_area_paint_btn, _fog_area_erase_btn, _ping_btn]
+	# Ping (feature 013) and Align (feature 017) share the same exclusive-toggle
+	# group as the fog tools: only one of them can be armed at a time.
+	var tool_btns := [_fog_paint_btn, _fog_erase_btn, _fog_area_paint_btn, _fog_area_erase_btn, _ping_btn, _align_btn]
 	for btn in tool_btns:
 		btn.toggled.connect(func(_on: bool) -> void: _sync_fog_tool())
 
 func _sync_fog_tool() -> void:
 	var active_btn: Button = null
-	for btn in [_fog_paint_btn, _fog_erase_btn, _fog_area_paint_btn, _fog_area_erase_btn, _ping_btn]:
+	for btn in [_fog_paint_btn, _fog_erase_btn, _fog_area_paint_btn, _fog_area_erase_btn, _ping_btn, _align_btn]:
 		if btn.button_pressed:
 			if active_btn != null:
 				active_btn.set_pressed_no_signal(false)
 			active_btn = btn
 
-	# Ping mode is mutually exclusive with the fog tools.
+	# Ping and Align are mutually exclusive with the fog tools and each other.
 	_master_map_view.ping_mode = active_btn == _ping_btn
+	# Feature 017: the map image can only be moved while Align is the armed tool.
+	_master_map_view.align_mode = active_btn == _align_btn
 
 	if active_btn == _fog_paint_btn:
 		_master_map_view.active_fog_tool = MapView.FogTool.PAINT_SINGLE
@@ -400,7 +402,7 @@ func _on_project_loaded() -> void:
 # --- Grid spinboxes ---
 
 func _setup_grid_spinboxes() -> void:
-	for spin in [_cols_spin, _rows_spin, _offset_x_spin, _offset_y_spin, _cell_px_spin]:
+	for spin in [_offset_x_spin, _offset_y_spin, _cell_px_spin]:
 		spin.value_changed.connect(func(_v: float) -> void: _on_grid_spinbox_changed())
 	# Map-type selector (feature 008): order matches MapData.MapType enum.
 	_map_type_option.add_item("Combat", MapData.MapType.COMBAT)
@@ -411,32 +413,30 @@ func _setup_grid_spinboxes() -> void:
 		_rotation_option.add_item("%d°" % degrees, degrees)
 	_rotation_option.item_selected.connect(_on_rotation_selected)
 
+## Feature 017: these boxes are the numeric face of the map alignment. They keep
+## the wording the master already knows - "how many image pixels make one cell"
+## and "where the grid starts on the image" - even though the stored values are
+## now a scale and an offset in grid space, which is why both are converted here
+## and back again in _on_grid_spinbox_changed.
 func _sync_grid_spinboxes_to_map(map: MapData) -> void:
-	_cols_spin.set_value_no_signal(map.grid_columns)
-	_rows_spin.set_value_no_signal(map.grid_rows)
-	_offset_x_spin.set_value_no_signal(map.grid_offset_x)
-	_offset_y_spin.set_value_no_signal(map.grid_offset_y)
-	_cell_px_spin.set_value_no_signal(map.grid_cell_px)
+	var px_per_cell := MapData.GRID_CELL_UNIT / map.map_scale if map.map_scale > 0.0 else MapData.DEFAULT_IMAGE_PX_PER_CELL
+	var offset_img := -map.map_offset / map.map_scale if map.map_scale > 0.0 else Vector2.ZERO
+	_cell_px_spin.set_value_no_signal(px_per_cell)
+	_offset_x_spin.set_value_no_signal(offset_img.x)
+	_offset_y_spin.set_value_no_signal(offset_img.y)
 	_map_type_option.select(_map_type_option.get_item_index(int(map.map_type)))
 	_rotation_option.select(_rotation_option.get_item_index(map.rotation_degrees))
 
 func _on_grid_spinbox_changed() -> void:
-	var map := Session.current_map()
-	if map == null:
+	if Session.master_map_index < 0:
 		return
-	map.grid_columns = int(_cols_spin.value)
-	map.grid_rows = int(_rows_spin.value)
-	map.grid_offset_x = int(_offset_x_spin.value)
-	map.grid_offset_y = int(_offset_y_spin.value)
-	map.grid_cell_px = int(_cell_px_spin.value)
-	Session.mark_dirty()
-	_master_map_view.apply_grid_config(map)
-	# Only propagate grid changes to preview/player when they are showing this same map.
-	if Session.player_map_index == Session.master_map_index:
-		_preview_map_view.apply_grid_config(map)
-		var player_map := _player_window_map_view()
-		if player_map:
-			player_map.apply_grid_config(map)
+	var px_per_cell := float(_cell_px_spin.value)
+	if px_per_cell <= 0.0:
+		return
+	var align_scale := MapData.GRID_CELL_UNIT / px_per_cell
+	var offset_img := Vector2(float(_offset_x_spin.value), float(_offset_y_spin.value))
+	# Every surface showing this map picks the change up from map_alignment_changed.
+	Session.set_map_alignment(Session.master_map_index, align_scale, -offset_img * align_scale)
 
 ## The MapView inside the player window, or null if not available.
 func _player_window_map_view() -> MapView:
@@ -459,7 +459,7 @@ func _on_map_type_selected(index: int) -> void:
 		return
 	map.map_type = _map_type_option.get_item_id(index)
 	Session.mark_dirty()
-	_master_map_view.apply_grid_config(map)
+	_master_map_view.apply_alignment(map)
 	if Session.player_map_index == Session.master_map_index:
 		_preview_map_view.refresh_render()
 		var player_map := _player_window_map_view()
@@ -767,17 +767,15 @@ func _free_cell_for_size(map_index: int, size: int) -> Vector2i:
 	if map_index < 0 or map_index >= Session.maps.size():
 		return Vector2i(-1, -1)
 	var map := Session.maps[map_index]
-	var cell_px := maxi(1, map.grid_cell_px)
-	var size_px := _master_map_view.map_size_px
-	var max_col := map.grid_columns if map.grid_columns > 0 else int(size_px.x / cell_px)
-	var max_row := map.grid_rows if map.grid_rows > 0 else int(size_px.y / cell_px)
-	if max_col <= 0 or max_row <= 0:
+	# Feature 017: the map image defines the placeable cells.
+	var bounds := _master_map_view.map_cell_rect()
+	if bounds.size.x < size or bounds.size.y < size:
 		return Vector2i(-1, -1)
 	var occupied: Dictionary = {}
 	for e in map.enemies:
 		occupied[e.cell] = true
-	for r in range(max_row - size + 1):
-		for c in range(max_col - size + 1):
+	for r in range(bounds.position.y, bounds.position.y + bounds.size.y - size + 1):
+		for c in range(bounds.position.x, bounds.position.x + bounds.size.x - size + 1):
 			var cell := Vector2i(c, r)
 			if not occupied.has(cell):
 				return cell
@@ -788,14 +786,17 @@ func _find_first_free_cell(map: MapData) -> Vector2i:
 	for p in Session.players:
 		if p.positions.has(map.map_id):
 			occupied[p.positions[map.map_id]] = true
-	var cols := map.grid_columns if map.grid_columns > 0 else 20
-	var rows_count := map.grid_rows if map.grid_rows > 0 else 20
-	for r in range(rows_count):
-		for c in range(cols):
+	# Feature 017: search the cells the image covers; fall back to a small patch at
+	# the origin when no map image is loaded yet.
+	var bounds := _master_map_view.map_cell_rect()
+	if bounds.size == Vector2i.ZERO:
+		bounds = Rect2i(Vector2i.ZERO, Vector2i(20, 20))
+	for r in range(bounds.position.y, bounds.position.y + bounds.size.y):
+		for c in range(bounds.position.x, bounds.position.x + bounds.size.x):
 			var cell := Vector2i(c, r)
 			if not occupied.has(cell):
 				return cell
-	return Vector2i.ZERO
+	return bounds.position
 
 # --- Player window ---
 

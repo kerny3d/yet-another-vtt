@@ -34,12 +34,9 @@ static func save(path: String, session: Node) -> String:
 			"map_type": map.map_type,
 			"rotation": map.rotation_degrees,
 			"image": "",
-			"grid": {
-				"cell_size_px": map.grid_cell_px,
-				"columns": map.grid_columns,
-				"rows": map.grid_rows,
-				"offset_x": map.grid_offset_x,
-				"offset_y": map.grid_offset_y,
+			"align": {
+				"scale": map.map_scale,
+				"offset": [map.map_offset.x, map.map_offset.y],
 			},
 			"fog": [],
 			"enemies": [],
@@ -153,12 +150,7 @@ static func load_file(path: String, session: Node) -> String:
 		map.name = map_data.get("name", "Unnamed")
 		map.map_type = int(map_data.get("map_type", MapData.MapType.COMBAT))
 		map.rotation_degrees = int(map_data.get("rotation", 0))
-		var grid: Dictionary = map_data.get("grid", {})
-		map.grid_cell_px = int(grid.get("cell_size_px", 70))
-		map.grid_columns = int(grid.get("columns", 0))
-		map.grid_rows = int(grid.get("rows", 0))
-		map.grid_offset_x = int(grid.get("offset_x", 0))
-		map.grid_offset_y = int(grid.get("offset_y", 0))
+		_read_alignment(map, map_data)
 		var image_key: String = map_data.get("image", "")
 		if image_key != "" and reader.file_exists(image_key):
 			var extract_path := _extract_asset(reader, image_key)
@@ -250,3 +242,31 @@ static func _extract_asset(reader: ZIPReader, zip_key: String) -> String:
 	f.store_buffer(bytes)
 	f.close()
 	return ProjectSettings.globalize_path(local_path)
+
+## Read a map's image alignment under the global grid (feature 017).
+##
+## Projects saved before 017 stored a per-map grid instead: a cell size and an
+## offset expressed in IMAGE pixels. Those two numbers convert exactly into an
+## alignment, because "one cell = cell_size_px image pixels starting at
+## grid_offset" is the same statement as "the image is scaled by
+## GRID_CELL_UNIT / cell_size_px and its top-left sits that far before the
+## origin". Cell indices therefore come out unchanged 1:1, which is what lets
+## fog cells, player tokens and enemies be read back verbatim.
+static func _read_alignment(map: MapData, map_data: Dictionary) -> void:
+	var align: Dictionary = map_data.get("align", {})
+	if not align.is_empty():
+		map.map_scale = float(align.get("scale", map.map_scale))
+		var off: Array = align.get("offset", [])
+		if off.size() == 2:
+			map.map_offset = Vector2(float(off[0]), float(off[1]))
+		return
+
+	var grid: Dictionary = map_data.get("grid", {})
+	if grid.is_empty():
+		return  # No alignment and no legacy grid: MapData's defaults apply.
+	var cell_size_px := float(grid.get("cell_size_px", MapData.DEFAULT_IMAGE_PX_PER_CELL))
+	if cell_size_px <= 0.0:
+		cell_size_px = MapData.DEFAULT_IMAGE_PX_PER_CELL
+	map.map_scale = MapData.GRID_CELL_UNIT / cell_size_px
+	var legacy_offset := Vector2(float(grid.get("offset_x", 0)), float(grid.get("offset_y", 0)))
+	map.map_offset = -legacy_offset * map.map_scale
