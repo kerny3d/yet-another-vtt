@@ -171,7 +171,7 @@ access = 2
 filters = PackedStringArray("*.ogg,*.wav")
 file_mode = 0
 
-[node name="Workspace" type="HBoxContainer" parent="VBox"]
+[node name="Workspace" type="HSplitContainer" parent="VBox"]
 layout_mode = 2
 size_flags_vertical = 3
 
@@ -191,219 +191,225 @@ size_flags_vertical = 3
 layout_mode = 2
 text = "Remove Map"
 
-[node name="MapContainer" type="SubViewportContainer" parent="VBox/Workspace"]
+[node name="InnerSplit" type="HSplitContainer" parent="VBox/Workspace"]
 layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+
+[node name="MapContainer" type="SubViewportContainer" parent="VBox/Workspace/InnerSplit"]
+layout_mode = 2
+custom_minimum_size = Vector2(240, 0)
 size_flags_horizontal = 3
 size_flags_vertical = 3
 stretch = true
 
-[node name="SubViewport" type="SubViewport" parent="VBox/Workspace/MapContainer"]
+[node name="SubViewport" type="SubViewport" parent="VBox/Workspace/InnerSplit/MapContainer"]
 
-[node name="MapView" parent="VBox/Workspace/MapContainer/SubViewport" instance=ExtResource("3")]
+[node name="MapView" parent="VBox/Workspace/InnerSplit/MapContainer/SubViewport" instance=ExtResource("3")]
 
-[node name="SidePanel" type="VBoxContainer" parent="VBox/Workspace"]
+[node name="SidePanel" type="VBoxContainer" parent="VBox/Workspace/InnerSplit"]
 layout_mode = 2
 custom_minimum_size = Vector2(240, 0)
 
-[node name="RightPanelTabs" type="TabContainer" parent="VBox/Workspace/SidePanel"]
+[node name="RightPanelTabs" type="TabContainer" parent="VBox/Workspace/InnerSplit/SidePanel"]
 layout_mode = 2
 size_flags_vertical = 3
 
-[node name="Audio" type="VBoxContainer" parent="VBox/Workspace/SidePanel/RightPanelTabs"]
+[node name="Audio" type="VBoxContainer" parent="VBox/Workspace/InnerSplit/SidePanel/RightPanelTabs"]
 layout_mode = 2
 
-[node name="AudioPanel" parent="VBox/Workspace/SidePanel/RightPanelTabs/Audio" instance=ExtResource("4")]
+[node name="AudioPanel" parent="VBox/Workspace/InnerSplit/SidePanel/RightPanelTabs/Audio" instance=ExtResource("4")]
 layout_mode = 2
 size_flags_vertical = 3
 
-[node name="AddTrackButton" type="Button" parent="VBox/Workspace/SidePanel/RightPanelTabs/Audio"]
+[node name="AddTrackButton" type="Button" parent="VBox/Workspace/InnerSplit/SidePanel/RightPanelTabs/Audio"]
 layout_mode = 2
 text = "Add Track"
 
-[node name="Grid" type="VBoxContainer" parent="VBox/Workspace/SidePanel/RightPanelTabs"]
+[node name="Grid" type="VBoxContainer" parent="VBox/Workspace/InnerSplit/SidePanel/RightPanelTabs"]
 layout_mode = 2
 
-[node name="GridSettingsPanel" type="GridContainer" parent="VBox/Workspace/SidePanel/RightPanelTabs/Grid"]
+[node name="GridSettingsPanel" type="GridContainer" parent="VBox/Workspace/InnerSplit/SidePanel/RightPanelTabs/Grid"]
 layout_mode = 2
 columns = 2
 
-[node name="ColsLabel" type="Label" parent="VBox/Workspace/SidePanel/RightPanelTabs/Grid/GridSettingsPanel"]
+[node name="ColsLabel" type="Label" parent="VBox/Workspace/InnerSplit/SidePanel/RightPanelTabs/Grid/GridSettingsPanel"]
 layout_mode = 2
 size_flags_horizontal = 3
 text = "Columns (0=auto)"
 
-[node name="ColumnsSpinBox" type="SpinBox" parent="VBox/Workspace/SidePanel/RightPanelTabs/Grid/GridSettingsPanel"]
+[node name="ColumnsSpinBox" type="SpinBox" parent="VBox/Workspace/InnerSplit/SidePanel/RightPanelTabs/Grid/GridSettingsPanel"]
 layout_mode = 2
 max_value = 9999.0
 step = 1.0
 
-[node name="RowsLabel" type="Label" parent="VBox/Workspace/SidePanel/RightPanelTabs/Grid/GridSettingsPanel"]
+[node name="RowsLabel" type="Label" parent="VBox/Workspace/InnerSplit/SidePanel/RightPanelTabs/Grid/GridSettingsPanel"]
 layout_mode = 2
 size_flags_horizontal = 3
 text = "Rows (0=auto)"
 
-[node name="RowsSpinBox" type="SpinBox" parent="VBox/Workspace/SidePanel/RightPanelTabs/Grid/GridSettingsPanel"]
+[node name="RowsSpinBox" type="SpinBox" parent="VBox/Workspace/InnerSplit/SidePanel/RightPanelTabs/Grid/GridSettingsPanel"]
 layout_mode = 2
 max_value = 9999.0
 step = 1.0
 
-[node name="OffsetXLabel" type="Label" parent="VBox/Workspace/SidePanel/RightPanelTabs/Grid/GridSettingsPanel"]
+[node name="OffsetXLabel" type="Label" parent="VBox/Workspace/InnerSplit/SidePanel/RightPanelTabs/Grid/GridSettingsPanel"]
 layout_mode = 2
 size_flags_horizontal = 3
 text = "Offset X (px)"
 
-[node name="OffsetXSpinBox" type="SpinBox" parent="VBox/Workspace/SidePanel/RightPanelTabs/Grid/GridSettingsPanel"]
+[node name="OffsetXSpinBox" type="SpinBox" parent="VBox/Workspace/InnerSplit/SidePanel/RightPanelTabs/Grid/GridSettingsPanel"]
 layout_mode = 2
 min_value = -9999.0
 max_value = 9999.0
 step = 1.0
 
-[node name="OffsetYLabel" type="Label" parent="VBox/Workspace/SidePanel/RightPanelTabs/Grid/GridSettingsPanel"]
+[node name="OffsetYLabel" type="Label" parent="VBox/Workspace/InnerSplit/SidePanel/RightPanelTabs/Grid/GridSettingsPanel"]
 layout_mode = 2
 size_flags_horizontal = 3
 text = "Offset Y (px)"
 
-[node name="OffsetYSpinBox" type="SpinBox" parent="VBox/Workspace/SidePanel/RightPanelTabs/Grid/GridSettingsPanel"]
+[node name="OffsetYSpinBox" type="SpinBox" parent="VBox/Workspace/InnerSplit/SidePanel/RightPanelTabs/Grid/GridSettingsPanel"]
 layout_mode = 2
 min_value = -9999.0
 max_value = 9999.0
 step = 1.0
 
-[node name="CellSizeLabel" type="Label" parent="VBox/Workspace/SidePanel/RightPanelTabs/Grid/GridSettingsPanel"]
+[node name="CellSizeLabel" type="Label" parent="VBox/Workspace/InnerSplit/SidePanel/RightPanelTabs/Grid/GridSettingsPanel"]
 layout_mode = 2
 size_flags_horizontal = 3
 text = "Cell size (px)"
 
-[node name="CellSizeSpinBox" type="SpinBox" parent="VBox/Workspace/SidePanel/RightPanelTabs/Grid/GridSettingsPanel"]
+[node name="CellSizeSpinBox" type="SpinBox" parent="VBox/Workspace/InnerSplit/SidePanel/RightPanelTabs/Grid/GridSettingsPanel"]
 layout_mode = 2
 min_value = 1.0
 max_value = 9999.0
 step = 1.0
 value = 70.0
 
-[node name="MapTypeLabel" type="Label" parent="VBox/Workspace/SidePanel/RightPanelTabs/Grid/GridSettingsPanel"]
+[node name="MapTypeLabel" type="Label" parent="VBox/Workspace/InnerSplit/SidePanel/RightPanelTabs/Grid/GridSettingsPanel"]
 layout_mode = 2
 size_flags_horizontal = 3
 text = "Map type"
 
-[node name="MapTypeOption" type="OptionButton" parent="VBox/Workspace/SidePanel/RightPanelTabs/Grid/GridSettingsPanel"]
+[node name="MapTypeOption" type="OptionButton" parent="VBox/Workspace/InnerSplit/SidePanel/RightPanelTabs/Grid/GridSettingsPanel"]
 layout_mode = 2
 
-[node name="RotationLabel" type="Label" parent="VBox/Workspace/SidePanel/RightPanelTabs/Grid/GridSettingsPanel"]
+[node name="RotationLabel" type="Label" parent="VBox/Workspace/InnerSplit/SidePanel/RightPanelTabs/Grid/GridSettingsPanel"]
 layout_mode = 2
 size_flags_horizontal = 3
 text = "Rotation"
 
-[node name="RotationOption" type="OptionButton" parent="VBox/Workspace/SidePanel/RightPanelTabs/Grid/GridSettingsPanel"]
+[node name="RotationOption" type="OptionButton" parent="VBox/Workspace/InnerSplit/SidePanel/RightPanelTabs/Grid/GridSettingsPanel"]
 layout_mode = 2
 
-[node name="Players" type="VBoxContainer" parent="VBox/Workspace/SidePanel/RightPanelTabs"]
+[node name="Players" type="VBoxContainer" parent="VBox/Workspace/InnerSplit/SidePanel/RightPanelTabs"]
 layout_mode = 2
 
-[node name="PlayerScrollContainer" type="ScrollContainer" parent="VBox/Workspace/SidePanel/RightPanelTabs/Players"]
+[node name="PlayerScrollContainer" type="ScrollContainer" parent="VBox/Workspace/InnerSplit/SidePanel/RightPanelTabs/Players"]
 layout_mode = 2
 size_flags_vertical = 3
 
-[node name="PlayerListVBox" type="VBoxContainer" parent="VBox/Workspace/SidePanel/RightPanelTabs/Players/PlayerScrollContainer"]
+[node name="PlayerListVBox" type="VBoxContainer" parent="VBox/Workspace/InnerSplit/SidePanel/RightPanelTabs/Players/PlayerScrollContainer"]
 layout_mode = 2
 size_flags_horizontal = 3
 
-[node name="AddPlayerButton" type="Button" parent="VBox/Workspace/SidePanel/RightPanelTabs/Players"]
+[node name="AddPlayerButton" type="Button" parent="VBox/Workspace/InnerSplit/SidePanel/RightPanelTabs/Players"]
 layout_mode = 2
 text = "Add Player"
 
-[node name="Calibration" type="VBoxContainer" parent="VBox/Workspace/SidePanel/RightPanelTabs"]
+[node name="Calibration" type="VBoxContainer" parent="VBox/Workspace/InnerSplit/SidePanel/RightPanelTabs"]
 layout_mode = 2
 
-[node name="CalibrationStatusLabel" type="Label" parent="VBox/Workspace/SidePanel/RightPanelTabs/Calibration"]
+[node name="CalibrationStatusLabel" type="Label" parent="VBox/Workspace/InnerSplit/SidePanel/RightPanelTabs/Calibration"]
 layout_mode = 2
 autowrap_mode = 2
 text = "Screen not calibrated"
 
-[node name="CalibrationHint" type="Label" parent="VBox/Workspace/SidePanel/RightPanelTabs/Calibration"]
+[node name="CalibrationHint" type="Label" parent="VBox/Workspace/InnerSplit/SidePanel/RightPanelTabs/Calibration"]
 layout_mode = 2
 autowrap_mode = 2
 text = "Show the reference on the player screen, measure it with a ruler, then set pixels/cm until it reads 10 cm."
 
-[node name="ShowReferenceButton" type="CheckButton" parent="VBox/Workspace/SidePanel/RightPanelTabs/Calibration"]
+[node name="ShowReferenceButton" type="CheckButton" parent="VBox/Workspace/InnerSplit/SidePanel/RightPanelTabs/Calibration"]
 layout_mode = 2
 text = "Show reference"
 
-[node name="PpcmRow" type="HBoxContainer" parent="VBox/Workspace/SidePanel/RightPanelTabs/Calibration"]
+[node name="PpcmRow" type="HBoxContainer" parent="VBox/Workspace/InnerSplit/SidePanel/RightPanelTabs/Calibration"]
 layout_mode = 2
 
-[node name="PpcmLabel" type="Label" parent="VBox/Workspace/SidePanel/RightPanelTabs/Calibration/PpcmRow"]
+[node name="PpcmLabel" type="Label" parent="VBox/Workspace/InnerSplit/SidePanel/RightPanelTabs/Calibration/PpcmRow"]
 layout_mode = 2
 size_flags_horizontal = 3
 text = "Pixels / cm"
 
-[node name="PpcmSpinBox" type="SpinBox" parent="VBox/Workspace/SidePanel/RightPanelTabs/Calibration/PpcmRow"]
+[node name="PpcmSpinBox" type="SpinBox" parent="VBox/Workspace/InnerSplit/SidePanel/RightPanelTabs/Calibration/PpcmRow"]
 layout_mode = 2
 min_value = 1.0
 max_value = 2000.0
 step = 0.1
 
-[node name="SaveCalibrationButton" type="Button" parent="VBox/Workspace/SidePanel/RightPanelTabs/Calibration"]
+[node name="SaveCalibrationButton" type="Button" parent="VBox/Workspace/InnerSplit/SidePanel/RightPanelTabs/Calibration"]
 layout_mode = 2
 text = "Save calibration"
 
-[node name="Enemies" type="VBoxContainer" parent="VBox/Workspace/SidePanel/RightPanelTabs"]
+[node name="Enemies" type="VBoxContainer" parent="VBox/Workspace/InnerSplit/SidePanel/RightPanelTabs"]
 layout_mode = 2
 
-[node name="AddEnemyRow" type="HBoxContainer" parent="VBox/Workspace/SidePanel/RightPanelTabs/Enemies"]
+[node name="AddEnemyRow" type="HBoxContainer" parent="VBox/Workspace/InnerSplit/SidePanel/RightPanelTabs/Enemies"]
 layout_mode = 2
 
-[node name="EnemyNameEdit" type="LineEdit" parent="VBox/Workspace/SidePanel/RightPanelTabs/Enemies/AddEnemyRow"]
+[node name="EnemyNameEdit" type="LineEdit" parent="VBox/Workspace/InnerSplit/SidePanel/RightPanelTabs/Enemies/AddEnemyRow"]
 layout_mode = 2
 size_flags_horizontal = 3
 placeholder_text = "Enemy name"
 
-[node name="EnemyColorButton" type="ColorPickerButton" parent="VBox/Workspace/SidePanel/RightPanelTabs/Enemies/AddEnemyRow"]
+[node name="EnemyColorButton" type="ColorPickerButton" parent="VBox/Workspace/InnerSplit/SidePanel/RightPanelTabs/Enemies/AddEnemyRow"]
 layout_mode = 2
 custom_minimum_size = Vector2(40, 0)
 color = Color(0.75, 0.15, 0.15, 1)
 
-[node name="EnemySizeSpin" type="SpinBox" parent="VBox/Workspace/SidePanel/RightPanelTabs/Enemies/AddEnemyRow"]
+[node name="EnemySizeSpin" type="SpinBox" parent="VBox/Workspace/InnerSplit/SidePanel/RightPanelTabs/Enemies/AddEnemyRow"]
 layout_mode = 2
 min_value = 1.0
 max_value = 20.0
 value = 1.0
 prefix = "×"
 
-[node name="AddEnemyButton" type="Button" parent="VBox/Workspace/SidePanel/RightPanelTabs/Enemies/AddEnemyRow"]
+[node name="AddEnemyButton" type="Button" parent="VBox/Workspace/InnerSplit/SidePanel/RightPanelTabs/Enemies/AddEnemyRow"]
 layout_mode = 2
 text = "Add"
 
-[node name="EnemyScroll" type="ScrollContainer" parent="VBox/Workspace/SidePanel/RightPanelTabs/Enemies"]
+[node name="EnemyScroll" type="ScrollContainer" parent="VBox/Workspace/InnerSplit/SidePanel/RightPanelTabs/Enemies"]
 layout_mode = 2
 size_flags_vertical = 3
 
-[node name="EnemyListVBox" type="VBoxContainer" parent="VBox/Workspace/SidePanel/RightPanelTabs/Enemies/EnemyScroll"]
+[node name="EnemyListVBox" type="VBoxContainer" parent="VBox/Workspace/InnerSplit/SidePanel/RightPanelTabs/Enemies/EnemyScroll"]
 layout_mode = 2
 size_flags_horizontal = 3
 
-[node name="PlayerPreviewLabel" type="Label" parent="VBox/Workspace/SidePanel"]
+[node name="PlayerPreviewLabel" type="Label" parent="VBox/Workspace/InnerSplit/SidePanel"]
 layout_mode = 2
 text = "Player Preview"
 
-[node name="PlayerResolutionLabel" type="Label" parent="VBox/Workspace/SidePanel"]
+[node name="PlayerResolutionLabel" type="Label" parent="VBox/Workspace/InnerSplit/SidePanel"]
 layout_mode = 2
 text = "—"
 
-[node name="PreviewAspect" type="AspectRatioContainer" parent="VBox/Workspace/SidePanel"]
+[node name="PreviewAspect" type="AspectRatioContainer" parent="VBox/Workspace/InnerSplit/SidePanel"]
 layout_mode = 2
 custom_minimum_size = Vector2(0, 180)
 size_flags_vertical = 3
 ratio = 1.7778
 
-[node name="PlayerPreviewContainer" type="SubViewportContainer" parent="VBox/Workspace/SidePanel/PreviewAspect"]
+[node name="PlayerPreviewContainer" type="SubViewportContainer" parent="VBox/Workspace/InnerSplit/SidePanel/PreviewAspect"]
 layout_mode = 2
 size_flags_vertical = 3
 stretch = true
 
-[node name="PreviewViewport" type="SubViewport" parent="VBox/Workspace/SidePanel/PreviewAspect/PlayerPreviewContainer"]
+[node name="PreviewViewport" type="SubViewport" parent="VBox/Workspace/InnerSplit/SidePanel/PreviewAspect/PlayerPreviewContainer"]
 
-[node name="PreviewMapView" parent="VBox/Workspace/SidePanel/PreviewAspect/PlayerPreviewContainer/PreviewViewport" instance=ExtResource("3")]
+[node name="PreviewMapView" parent="VBox/Workspace/InnerSplit/SidePanel/PreviewAspect/PlayerPreviewContainer/PreviewViewport" instance=ExtResource("3")]
 fog_render_mode = 1
 is_master_preview = true
 

@@ -19,31 +19,34 @@ class_name MasterWindow
 @onready var _add_map_btn: Button = $VBox/TopBar/AddMapButton
 @onready var _map_list: ItemList = $VBox/Workspace/LeftPanel/MapList
 @onready var _remove_map_btn: Button = $VBox/Workspace/LeftPanel/RemoveMapButton
-@onready var _master_map_view: MapView = $VBox/Workspace/MapContainer/SubViewport/MapView
-@onready var _preview_aspect: AspectRatioContainer = $VBox/Workspace/SidePanel/PreviewAspect
-@onready var _preview_container: SubViewportContainer = $VBox/Workspace/SidePanel/PreviewAspect/PlayerPreviewContainer
-@onready var _preview_map_view: MapView = $VBox/Workspace/SidePanel/PreviewAspect/PlayerPreviewContainer/PreviewViewport/PreviewMapView
-@onready var _player_resolution_label: Label = $VBox/Workspace/SidePanel/PlayerResolutionLabel
-@onready var _audio_panel: AudioPanel = $VBox/Workspace/SidePanel/RightPanelTabs/Audio/AudioPanel
-@onready var _add_track_btn: Button = $VBox/Workspace/SidePanel/RightPanelTabs/Audio/AddTrackButton
-@onready var _cols_spin: SpinBox = $VBox/Workspace/SidePanel/RightPanelTabs/Grid/GridSettingsPanel/ColumnsSpinBox
-@onready var _rows_spin: SpinBox = $VBox/Workspace/SidePanel/RightPanelTabs/Grid/GridSettingsPanel/RowsSpinBox
-@onready var _offset_x_spin: SpinBox = $VBox/Workspace/SidePanel/RightPanelTabs/Grid/GridSettingsPanel/OffsetXSpinBox
-@onready var _offset_y_spin: SpinBox = $VBox/Workspace/SidePanel/RightPanelTabs/Grid/GridSettingsPanel/OffsetYSpinBox
-@onready var _cell_px_spin: SpinBox = $VBox/Workspace/SidePanel/RightPanelTabs/Grid/GridSettingsPanel/CellSizeSpinBox
-@onready var _map_type_option: OptionButton = $VBox/Workspace/SidePanel/RightPanelTabs/Grid/GridSettingsPanel/MapTypeOption
-@onready var _rotation_option: OptionButton = $VBox/Workspace/SidePanel/RightPanelTabs/Grid/GridSettingsPanel/RotationOption
-@onready var _calib_status_label: Label = $VBox/Workspace/SidePanel/RightPanelTabs/Calibration/CalibrationStatusLabel
-@onready var _calib_show_reference_btn: CheckButton = $VBox/Workspace/SidePanel/RightPanelTabs/Calibration/ShowReferenceButton
-@onready var _calib_ppcm_spin: SpinBox = $VBox/Workspace/SidePanel/RightPanelTabs/Calibration/PpcmRow/PpcmSpinBox
-@onready var _calib_save_btn: Button = $VBox/Workspace/SidePanel/RightPanelTabs/Calibration/SaveCalibrationButton
-@onready var _enemy_name_edit: LineEdit = $VBox/Workspace/SidePanel/RightPanelTabs/Enemies/AddEnemyRow/EnemyNameEdit
-@onready var _enemy_color_btn: ColorPickerButton = $VBox/Workspace/SidePanel/RightPanelTabs/Enemies/AddEnemyRow/EnemyColorButton
-@onready var _enemy_size_spin: SpinBox = $VBox/Workspace/SidePanel/RightPanelTabs/Enemies/AddEnemyRow/EnemySizeSpin
-@onready var _add_enemy_btn: Button = $VBox/Workspace/SidePanel/RightPanelTabs/Enemies/AddEnemyRow/AddEnemyButton
-@onready var _enemy_list_vbox: VBoxContainer = $VBox/Workspace/SidePanel/RightPanelTabs/Enemies/EnemyScroll/EnemyListVBox
-@onready var _player_list_vbox: VBoxContainer = $VBox/Workspace/SidePanel/RightPanelTabs/Players/PlayerScrollContainer/PlayerListVBox
-@onready var _add_player_btn: Button = $VBox/Workspace/SidePanel/RightPanelTabs/Players/AddPlayerButton
+@onready var _workspace_split: HSplitContainer = $VBox/Workspace
+@onready var _inner_split: HSplitContainer = $VBox/Workspace/InnerSplit
+@onready var _right_panel_tabs: TabContainer = $VBox/Workspace/InnerSplit/SidePanel/RightPanelTabs
+@onready var _master_map_view: MapView = $VBox/Workspace/InnerSplit/MapContainer/SubViewport/MapView
+@onready var _preview_aspect: AspectRatioContainer = $VBox/Workspace/InnerSplit/SidePanel/PreviewAspect
+@onready var _preview_container: SubViewportContainer = $VBox/Workspace/InnerSplit/SidePanel/PreviewAspect/PlayerPreviewContainer
+@onready var _preview_map_view: MapView = $VBox/Workspace/InnerSplit/SidePanel/PreviewAspect/PlayerPreviewContainer/PreviewViewport/PreviewMapView
+@onready var _player_resolution_label: Label = $VBox/Workspace/InnerSplit/SidePanel/PlayerResolutionLabel
+@onready var _audio_panel: AudioPanel = $VBox/Workspace/InnerSplit/SidePanel/RightPanelTabs/Audio/AudioPanel
+@onready var _add_track_btn: Button = $VBox/Workspace/InnerSplit/SidePanel/RightPanelTabs/Audio/AddTrackButton
+@onready var _cols_spin: SpinBox = $VBox/Workspace/InnerSplit/SidePanel/RightPanelTabs/Grid/GridSettingsPanel/ColumnsSpinBox
+@onready var _rows_spin: SpinBox = $VBox/Workspace/InnerSplit/SidePanel/RightPanelTabs/Grid/GridSettingsPanel/RowsSpinBox
+@onready var _offset_x_spin: SpinBox = $VBox/Workspace/InnerSplit/SidePanel/RightPanelTabs/Grid/GridSettingsPanel/OffsetXSpinBox
+@onready var _offset_y_spin: SpinBox = $VBox/Workspace/InnerSplit/SidePanel/RightPanelTabs/Grid/GridSettingsPanel/OffsetYSpinBox
+@onready var _cell_px_spin: SpinBox = $VBox/Workspace/InnerSplit/SidePanel/RightPanelTabs/Grid/GridSettingsPanel/CellSizeSpinBox
+@onready var _map_type_option: OptionButton = $VBox/Workspace/InnerSplit/SidePanel/RightPanelTabs/Grid/GridSettingsPanel/MapTypeOption
+@onready var _rotation_option: OptionButton = $VBox/Workspace/InnerSplit/SidePanel/RightPanelTabs/Grid/GridSettingsPanel/RotationOption
+@onready var _calib_status_label: Label = $VBox/Workspace/InnerSplit/SidePanel/RightPanelTabs/Calibration/CalibrationStatusLabel
+@onready var _calib_show_reference_btn: CheckButton = $VBox/Workspace/InnerSplit/SidePanel/RightPanelTabs/Calibration/ShowReferenceButton
+@onready var _calib_ppcm_spin: SpinBox = $VBox/Workspace/InnerSplit/SidePanel/RightPanelTabs/Calibration/PpcmRow/PpcmSpinBox
+@onready var _calib_save_btn: Button = $VBox/Workspace/InnerSplit/SidePanel/RightPanelTabs/Calibration/SaveCalibrationButton
+@onready var _enemy_name_edit: LineEdit = $VBox/Workspace/InnerSplit/SidePanel/RightPanelTabs/Enemies/AddEnemyRow/EnemyNameEdit
+@onready var _enemy_color_btn: ColorPickerButton = $VBox/Workspace/InnerSplit/SidePanel/RightPanelTabs/Enemies/AddEnemyRow/EnemyColorButton
+@onready var _enemy_size_spin: SpinBox = $VBox/Workspace/InnerSplit/SidePanel/RightPanelTabs/Enemies/AddEnemyRow/EnemySizeSpin
+@onready var _add_enemy_btn: Button = $VBox/Workspace/InnerSplit/SidePanel/RightPanelTabs/Enemies/AddEnemyRow/AddEnemyButton
+@onready var _enemy_list_vbox: VBoxContainer = $VBox/Workspace/InnerSplit/SidePanel/RightPanelTabs/Enemies/EnemyScroll/EnemyListVBox
+@onready var _player_list_vbox: VBoxContainer = $VBox/Workspace/InnerSplit/SidePanel/RightPanelTabs/Players/PlayerScrollContainer/PlayerListVBox
+@onready var _add_player_btn: Button = $VBox/Workspace/InnerSplit/SidePanel/RightPanelTabs/Players/AddPlayerButton
 @onready var _file_menu: PopupMenu = $VBox/MenuBar/FileMenu
 @onready var _map_file_dialog: FileDialog = $MapFileDialog
 @onready var _save_file_dialog: FileDialog = $SaveFileDialog
@@ -94,8 +97,20 @@ const PREVIEW_FALLBACK_RATIO := 16.0 / 9.0
 const ENEMY_SIZE_MIN := 1
 const ENEMY_SIZE_MAX := 20
 
+## Master workspace layout (feature 016): panel minimum widths, default split
+## offsets, and default window size. Persisted per machine via UILayoutStore.
+const LEFT_PANEL_MIN_WIDTH := 160
+const SIDE_PANEL_MIN_WIDTH := 240
+const MAP_MIN_WIDTH := 240
+const DEFAULT_LEFT_SPLIT := 180
+const DEFAULT_INNER_SPLIT := -280   # negative = offset from the right edge (side panel width)
+const DEFAULT_WINDOW_SIZE := Vector2i(1280, 800)
+const MIN_WINDOW_SIZE := Vector2i(800, 600)
+
 func _ready() -> void:
 	_working_dir = _resolve_working_dir()
+	_setup_theme()
+	_setup_layout()
 	_setup_fog_tool_buttons()
 	_setup_map_management()
 	_setup_grid_spinboxes()
@@ -117,6 +132,142 @@ func _ready() -> void:
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_CLOSE_REQUEST:
 		_on_window_close_requested()
+
+# --- Layout & persistence (feature 016) ---
+
+func _setup_layout() -> void:
+	# Save whenever the master drags a divider or switches the side-panel tab; the
+	# split containers enforce the per-panel minimum widths so panels never collapse.
+	_workspace_split.dragged.connect(func(_offset: int) -> void: _save_layout())
+	_inner_split.dragged.connect(func(_offset: int) -> void: _save_layout())
+	_right_panel_tabs.tab_changed.connect(func(_tab: int) -> void: _save_layout())
+	# Apply the saved layout after the containers have their initial sizes.
+	call_deferred("_apply_saved_layout")
+
+func _apply_saved_layout() -> void:
+	var data := UILayoutStore.load_layout()
+	var win := get_window()
+	var scr_size := DisplayServer.screen_get_size(win.current_screen)
+	var scr_pos := DisplayServer.screen_get_position(win.current_screen)
+	# Window size, clamped to a minimum and to the current screen.
+	if data.has("window_size"):
+		var sz: Vector2i = data["window_size"]
+		win.size = Vector2i(
+			clampi(sz.x, MIN_WINDOW_SIZE.x, scr_size.x),
+			clampi(sz.y, MIN_WINDOW_SIZE.y, scr_size.y))
+	# Window position, kept on the visible screen.
+	if data.has("window_position"):
+		var pos: Vector2i = data["window_position"]
+		win.position = Vector2i(
+			clampi(pos.x, scr_pos.x, scr_pos.x + maxi(0, scr_size.x - win.size.x)),
+			clampi(pos.y, scr_pos.y, scr_pos.y + maxi(0, scr_size.y - win.size.y)))
+	# Split offsets (the containers further clamp to child minimums).
+	_workspace_split.split_offset = int(data.get("left_split", DEFAULT_LEFT_SPLIT))
+	_inner_split.split_offset = int(data.get("inner_split", DEFAULT_INNER_SPLIT))
+	if data.has("active_tab"):
+		var tab := int(data["active_tab"])
+		if tab >= 0 and tab < _right_panel_tabs.get_tab_count():
+			_right_panel_tabs.current_tab = tab
+
+func _save_layout() -> void:
+	if _workspace_split == null:
+		return
+	var win := get_window()
+	UILayoutStore.save_layout({
+		"left_split": _workspace_split.split_offset,
+		"inner_split": _inner_split.split_offset,
+		"active_tab": _right_panel_tabs.current_tab,
+		"window_size": win.size,
+		"window_position": win.position,
+	})
+
+# --- Dark compact theme (feature 016) ---
+
+const _BG := Color("1e1f22")
+const _PANEL := Color("2a2c30")
+const _PANEL_HI := Color("34363b")
+const _BORDER := Color("3f4147")
+const _TEXT := Color("d7d9dd")
+const _TEXT_DIM := Color("9a9da3")
+const _ACCENT := Color("4a90d9")
+const _BASE_FONT_SIZE := 13
+const _COMPACT_SEP := 4
+
+func _flat(bg: Color, border_col := _BORDER, border := 1, radius := 3) -> StyleBoxFlat:
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = bg
+	sb.border_color = border_col
+	sb.set_border_width_all(border)
+	sb.set_corner_radius_all(radius)
+	sb.content_margin_left = 6
+	sb.content_margin_right = 6
+	sb.content_margin_top = 3
+	sb.content_margin_bottom = 3
+	return sb
+
+## Build and assign a dark, compact theme to the whole master window. Kept in one
+## place so the (subjective) look is easy to iterate.
+func _setup_theme() -> void:
+	# Dark backdrop behind panels and splitter gutters.
+	var bg := ColorRect.new()
+	bg.color = _BG
+	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
+	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(bg)
+	move_child(bg, 0)
+
+	var t := Theme.new()
+	t.default_font_size = _BASE_FONT_SIZE
+
+	# Buttons (and button-like controls) share one dark look with an accent when active.
+	for cls in ["Button", "OptionButton", "MenuButton", "CheckButton"]:
+		t.set_stylebox("normal", cls, _flat(_PANEL))
+		t.set_stylebox("hover", cls, _flat(_PANEL_HI))
+		t.set_stylebox("pressed", cls, _flat(_ACCENT, _ACCENT))
+		t.set_stylebox("focus", cls, _flat(_PANEL, _ACCENT))
+		t.set_color("font_color", cls, _TEXT)
+		t.set_color("font_hover_color", cls, Color.WHITE)
+		t.set_color("font_pressed_color", cls, Color.WHITE)
+
+	# Text inputs.
+	for cls in ["LineEdit", "SpinBox"]:
+		t.set_color("font_color", cls, _TEXT)
+	t.set_stylebox("normal", "LineEdit", _flat(_BG))
+	t.set_stylebox("focus", "LineEdit", _flat(_BG, _ACCENT))
+
+	# Panels / containers.
+	t.set_stylebox("panel", "PanelContainer", _flat(_PANEL, _BORDER, 1, 4))
+	t.set_stylebox("panel", "Panel", _flat(_PANEL, _BORDER, 0, 0))
+
+	# Tabs: dark bar, accent on the selected tab.
+	t.set_stylebox("panel", "TabContainer", _flat(_PANEL, _BORDER, 1, 4))
+	t.set_stylebox("tab_selected", "TabContainer", _flat(_ACCENT, _ACCENT))
+	t.set_stylebox("tab_unselected", "TabContainer", _flat(_PANEL_HI))
+	t.set_stylebox("tab_hovered", "TabContainer", _flat(_PANEL_HI, _ACCENT))
+	t.set_color("font_selected_color", "TabContainer", Color.WHITE)
+	t.set_color("font_unselected_color", "TabContainer", _TEXT_DIM)
+
+	# Lists.
+	t.set_stylebox("panel", "ItemList", _flat(_BG))
+	t.set_stylebox("selected", "ItemList", _flat(_ACCENT, _ACCENT))
+	t.set_stylebox("selected_focus", "ItemList", _flat(_ACCENT, _ACCENT))
+	t.set_color("font_color", "ItemList", _TEXT)
+	t.set_color("font_selected_color", "ItemList", Color.WHITE)
+
+	# Popups / dialogs.
+	t.set_stylebox("panel", "PopupMenu", _flat(_PANEL, _BORDER, 1, 4))
+	t.set_color("font_color", "PopupMenu", _TEXT)
+	t.set_stylebox("panel", "AcceptDialog", _flat(_PANEL, _BORDER, 1, 4))
+
+	# Labels.
+	t.set_color("font_color", "Label", _TEXT)
+
+	# Compact spacing.
+	t.set_constant("separation", "BoxContainer", _COMPACT_SEP)
+	t.set_constant("separation", "HBoxContainer", _COMPACT_SEP)
+	t.set_constant("separation", "VBoxContainer", _COMPACT_SEP)
+
+	theme = t
 
 # --- Fog tool buttons ---
 
@@ -738,6 +889,7 @@ func _on_file_exit() -> void:
 	_confirm_discard_changes(func() -> void: get_tree().quit())
 
 func _on_window_close_requested() -> void:
+	_save_layout()
 	_confirm_discard_changes(func() -> void: get_tree().quit())
 
 func _on_save_path_selected(path: String) -> void:
