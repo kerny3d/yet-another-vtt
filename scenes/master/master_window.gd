@@ -106,6 +106,15 @@ const DEFAULT_INNER_SPLIT := -280   # negative = offset from the right edge (sid
 const DEFAULT_WINDOW_SIZE := Vector2i(1280, 800)
 const MIN_WINDOW_SIZE := Vector2i(800, 600)
 
+## Resizing a window fires a burst of size_changed signals; wait for the master to
+## settle before writing the layout file.
+const LAYOUT_SAVE_DEBOUNCE := 0.4
+
+var _layout_save_timer: Timer = null
+## True while _apply_saved_layout is writing the window geometry, so restoring a
+## layout never counts as the master choosing a new one.
+var _restoring_layout: bool = false
+
 func _ready() -> void:
 	_working_dir = _resolve_working_dir()
 	_setup_theme()
@@ -140,26 +149,53 @@ func _setup_layout() -> void:
 	_workspace_split.dragged.connect(func(_offset: int) -> void: _save_layout())
 	_inner_split.dragged.connect(func(_offset: int) -> void: _save_layout())
 	_right_panel_tabs.tab_changed.connect(func(_tab: int) -> void: _save_layout())
+
+	# Resizing or maximizing the window is a layout choice too, and it has to be
+	# recorded as it happens: the close handler alone is not enough, because the
+	# app can also be stopped from the editor, and then the master would come back
+	# to a stale window size.
+	_layout_save_timer = Timer.new()
+	_layout_save_timer.one_shot = true
+	_layout_save_timer.wait_time = LAYOUT_SAVE_DEBOUNCE
+	_layout_save_timer.timeout.connect(_save_layout)
+	add_child(_layout_save_timer)
+	get_window().size_changed.connect(_on_window_geometry_changed)
+
 	# Apply the saved layout after the containers have their initial sizes.
 	call_deferred("_apply_saved_layout")
+
+func _on_window_geometry_changed() -> void:
+	if _restoring_layout or _layout_save_timer == null:
+		return
+	_layout_save_timer.start()
 
 func _apply_saved_layout() -> void:
 	var data := UILayoutStore.load_layout()
 	var win := get_window()
 	var scr_size := DisplayServer.screen_get_size(win.current_screen)
 	var scr_pos := DisplayServer.screen_get_position(win.current_screen)
-	# Window size, clamped to a minimum and to the current screen.
-	if data.has("window_size"):
-		var sz: Vector2i = data["window_size"]
-		win.size = Vector2i(
-			clampi(sz.x, MIN_WINDOW_SIZE.x, scr_size.x),
-			clampi(sz.y, MIN_WINDOW_SIZE.y, scr_size.y))
-	# Window position, kept on the visible screen.
-	if data.has("window_position"):
-		var pos: Vector2i = data["window_position"]
-		win.position = Vector2i(
-			clampi(pos.x, scr_pos.x, scr_pos.x + maxi(0, scr_size.x - win.size.x)),
-			clampi(pos.y, scr_pos.y, scr_pos.y + maxi(0, scr_size.y - win.size.y)))
+	_restoring_layout = true
+	# Let the window manager enforce the minimum instead of only clamping what we
+	# restore, so the master cannot drag the window below a usable size either.
+	win.min_size = MIN_WINDOW_SIZE
+	if bool(data.get("window_maximized", false)):
+		# A maximized window owns its own geometry; forcing a size here would
+		# un-maximize it.
+		win.mode = Window.MODE_MAXIMIZED
+	else:
+		# Window size, clamped to a minimum and to the current screen.
+		if data.has("window_size"):
+			var sz: Vector2i = data["window_size"]
+			win.size = Vector2i(
+				clampi(sz.x, MIN_WINDOW_SIZE.x, scr_size.x),
+				clampi(sz.y, MIN_WINDOW_SIZE.y, scr_size.y))
+		# Window position, kept on the visible screen.
+		if data.has("window_position"):
+			var pos: Vector2i = data["window_position"]
+			win.position = Vector2i(
+				clampi(pos.x, scr_pos.x, scr_pos.x + maxi(0, scr_size.x - win.size.x)),
+				clampi(pos.y, scr_pos.y, scr_pos.y + maxi(0, scr_size.y - win.size.y)))
+	_restoring_layout = false
 	# Split offsets (the containers further clamp to child minimums).
 	_workspace_split.split_offset = int(data.get("left_split", DEFAULT_LEFT_SPLIT))
 	_inner_split.split_offset = int(data.get("inner_split", DEFAULT_INNER_SPLIT))
@@ -172,13 +208,19 @@ func _save_layout() -> void:
 	if _workspace_split == null:
 		return
 	var win := get_window()
-	UILayoutStore.save_layout({
+	var maximized := win.mode == Window.MODE_MAXIMIZED or win.mode == Window.MODE_FULLSCREEN
+	var layout := {
 		"left_split": _workspace_split.split_offset,
 		"inner_split": _inner_split.split_offset,
 		"active_tab": _right_panel_tabs.current_tab,
-		"window_size": win.size,
-		"window_position": win.position,
-	})
+		"window_maximized": maximized,
+	}
+	# While maximized the geometry belongs to the window manager, so keep the last
+	# restored size instead of overwriting it with the screen-filling one.
+	if not maximized:
+		layout["window_size"] = win.size
+		layout["window_position"] = win.position
+	UILayoutStore.save_layout(layout)
 
 # --- Dark compact theme (feature 016) ---
 
