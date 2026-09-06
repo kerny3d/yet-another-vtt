@@ -1,72 +1,58 @@
 extends Node2D
 class_name GridOverlay
-## Draws square grid lines procedurally over the map.
+## Draws the GLOBAL square grid (feature 017).
+##
+## The lattice is a property of the table, not of any map: its cell is
+## cell_size_px units wide and cell (c, r) always starts at (c, r) * cell_size_px.
+## Nothing here can move or resize it — a map is placed UNDER it by its own
+## alignment. All this node decides is how far to extend the lines, which is the
+## rectangle the current map image covers.
 ##
 ## Usage:
-##   grid.cell_size_px = 70
-##   grid.map_size_px  = Vector2(1400, 980)
-##   grid.offset       = Vector2(30, 20)   # grid origin offset in pixels
-##   grid.columns      = 20                # 0 = auto from map_size_px
-##   grid.rows         = 15                # 0 = auto from map_size_px
+##   grid.cell_size_px = 100                 # = MapData.GRID_CELL_UNIT
+##   grid.map_origin   = Vector2(-30, -20)   # image top-left, in grid space
+##   grid.map_size_px  = Vector2(1400, 980)  # image extent, in grid space
 
-@export var cell_size_px: int = 70 :
+@export var cell_size_px: int = 100 :
 	set(v):
 		cell_size_px = v
 		queue_redraw()
 
+## Top-left corner of the map image in grid space.
+@export var map_origin: Vector2 = Vector2.ZERO :
+	set(v):
+		map_origin = v
+		queue_redraw()
+
+## Size of the map image in grid space.
 @export var map_size_px: Vector2 = Vector2.ZERO :
 	set(v):
 		map_size_px = v
-		queue_redraw()
-
-## Pixel coordinate of the top-left corner of the first grid cell.
-@export var offset: Vector2 = Vector2.ZERO :
-	set(v):
-		offset = v
-		queue_redraw()
-
-## Explicit column count. 0 = auto from (map_size_px.x - offset.x) / cell_size_px.
-@export var columns: int = 0 :
-	set(v):
-		columns = v
-		queue_redraw()
-
-## Explicit row count. 0 = auto from (map_size_px.y - offset.y) / cell_size_px.
-@export var rows: int = 0 :
-	set(v):
-		rows = v
 		queue_redraw()
 
 const LINE_COLOR := Color(1.0, 1.0, 1.0, 0.25)
 const LINE_WIDTH := 1.0
 
 func _draw() -> void:
-	if cell_size_px <= 0:
+	if cell_size_px <= 0 or map_size_px == Vector2.ZERO:
 		return
 
-	var cols: int
-	if columns > 0:
-		cols = columns
-	elif map_size_px != Vector2.ZERO:
-		cols = ceili((map_size_px.x - offset.x) / cell_size_px)
-	else:
-		return
+	# Cover the image with whole cells: snap outwards to lattice multiples so the
+	# drawn area never cuts a cell in half.
+	var first_col := floori(map_origin.x / cell_size_px)
+	var first_row := floori(map_origin.y / cell_size_px)
+	var last_col := ceili((map_origin.x + map_size_px.x) / cell_size_px)
+	var last_row := ceili((map_origin.y + map_size_px.y) / cell_size_px)
 
-	var rows_: int
-	if rows > 0:
-		rows_ = rows
-	elif map_size_px != Vector2.ZERO:
-		rows_ = ceili((map_size_px.y - offset.y) / cell_size_px)
-	else:
-		return
+	var left := first_col * cell_size_px
+	var top := first_row * cell_size_px
+	var right := last_col * cell_size_px
+	var bottom := last_row * cell_size_px
 
-	var grid_w := cols * cell_size_px
-	var grid_h := rows_ * cell_size_px
+	for c in range(first_col, last_col + 1):
+		var x := c * cell_size_px
+		draw_line(Vector2(x, top), Vector2(x, bottom), LINE_COLOR, LINE_WIDTH)
 
-	for c in range(cols + 1):
-		var x := offset.x + c * cell_size_px
-		draw_line(Vector2(x, offset.y), Vector2(x, offset.y + grid_h), LINE_COLOR, LINE_WIDTH)
-
-	for r in range(rows_ + 1):
-		var y := offset.y + r * cell_size_px
-		draw_line(Vector2(offset.x, y), Vector2(offset.x + grid_w, y), LINE_COLOR, LINE_WIDTH)
+	for r in range(first_row, last_row + 1):
+		var y := r * cell_size_px
+		draw_line(Vector2(left, y), Vector2(right, y), LINE_COLOR, LINE_WIDTH)

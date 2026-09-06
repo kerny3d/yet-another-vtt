@@ -4,9 +4,15 @@ class_name MapView
 ##
 ## It displays:
 ##   1. The map background image
-##   2. A square grid overlay
+##   2. The global square grid overlay
 ##   3. Player tokens
 ##   4. A fog-of-war layer
+##
+## COORDINATE SPACE (feature 017): this node's local space IS grid space. The
+## grid is global and fixed - cell (c, r) always covers (c, r) * GRID_CELL_UNIT -
+## while the map IMAGE is the thing that moves: it is a child sprite carrying the
+## map's alignment (scale = map_scale, position = map_offset). So cells, fog and
+## tokens never shift when the master realigns a map; only the picture does.
 ##
 ## MapView is shared between the master window and the player window.
 ## The only difference is the FogLayer's render_mode:
@@ -38,9 +44,24 @@ var active_fog_tool: FogTool = FogTool.NONE
 ## dragging tokens or painting fog.
 var ping_mode: bool = false
 
-var _cell_px: int = 70
+## Feature 017: when true (master Align tool active), dragging moves the map image
+## under the fixed grid and the wheel scales it, instead of the usual editing
+## interactions. Strictly opt-in: with it off, nothing can move the image.
+var align_mode: bool = false
+
+var _align_dragging: bool = false
+var _align_grab_offset: Vector2 = Vector2.ZERO
+
+## Grid-space units per cell. Mirrors MapData so the grid, the fog and the
+## tokens all agree on one lattice.
+const GRID_CELL_UNIT := MapData.GRID_CELL_UNIT
+
+## Size of the source image in its own pixels.
+var _image_size_px: Vector2 = Vector2.ZERO
+## Top-left corner of the image in grid space (= the map's alignment offset).
+var _map_origin: Vector2 = Vector2.ZERO
+## Size of the image in grid space (image pixels scaled by the alignment).
 var _map_size_px: Vector2 = Vector2.ZERO
-var _grid_offset: Vector2 = Vector2.ZERO
 
 var _fit_scale: float = 1.0
 
@@ -64,6 +85,10 @@ var _current_map_index: int = -1
 const ZOOM_STEP := 1.1
 const ZOOM_MIN := 0.25
 const ZOOM_MAX := 8.0
+
+## Feature 017: how much one wheel notch resizes the map image while aligning.
+## Finer than the view zoom, because aligning is a precision task.
+const ALIGN_SCALE_STEP := 1.02
 
 ## Physical-scale constants (feature 008).
 ## A combat map cell is rendered at exactly this many centimetres on the
@@ -94,6 +119,7 @@ func _ready() -> void:
 	Session.enemy_moved.connect(_on_enemy_moved)
 	Session.enemy_updated.connect(_on_enemy_updated)
 	Session.fog_rect_changed.connect(_on_fog_rect_changed)
+	Session.map_alignment_changed.connect(_on_map_alignment_changed)
 	if fog_render_mode == FogLayer.RenderMode.PLAYER:
 		Session.player_zoom_changed.connect(_on_player_zoom_changed)
 		Session.player_pan_changed.connect(_on_player_pan_changed)
@@ -137,7 +163,9 @@ func _is_combat_map() -> bool:
 
 func _clear_map() -> void:
 	_map_sprite.texture = null
+	_image_size_px = Vector2.ZERO
 	_map_size_px = Vector2.ZERO
+	_map_origin = Vector2.ZERO
 	for child in _token_layer.get_children():
 		child.queue_free()
 	_clear_pings()
@@ -147,33 +175,30 @@ func _load_map(map: MapData) -> void:
 	position = Vector2.ZERO
 	scale = Vector2.ONE
 	rotation = _view_rotation_rad()
-	_cell_px = map.grid_cell_px
-	_grid_offset = Vector2(map.grid_offset_x, map.grid_offset_y)
-	_fog.cell_size_px = _cell_px
-	_fog.grid_offset = _grid_offset
+	_fog.cell_size_px = int(GRID_CELL_UNIT)
 
 	var prev_error := get_node_or_null("LoadError")
 	if prev_error:
 		prev_error.queue_free()
 
+	_map_sprite.texture = null
+	_image_size_px = Vector2.ZERO
 	if map.image_path != "":
 		var tex := _load_texture(map.image_path)
 		if tex:
 			_map_sprite.texture = tex
-			_map_size_px = Vector2(tex.get_width(), tex.get_height())
-			_map_sprite.offset = _map_size_px * 0.5
+			_image_size_px = Vector2(tex.get_width(), tex.get_height())
+			# Shift the sprite so its top-left - not its center - sits at the node
+			# position, which is what the alignment offset addresses.
+			_map_sprite.offset = _image_size_px * 0.5
 		else:
-			_map_sprite.texture = null
-			_map_size_px = Vector2.ZERO
 			var error_label := Label.new()
 			error_label.name = "LoadError"
 			error_label.text = "⚠ Could not load: %s" % map.image_path.get_file()
 			add_child(error_label)
 
-	_rebuild_grid()
+	apply_alignment(map)
 	_clamp_pan()
-	_rebuild_players()
-	_rebuild_enemies()
 	_clear_pings()
 
 func _clamp_pan() -> void:
@@ -182,8 +207,11 @@ func _clamp_pan() -> void:
 	var vp := Vector2(get_viewport().size)
 	var effective := _map_size_px * scale.x
 	var excess := vp - effective
-	position.x = excess.x * 0.5 if excess.x >= 0.0 else clampf(position.x, excess.x, 0.0)
-	position.y = excess.y * 0.5 if excess.y >= 0.0 else clampf(position.y, excess.y, 0.0)
+	# The image no longer starts at the local origin, so the whole valid range of
+	# positions is shifted by where its top-left lands on screen.
+	var base := -_map_origin * scale.x
+	position.x = base.x + excess.x * 0.5 if excess.x >= 0.0 else clampf(position.x, base.x + excess.x, base.x)
+	position.y = base.y + excess.y * 0.5 if excess.y >= 0.0 else clampf(position.y, base.y + excess.y, base.y)
 
 func _apply_zoom(factor: float, cursor_vp: Vector2) -> void:
 	var new_scale_val := clampf(scale.x * factor, ZOOM_MIN, ZOOM_MAX)
@@ -194,15 +222,28 @@ func _apply_zoom(factor: float, cursor_vp: Vector2) -> void:
 	position = cursor_vp - cursor_local * new_scale_val
 	_clamp_pan()
 
+## Feature 017: resize the map image about the point under the cursor, so the map
+## feature the master is looking at stays put while the scale is dialled in.
+## Solving `cursor = offset' + (cursor - offset) * s'/s` for the new offset gives
+## the expression below.
+func _scale_map_about_cursor(factor: float) -> void:
+	var map := _current_map()
+	if map == null or map.map_scale <= 0.0:
+		return
+	var new_scale := clampf(map.map_scale * factor, MapData.MAP_SCALE_MIN, MapData.MAP_SCALE_MAX)
+	if is_equal_approx(new_scale, map.map_scale):
+		return
+	var cursor_local := to_local(get_viewport().get_mouse_position())
+	var new_offset := cursor_local - (cursor_local - map.map_offset) * (new_scale / map.map_scale)
+	Session.set_map_alignment(_current_map_index, new_scale, new_offset)
+
 func _rebuild_grid() -> void:
 	var map: MapData = null
 	if _current_map_index >= 0 and _current_map_index < Session.maps.size():
 		map = Session.maps[_current_map_index]
-	_grid.cell_size_px = _cell_px
+	_grid.cell_size_px = int(GRID_CELL_UNIT)
+	_grid.map_origin = _map_origin
 	_grid.map_size_px = _map_size_px
-	_grid.offset = _grid_offset
-	_grid.columns = map.grid_columns if map else 0
-	_grid.rows = map.grid_rows if map else 0
 	# Feature 008: the grid is a combat concept; ambient maps hide it.
 	_grid.visible = map == null or int(map.map_type) == MapData.MapType.COMBAT
 	_grid.queue_redraw()
@@ -244,9 +285,9 @@ func _on_player_moved(player: PlayerData) -> void:
 	for child in _token_layer.get_children():
 		var t := child as TokenNode
 		if t and t.data == player:
-			t.setup(player, _cell_px, _show_token_initials())
+			t.setup(player, int(GRID_CELL_UNIT), _show_token_initials())
 			if player.positions.has(map_id):
-				t.move_to_cell(player.positions[map_id], _cell_px, _grid_offset)
+				t.move_to_cell(player.positions[map_id], int(GRID_CELL_UNIT))
 			return
 	# Player had no token on this map yet — spawn one if they now have a position here.
 	if player.positions.has(map_id):
@@ -262,7 +303,7 @@ func _on_player_updated(player: PlayerData) -> void:
 	for child in _token_layer.get_children():
 		var t := child as TokenNode
 		if t and t.data == player:
-			t.setup(player, _cell_px, _show_token_initials())
+			t.setup(player, int(GRID_CELL_UNIT), _show_token_initials())
 			return
 
 # --- Ping marker (feature 013) ---
@@ -276,8 +317,8 @@ func _on_ping_placed(map_index: int, norm_pos: Vector2) -> void:
 		return
 	var marker := PING_SCENE.instantiate() as PingMarker
 	_ping_layer.add_child(marker)
-	marker.position = norm_pos * _map_size_px
-	marker.start(_cell_px)
+	marker.position = _map_origin + norm_pos * _map_size_px
+	marker.start(int(GRID_CELL_UNIT))
 
 func _clear_pings() -> void:
 	for child in _ping_layer.get_children():
@@ -291,8 +332,8 @@ func _spawn_player(player: PlayerData) -> void:
 	var map_id := Session.maps[_current_map_index].map_id
 	var node := TOKEN_SCENE.instantiate() as TokenNode
 	_token_layer.add_child(node)
-	node.setup(player, _cell_px, _show_token_initials())
-	node.move_to_cell(player.positions[map_id], _cell_px, _grid_offset)
+	node.setup(player, int(GRID_CELL_UNIT), _show_token_initials())
+	node.move_to_cell(player.positions[map_id], int(GRID_CELL_UNIT))
 
 # --- Enemies (feature 010) ---
 #
@@ -316,8 +357,8 @@ func _rebuild_enemies() -> void:
 func _spawn_enemy(enemy: EnemyData) -> void:
 	var node := TOKEN_SCENE.instantiate() as TokenNode
 	_token_layer.add_child(node)
-	node.setup_enemy(enemy, _cell_px, _show_enemy_name())
-	node.move_to_cell(enemy.cell, _cell_px, _grid_offset, enemy.size)
+	node.setup_enemy(enemy, int(GRID_CELL_UNIT), _show_enemy_name())
+	node.move_to_cell(enemy.cell, int(GRID_CELL_UNIT), Vector2.ZERO, enemy.size)
 
 func _enemy_token(enemy: EnemyData) -> TokenNode:
 	for child in _token_layer.get_children():
@@ -340,26 +381,58 @@ func _on_enemy_removed(map_index: int, enemy: EnemyData) -> void:
 func _on_enemy_moved(enemy: EnemyData) -> void:
 	var t := _enemy_token(enemy)
 	if t:
-		t.move_to_cell(enemy.cell, _cell_px, _grid_offset, enemy.size)
+		t.move_to_cell(enemy.cell, int(GRID_CELL_UNIT), Vector2.ZERO, enemy.size)
 
 func _on_enemy_updated(enemy: EnemyData) -> void:
 	var t := _enemy_token(enemy)
 	if t:
-		t.setup_enemy(enemy, _cell_px, _show_enemy_name())
-		t.move_to_cell(enemy.cell, _cell_px, _grid_offset, enemy.size)
+		t.setup_enemy(enemy, int(GRID_CELL_UNIT), _show_enemy_name())
+		t.move_to_cell(enemy.cell, int(GRID_CELL_UNIT), Vector2.ZERO, enemy.size)
 
-# --- Grid helpers ---
+# --- Alignment helpers (feature 017) ---
 
-## Apply updated grid configuration from map without reloading the image or resetting pan/zoom.
-func apply_grid_config(map: MapData) -> void:
-	_cell_px = map.grid_cell_px
-	_grid_offset = Vector2(map.grid_offset_x, map.grid_offset_y)
-	_fog.cell_size_px = _cell_px
-	_fog.grid_offset = _grid_offset
+## Place the map image under the fixed grid, without reloading it or disturbing
+## pan/zoom. The grid, the fog and the tokens are deliberately untouched: they
+## live on the global lattice, and only the picture moves.
+func apply_alignment(map: MapData) -> void:
+	_map_sprite.scale = Vector2(map.map_scale, map.map_scale)
+	_map_sprite.position = map.map_offset
+	_map_origin = map.map_offset
+	_map_size_px = _image_size_px * map.map_scale
 	_fog.queue_redraw()
 	_rebuild_grid()
 	_rebuild_players()
 	_rebuild_enemies()
+
+## The cells the map image actually covers, used to bound token placement.
+## Only whole cells count, so a token can never be dropped half off the picture.
+func map_cell_rect() -> Rect2i:
+	if _map_size_px == Vector2.ZERO:
+		return Rect2i()
+	var first := Vector2i(
+		ceili(_map_origin.x / GRID_CELL_UNIT),
+		ceili(_map_origin.y / GRID_CELL_UNIT)
+	)
+	var past_last := Vector2i(
+		floori((_map_origin.x + _map_size_px.x) / GRID_CELL_UNIT),
+		floori((_map_origin.y + _map_size_px.y) / GRID_CELL_UNIT)
+	)
+	return Rect2i(first, Vector2i(maxi(0, past_last.x - first.x), maxi(0, past_last.y - first.y)))
+
+## Feature 017: some map's alignment changed - re-place the image if it is the one
+## we are showing, and reframe on player-facing views, whose framing depends on
+## the extent that just changed.
+func _on_map_alignment_changed(map_index: int) -> void:
+	if map_index != _current_map_index:
+		return
+	var map := _current_map()
+	if map == null:
+		return
+	apply_alignment(map)
+	if fog_render_mode == FogLayer.RenderMode.MASTER:
+		_clamp_pan()
+	else:
+		refresh_render()
 
 func _is_valid_drop(cell: Vector2i, map_id: String) -> bool:
 	# Feature 014: an N×N enemy must fit its whole footprint; the top-left is `cell`
@@ -368,18 +441,13 @@ func _is_valid_drop(cell: Vector2i, map_id: String) -> bool:
 	if _dragging_token and _dragging_token.is_enemy():
 		footprint = _dragging_token.enemy.size
 	var far := cell + Vector2i(footprint - 1, footprint - 1)
-	# Reject if outside map bounds (when explicit grid size is set).
-	if _current_map_index >= 0 and _current_map_index < Session.maps.size():
-		var map := Session.maps[_current_map_index]
-		if map.grid_columns > 0 and (cell.x < 0 or far.x >= map.grid_columns):
+	# Feature 017: the bounds are the cells the image covers - there is no per-map
+	# column/row count any more, the picture itself is the boundary.
+	var bounds := map_cell_rect()
+	if bounds.size != Vector2i.ZERO:
+		if cell.x < bounds.position.x or far.x >= bounds.position.x + bounds.size.x:
 			return false
-		if map.grid_rows > 0 and (cell.y < 0 or far.y >= map.grid_rows):
-			return false
-	# Also reject if the footprint is outside the image area.
-	if _map_size_px != Vector2.ZERO and _cell_px > 0:
-		var max_col := int(_map_size_px.x / _cell_px)
-		var max_row := int(_map_size_px.y / _cell_px)
-		if cell.x < 0 or far.x >= max_col or cell.y < 0 or far.y >= max_row:
+		if cell.y < bounds.position.y or far.y >= bounds.position.y + bounds.size.y:
 			return false
 	# Reject if occupied by another player. Enemies may share a cell with players
 	# and are allowed to stack, so occupancy only constrains player drags.
@@ -401,8 +469,8 @@ func _load_texture(path: String) -> Texture2D:
 
 func _fog_cell_at(local_pos: Vector2) -> Vector2i:
 	return Vector2i(
-		floori((local_pos.x - _grid_offset.x) / _cell_px),
-		floori((local_pos.y - _grid_offset.y) / _cell_px)
+		floori(local_pos.x / GRID_CELL_UNIT),
+		floori(local_pos.y / GRID_CELL_UNIT)
 	)
 
 # --- Area drag overlay drawing ---
@@ -411,12 +479,12 @@ func _draw_area_drag() -> void:
 	if not _area_drag_active:
 		return
 	var tl := Vector2(
-		_grid_offset.x + min(_area_drag_start_cell.x, _area_drag_end_cell.x) * _cell_px,
-		_grid_offset.y + min(_area_drag_start_cell.y, _area_drag_end_cell.y) * _cell_px
+		min(_area_drag_start_cell.x, _area_drag_end_cell.x) * GRID_CELL_UNIT,
+		min(_area_drag_start_cell.y, _area_drag_end_cell.y) * GRID_CELL_UNIT
 	)
 	var br := Vector2(
-		_grid_offset.x + (max(_area_drag_start_cell.x, _area_drag_end_cell.x) + 1) * _cell_px,
-		_grid_offset.y + (max(_area_drag_start_cell.y, _area_drag_end_cell.y) + 1) * _cell_px
+		(max(_area_drag_start_cell.x, _area_drag_end_cell.x) + 1) * GRID_CELL_UNIT,
+		(max(_area_drag_start_cell.y, _area_drag_end_cell.y) + 1) * GRID_CELL_UNIT
 	)
 	var rect := Rect2(tl, br - tl)
 	var is_erase := active_fog_tool == FogTool.ERASE_AREA
@@ -472,16 +540,18 @@ func apply_player_zoom_factor(factor: float) -> void:
 	apply_player_pan(Session.player_view_center)
 
 ## Feature 008: scale a combat map so one grid cell measures CM_PER_COMBAT_CELL
-## on the physical player screen. The Node2D scale converts a source-image cell
-## (grid_cell_px) into physical on-screen pixels (player_physical_ppcm cm⁻¹).
+## on the physical player screen. Since feature 017 the grid is global, so this
+## converts one grid-unit cell into physical on-screen pixels and no longer
+## depends on the map at all - which is exactly why the cell keeps its size
+## when the master switches maps.
 func apply_combat_physical_scale() -> void:
-	if _map_size_px == Vector2.ZERO or _cell_px <= 0:
+	if _map_size_px == Vector2.ZERO:
 		return
 	var ppcm := Session.player_physical_ppcm
 	if ppcm <= 0.0:
 		return
 	var physical_cell_px := ppcm * CM_PER_COMBAT_CELL
-	var combat_scale := physical_cell_px / float(_cell_px)
+	var combat_scale := physical_cell_px / GRID_CELL_UNIT
 	scale = Vector2(combat_scale, combat_scale)
 	apply_player_pan(Session.player_view_center)
 
@@ -496,13 +566,13 @@ func _render_combat() -> void:
 ## Frame the same map rectangle the players currently see (their on-screen size
 ## divided by the combat physical scale), fitted into this preview viewport.
 func apply_preview_framing() -> void:
-	if _map_size_px == Vector2.ZERO or _cell_px <= 0:
+	if _map_size_px == Vector2.ZERO:
 		return
 	var ppcm := Session.player_physical_ppcm
 	var player_vp := Session.player_viewport_px
 	if ppcm <= 0.0 or player_vp == Vector2.ZERO:
 		return
-	var combat_scale := (ppcm * CM_PER_COMBAT_CELL) / float(_cell_px)
+	var combat_scale := (ppcm * CM_PER_COMBAT_CELL) / GRID_CELL_UNIT
 	# Orient the player window's on-screen size the same way this preview rotates,
 	# so the framed region matches what the players actually see (feature 011).
 	var quarter := (int(round(_current_map().rotation_degrees / 90.0)) % 4 + 4) % 4 if _current_map() else 0
@@ -530,7 +600,7 @@ func apply_player_pan(norm_center: Vector2) -> void:
 		0.5 if half_norm.x >= 0.5 else clampf(norm_center.x, half_norm.x, 1.0 - half_norm.x),
 		0.5 if half_norm.y >= 0.5 else clampf(norm_center.y, half_norm.y, 1.0 - half_norm.y)
 	)
-	var center_map := _map_size_px * clamped
+	var center_map := _map_origin + _map_size_px * clamped
 	var vp := Vector2(get_viewport().size)
 	position = vp * 0.5 - (center_map * scale.x).rotated(theta)
 
@@ -577,11 +647,17 @@ func _unhandled_input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 			return
 		if mb.button_index == MOUSE_BUTTON_WHEEL_UP:
-			_apply_zoom(ZOOM_STEP, get_viewport().get_mouse_position())
+			if align_mode:
+				_scale_map_about_cursor(ALIGN_SCALE_STEP)
+			else:
+				_apply_zoom(ZOOM_STEP, get_viewport().get_mouse_position())
 			get_viewport().set_input_as_handled()
 			return
 		if mb.button_index == MOUSE_BUTTON_WHEEL_DOWN:
-			_apply_zoom(1.0 / ZOOM_STEP, get_viewport().get_mouse_position())
+			if align_mode:
+				_scale_map_about_cursor(1.0 / ALIGN_SCALE_STEP)
+			else:
+				_apply_zoom(1.0 / ZOOM_STEP, get_viewport().get_mouse_position())
 			get_viewport().set_input_as_handled()
 			return
 
@@ -593,9 +669,6 @@ func _unhandled_input(event: InputEvent) -> void:
 
 	if fog_render_mode != FogLayer.RenderMode.MASTER:
 		return
-	if _cell_px <= 0:
-		return
-
 	if event is InputEventKey:
 		var ke := event as InputEventKey
 		if ke.pressed and ke.keycode == KEY_ESCAPE and _area_drag_active:
@@ -622,10 +695,18 @@ func _unhandled_input(event: InputEvent) -> void:
 func _handle_left_press(global_pos: Vector2) -> void:
 	var local_pos := to_local(global_pos)
 
+	# Feature 017: the Align tool takes precedence over every other interaction -
+	# while aligning, a drag moves the picture, not what sits on the grid.
+	if align_mode:
+		if _map_size_px != Vector2.ZERO:
+			_align_dragging = true
+			_align_grab_offset = local_pos - _map_origin
+		return
+
 	# Feature 013: Ping tool takes precedence over drag/fog when active.
 	if ping_mode:
 		if _map_size_px != Vector2.ZERO:
-			Session.ping(_current_map_index, local_pos / _map_size_px)
+			Session.ping(_current_map_index, (local_pos - _map_origin) / _map_size_px)
 		return
 
 	match active_fog_tool:
@@ -653,7 +734,7 @@ func _handle_left_press(global_pos: Vector2) -> void:
 		var t := child as TokenNode
 		if t == null:
 			continue
-		var half := _cell_px * 0.5
+		var half := GRID_CELL_UNIT * 0.5
 		if (local_pos - t.position).length() <= half:
 			_dragging_token = t
 			_drag_offset = local_pos - t.position
@@ -666,6 +747,14 @@ func _handle_left_press(global_pos: Vector2) -> void:
 
 func _handle_left_drag(global_pos: Vector2) -> void:
 	var local_pos := to_local(global_pos)
+
+	if _align_dragging:
+		# Move the image live for immediate feedback; the alignment is only
+		# committed to the Session on release.
+		_map_origin = local_pos - _align_grab_offset
+		_map_sprite.position = _map_origin
+		_rebuild_grid()
+		return
 
 	match active_fog_tool:
 		FogTool.PAINT_AREA, FogTool.ERASE_AREA:
@@ -686,6 +775,13 @@ func _handle_left_drag(global_pos: Vector2) -> void:
 		_dragging_token.position = local_pos - _drag_offset
 
 func _handle_left_release() -> void:
+	if _align_dragging:
+		_align_dragging = false
+		var aligned := _current_map()
+		if aligned:
+			Session.set_map_alignment(_current_map_index, aligned.map_scale, _map_origin)
+		return
+
 	match active_fog_tool:
 		FogTool.PAINT_AREA, FogTool.ERASE_AREA:
 			if _area_drag_active and _current_map_index >= 0:
@@ -716,7 +812,7 @@ func _handle_left_release() -> void:
 	var size := 1
 	if t.is_enemy():
 		size = t.enemy.size
-		var rel := (t.position - _grid_offset - Vector2(size, size) * (_cell_px * 0.5)) / float(_cell_px)
+		var rel := (t.position - Vector2(size, size) * (GRID_CELL_UNIT * 0.5)) / GRID_CELL_UNIT
 		target_cell = Vector2i(roundi(rel.x), roundi(rel.y))
 	else:
 		target_cell = _fog_cell_at(t.position)
@@ -727,7 +823,7 @@ func _handle_left_release() -> void:
 			Session.move_player(t.data, map_id, target_cell)
 	elif _drag_start_cell != Vector2i(-1, -1):
 		# Snap back to original cell.
-		t.move_to_cell(_drag_start_cell, _cell_px, _grid_offset, size)
+		t.move_to_cell(_drag_start_cell, int(GRID_CELL_UNIT), Vector2.ZERO, size)
 	_dragging_token = null
 	_drag_offset = Vector2.ZERO
 	_drag_start_cell = Vector2i(-1, -1)

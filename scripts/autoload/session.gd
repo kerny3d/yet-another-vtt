@@ -15,6 +15,7 @@ signal map_added(map: MapData)
 signal map_removed(index: int)
 signal master_map_switched(index: int, map: MapData)
 signal map_rotation_changed(map_index: int, degrees: int)
+signal map_alignment_changed(map_index: int)
 signal ping_placed(map_index: int, norm_pos: Vector2)
 signal player_map_changed(index: int, map: MapData)
 signal fog_changed(map_index: int, cell: Vector2i, is_hidden: bool)
@@ -192,6 +193,19 @@ func set_map_rotation(map_index: int, degrees: int) -> void:
 	maps[map_index].rotation_degrees = normalized
 	mark_dirty()
 	map_rotation_changed.emit(map_index, normalized)
+
+## Set how a map's image sits under the GLOBAL grid (feature 017): scale is grid
+## units per image pixel, offset is the image's top-left corner in grid space.
+## The grid itself never moves — only the image under it does.
+func set_map_alignment(map_index: int, scale: float, offset: Vector2) -> void:
+	if map_index < 0 or map_index >= maps.size():
+		push_error("Session.set_map_alignment: index %d out of range" % map_index)
+		return
+	var map := maps[map_index]
+	map.map_scale = clampf(scale, MapData.MAP_SCALE_MIN, MapData.MAP_SCALE_MAX)
+	map.map_offset = offset
+	mark_dirty()
+	map_alignment_changed.emit(map_index)
 
 ## Broadcast a transient ping at a normalized map point (feature 013). Ephemeral:
 ## no state is stored and the project is not marked dirty.
