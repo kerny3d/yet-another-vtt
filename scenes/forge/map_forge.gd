@@ -45,7 +45,6 @@ const PAINT_STEP := 6.0
 @onready var _selection_label: Label = $VBox/SelectionBar/SelectionLabel
 @onready var _area_seed_spin: SpinBox = $VBox/SelectionBar/AreaSeedSpin
 @onready var _density_spin: SpinBox = $VBox/SelectionBar/DensitySpin
-@onready var _smooth_check: CheckBox = $VBox/SelectionBar/SmoothCheck
 @onready var _delete_btn: Button = $VBox/SelectionBar/DeleteButton
 @onready var _hint: Label = $VBox/HintLabel
 @onready var _export_dialog: FileDialog = $ExportDialog
@@ -94,7 +93,6 @@ func _ready() -> void:
 	_export_dialog.file_selected.connect(_export_png)
 	_area_seed_spin.value_changed.connect(_on_selection_edited)
 	_density_spin.value_changed.connect(_on_selection_edited)
-	_smooth_check.toggled.connect(func(_on: bool) -> void: _on_selection_edited(0.0))
 	_delete_btn.pressed.connect(_delete_selected)
 	_select(-1)
 	_rebuild()
@@ -170,15 +168,6 @@ func _on_canvas_input(event: InputEvent) -> void:
 	var at := _to_canvas(mb.position)
 	_cursor = at
 
-	if mb.button_index == MOUSE_BUTTON_WHEEL_UP or mb.button_index == MOUSE_BUTTON_WHEEL_DOWN:
-		# The wheel edits a handle while selecting; otherwise it belongs to the
-		# scroll container, which is how you reach the far side of the margin.
-		if mode == "select":
-			if mb.pressed:
-				_adjust_tension(at, 0.05 if mb.button_index == MOUSE_BUTTON_WHEEL_UP else -0.05)
-			_overlay.accept_event()
-		return
-
 	if mb.button_index == MOUSE_BUTTON_LEFT:
 		if mode == "select":
 			if mb.pressed:
@@ -236,10 +225,7 @@ func _commit_draft() -> void:
 	var mode := str(tool_["mode"])
 	if mode != "area" and mode != "path":
 		return
-	# A clicked outline keeps its corners; a path is meant to flow, so it starts
-	# smooth. Either can be switched afterwards from the selection bar.
-	var feature := ForgeFeature.make(mode, str(tool_["key"]), _draft,
-		int(_seed_spin.value), mode == "path")
+	var feature := ForgeFeature.make(mode, str(tool_["key"]), _draft, int(_seed_spin.value))
 	if _draft.size() < feature.min_anchors():
 		_refresh_hint()
 		return
@@ -259,8 +245,7 @@ func _extend_stroke(at: Vector2) -> void:
 ## The stroke is the path swept by a disc, so offsetting the polyline by the
 ## brush radius gives exactly the shape that was painted. That hull has hundreds
 ## of vertices, which would be useless as handles, so it is simplified down to
-## the points that actually carry the shape - and marked smooth, because a
-## painted edge has no corners the master meant to put there.
+## the points that actually carry the shape.
 func _commit_stroke() -> void:
 	var radius := float(_radius_spin.value)
 	var hull := ForgeGeometry.stroke_hull(_paint_path, radius)
@@ -280,8 +265,6 @@ func _commit_stroke() -> void:
 		if merged.is_empty():
 			continue
 		existing.anchors = ForgeGeometry.simplify(merged, epsilon)
-		existing.reset_tensions()
-		existing.smooth = true
 		_select(i)
 		_rebuild()
 		return
@@ -289,7 +272,7 @@ func _commit_stroke() -> void:
 	var simplified := ForgeGeometry.simplify(hull, epsilon)
 	if simplified.size() < 3:
 		return
-	_features.append(ForgeFeature.make("area", key, simplified, int(_seed_spin.value), true))
+	_features.append(ForgeFeature.make("area", key, simplified, int(_seed_spin.value)))
 	_select(_features.size() - 1)
 	_rebuild()
 
@@ -338,20 +321,6 @@ func _remove_anchor(at: Vector2) -> void:
 	feature.remove_anchor(index)
 	_rebuild()
 
-## Wheel over a handle changes how hard the curve pulls through it: 0 is a sharp
-## corner, higher bulges the outline out around that point.
-func _adjust_tension(at: Vector2, delta: float) -> void:
-	var feature := _selected()
-	if feature == null:
-		return
-	var index := feature.anchor_at(at, HANDLE_RADIUS * 2.0)
-	if index < 0:
-		return
-	feature.smooth = true
-	feature.tensions[index] = clampf(feature.tension_at(index) + delta, 0.0, 0.6)
-	_sync_selection_controls()
-	_rebuild()
-
 func _select(index: int) -> void:
 	_selected_index = index
 	_drag_anchor = -1
@@ -370,7 +339,6 @@ func _sync_selection_controls() -> void:
 	var is_area: bool = has and feature.mode == "area"
 	_area_seed_spin.editable = has
 	_density_spin.editable = is_area
-	_smooth_check.disabled = not has
 	_delete_btn.disabled = not has
 	if not has:
 		_selection_label.text = "niente selezionato"
@@ -380,7 +348,6 @@ func _sync_selection_controls() -> void:
 	_syncing = true
 	_area_seed_spin.set_value_no_signal(feature.seed)
 	_density_spin.set_value_no_signal(feature.density)
-	_smooth_check.set_pressed_no_signal(feature.smooth)
 	_syncing = false
 
 func _on_selection_edited(_value: float) -> void:
@@ -389,7 +356,6 @@ func _on_selection_edited(_value: float) -> void:
 		return
 	feature.seed = int(_area_seed_spin.value)
 	feature.density = float(_density_spin.value)
-	feature.smooth = _smooth_check.button_pressed
 	_rebuild()
 
 func _label_of(feature: ForgeFeature) -> String:
@@ -588,13 +554,10 @@ func _draw_overlay() -> void:
 			if shape.size() >= 3:
 				_overlay.draw_colored_polygon(shape, Color(0.35, 0.75, 1.0, 0.10))
 		_stroke_shape(feature, Color(0.45, 0.85, 1.0, 0.95), 2.0)
-		for i in feature.anchors.size():
-			var p := feature.anchors[i]
+		for p in feature.anchors:
 			var hot: bool = _cursor_on and p.distance_to(_cursor) <= HANDLE_RADIUS
-			# A fatter handle means a rounder curve through that point.
-			var handle := 4.0 + feature.tension_at(i) * 8.0
-			_overlay.draw_circle(p, handle + 1.5, Color(0, 0, 0, 0.6))
-			_overlay.draw_circle(p, handle,
+			_overlay.draw_circle(p, 6.5, Color(0, 0, 0, 0.6))
+			_overlay.draw_circle(p, 5.0,
 				Color(1.0, 0.9, 0.35) if hot else Color(0.45, 0.85, 1.0))
 
 	if not _draft.is_empty():
@@ -638,7 +601,7 @@ func _stroke_shape(feature: ForgeFeature, color: Color, width: float) -> void:
 func _refresh_hint() -> void:
 	var help := ""
 	match _tool_mode():
-		"select": help = "Click: seleziona · Trascina ancora: sposta · Doppio click sul bordo: aggiungi ancora · Destro su ancora: rimuovi · Rotella su ancora: tensione · Canc: elimina"
+		"select": help = "Click: seleziona · Trascina ancora: sposta · Doppio click sul bordo: aggiungi ancora · Destro su ancora: rimuovi · Canc: elimina"
 		"area": help = "Click: aggiungi punto · Destro/Invio: chiudi area (min 3 punti) · Esc: annulla"
 		"path": help = "Click: aggiungi punto · Destro/Invio: chiudi tratto (min 2 punti) · Esc: annulla"
 		"brush": help = "Trascina per dipingere · il tratto diventa un'area con ancore modificabili · Pennello = raggio"

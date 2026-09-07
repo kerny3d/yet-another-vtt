@@ -12,8 +12,6 @@ class_name ForgeFeature
 ## from them, which is then perturbed by noise at render time - so moving a
 ## handle moves the shape without ever freezing the natural edge into the data.
 
-const DEFAULT_TENSION := 0.25
-
 ## "area" (a closed region filled with terrain) or "path" (a stroke: river, road).
 var mode: String = "area"
 ## Which terrain or stroke type, keyed into ForgePalette.
@@ -21,13 +19,6 @@ var key: String = ""
 
 ## The editable handles. An area closes back to the first; a path does not.
 var anchors := PackedVector2Array()
-## Per-anchor curve weight: 0 is a hard corner, larger bulges the curve out.
-## One entry per anchor, kept in step with `anchors`.
-var tensions := PackedFloat32Array()
-## Straight segments between anchors, or a smooth curve through them. The area
-## tool starts sharp (you clicked corners); a painted area starts smooth
-## (you never clicked anything, so there are no corners to respect).
-var smooth: bool = false
 
 ## Per-object randomness. Two areas with the same shape and different seeds get
 ## different trees and a differently wobbling border, which is the cheapest
@@ -37,72 +28,36 @@ var seed: int = 1
 var density: float = 1.0
 
 static func make(p_mode: String, p_key: String, p_anchors: PackedVector2Array,
-		p_seed: int, p_smooth := false) -> ForgeFeature:
+		p_seed: int) -> ForgeFeature:
 	var f := ForgeFeature.new()
 	f.mode = p_mode
 	f.key = p_key
 	f.anchors = p_anchors
-	f.smooth = p_smooth
 	f.seed = p_seed
-	f.reset_tensions()
 	return f
-
-func reset_tensions() -> void:
-	tensions = PackedFloat32Array()
-	for _i in anchors.size():
-		tensions.append(DEFAULT_TENSION)
-
-func tension_at(index: int) -> float:
-	return tensions[index] if index < tensions.size() else DEFAULT_TENSION
 
 func insert_anchor(index: int, point: Vector2) -> void:
 	anchors.insert(index, point)
-	tensions.insert(index, DEFAULT_TENSION)
 
 func remove_anchor(index: int) -> void:
 	if index < 0 or index >= anchors.size():
 		return
 	anchors.remove_at(index)
-	if index < tensions.size():
-		tensions.remove_at(index)
 
 func min_anchors() -> int:
 	return 3 if mode == "area" else 2
 
 ## The shape the anchors describe, ready to draw or fill.
 ##
-## Sharp mode returns the anchors themselves. Smooth mode runs a curve through
-## them whose tangents follow each anchor's neighbours, scaled by that anchor's
-## weight - so one handle can be a soft bay and the next a sharp headland.
+## An area is its anchors, plainly: the border it ends up with comes from the
+## noise perturbation at render time, and running a curve through the handles
+## first only fought that. A path is different - a river or a road is meant to
+## flow - so it always runs a curve through its anchors, which is a property of
+## being a path rather than a setting anyone has to think about.
 func outline() -> PackedVector2Array:
-	var n := anchors.size()
-	if n < 2:
+	if mode != "path" or anchors.size() < 2:
 		return anchors
-	if not smooth:
-		return anchors
-
-	var closed := mode == "area" and n >= 3
-	var curve := Curve2D.new()
-	var count := n + 1 if closed else n
-	for i in range(count):
-		var idx := i % n
-		var prev: Vector2
-		var next: Vector2
-		if closed:
-			prev = anchors[(idx - 1 + n) % n]
-			next = anchors[(idx + 1) % n]
-		else:
-			prev = anchors[maxi(idx - 1, 0)]
-			next = anchors[mini(idx + 1, n - 1)]
-		var tangent := (next - prev) * tension_at(idx)
-		curve.add_point(anchors[idx], -tangent, tangent)
-
-	var points := curve.tessellate(4, 2.0)
-	# Drop the duplicated closing point: a polygon with a zero-length edge is a
-	# degenerate triangle waiting to happen.
-	if closed and points.size() >= 2 and points[0].is_equal_approx(points[points.size() - 1]):
-		points.remove_at(points.size() - 1)
-	return points
+	return ForgeGeometry.curve_through(anchors).tessellate(4, 2.0)
 
 ## Does this object cover `point`? Areas test their filled shape; paths test a
 ## band around the stroke, since a line has no inside.
