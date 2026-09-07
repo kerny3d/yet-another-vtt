@@ -162,3 +162,90 @@ static func wobble_polyline(points: PackedVector2Array, noise: FastNoiseLite,
 		var ends := clampf(minf(i, n - 1 - i) / 6.0, 0.0, 1.0)
 		out[i] = p + normal * noise.get_noise_2d(p.x, p.y) * amplitude * ends
 	return out
+
+## Turn a freehand brush stroke into the closed shape it painted: the path swept
+## by a disc of `radius`, which is exactly what offsetting the polyline gives.
+## Returns an empty ring when the stroke was too short to cover anything.
+static func stroke_hull(path: PackedVector2Array, radius: float) -> PackedVector2Array:
+	if path.is_empty() or radius <= 0.0:
+		return PackedVector2Array()
+	var line := path
+	if line.size() == 1:
+		# A single dab still has an extent; give the offset something to sweep.
+		line = PackedVector2Array([line[0], line[0] + Vector2(0.01, 0.0)])
+	var rings := Geometry2D.offset_polyline(line, radius, Geometry2D.JOIN_ROUND, Geometry2D.END_ROUND)
+	var best := PackedVector2Array()
+	for ring in rings:
+		if ring.size() > best.size():
+			best = ring
+	return best
+
+## Ramer-Douglas-Peucker: drop the points that were not making a difference.
+##
+## The swept hull of a stroke has hundreds of vertices, which is unusable as
+## editing handles. This keeps only the ones that carry the shape, so the master
+## ends up dragging a dozen anchors instead of a cloud of them. `epsilon` is how
+## far the simplified line may stray from the original, in pixels.
+static func simplify(points: PackedVector2Array, epsilon: float) -> PackedVector2Array:
+	var n := points.size()
+	if n < 3 or epsilon <= 0.0:
+		return points
+	var keep := []
+	keep.resize(n)
+	keep.fill(false)
+	keep[0] = true
+	keep[n - 1] = true
+	var stack := [[0, n - 1]]
+	while not stack.is_empty():
+		var range_: Array = stack.pop_back()
+		var first: int = range_[0]
+		var last: int = range_[1]
+		var worst := 0.0
+		var worst_index := -1
+		for i in range(first + 1, last):
+			var d := Geometry2D.get_closest_point_to_segment(
+				points[i], points[first], points[last]).distance_to(points[i])
+			if d > worst:
+				worst = d
+				worst_index = i
+		if worst_index != -1 and worst > epsilon:
+			keep[worst_index] = true
+			stack.append([first, worst_index])
+			stack.append([worst_index, last])
+	var out := PackedVector2Array()
+	for i in n:
+		if keep[i]:
+			out.append(points[i])
+	return out
+
+## Absolute area of a ring, used to tell an outer boundary from a hole.
+static func ring_area(ring: PackedVector2Array) -> float:
+	var total := 0.0
+	var n := ring.size()
+	for i in range(n):
+		var a := ring[i]
+		var b := ring[(i + 1) % n]
+		total += a.x * b.y - b.x * a.y
+	return absf(total) * 0.5
+
+## Merge a freshly painted shape into one already on the board, so painting over
+## a wood extends it instead of stacking a second wood on top of it.
+##
+## Whether to merge is decided by an explicit overlap test rather than by reading
+## it off the shape of the result: a union can legitimately come back as several
+## rings (an outer boundary plus holes), and inferring "they did not touch" from
+## that would silently leave duplicate areas behind. Returns an empty ring when
+## the two really are separate, which is the caller's cue to keep them so.
+static func union_rings(a: PackedVector2Array, b: PackedVector2Array) -> PackedVector2Array:
+	if a.size() < 3 or b.size() < 3:
+		return PackedVector2Array()
+	if Geometry2D.intersect_polygons(a, b).is_empty():
+		return PackedVector2Array()
+	var best := PackedVector2Array()
+	var best_area := 0.0
+	for ring in Geometry2D.merge_polygons(a, b):
+		var area := ring_area(ring)
+		if ring.size() >= 3 and area > best_area:
+			best_area = area
+			best = ring
+	return best

@@ -38,31 +38,20 @@ text = "Annulla ultimo"
 layout_mode = 2
 text = "Pulisci"
 
-[node name="SizeLabel" type="Label" parent="VBox/Toolbar"]
-layout_mode = 2
-text = "  Dim.:"
-
-[node name="SizeSpin" type="SpinBox" parent="VBox/Toolbar"]
-layout_mode = 2
-min_value = 0.2
-max_value = 4.0
-step = 0.05
-value = 1.0
-
 [node name="RadiusLabel" type="Label" parent="VBox/Toolbar"]
 layout_mode = 2
-text = "  Raggio:"
+text = "  Pennello:"
 
 [node name="RadiusSpin" type="SpinBox" parent="VBox/Toolbar"]
 layout_mode = 2
-min_value = 0.0
-max_value = 200.0
+min_value = 10.0
+max_value = 300.0
 step = 5.0
-value = 0.0
+value = 60.0
 
 [node name="SeedLabel" type="Label" parent="VBox/Toolbar"]
 layout_mode = 2
-text = "  Seed:"
+text = "  Seed nuovi:"
 
 [node name="SeedSpin" type="SpinBox" parent="VBox/Toolbar"]
 layout_mode = 2
@@ -78,6 +67,48 @@ size_flags_horizontal = 3
 [node name="ExportButton" type="Button" parent="VBox/Toolbar"]
 layout_mode = 2
 text = "Esporta PNG"
+
+[node name="SelectionBar" type="HBoxContainer" parent="VBox"]
+layout_mode = 2
+
+[node name="SelectionTitle" type="Label" parent="VBox/SelectionBar"]
+layout_mode = 2
+text = "Selezione:"
+
+[node name="SelectionLabel" type="Label" parent="VBox/SelectionBar"]
+layout_mode = 2
+custom_minimum_size = Vector2(240, 0)
+text = "niente selezionato"
+
+[node name="AreaSeedLabel" type="Label" parent="VBox/SelectionBar"]
+layout_mode = 2
+text = "  Seed:"
+
+[node name="AreaSeedSpin" type="SpinBox" parent="VBox/SelectionBar"]
+layout_mode = 2
+min_value = 1.0
+max_value = 99999.0
+step = 1.0
+value = 1.0
+
+[node name="DensityLabel" type="Label" parent="VBox/SelectionBar"]
+layout_mode = 2
+text = "  Densita:"
+
+[node name="DensitySpin" type="SpinBox" parent="VBox/SelectionBar"]
+layout_mode = 2
+min_value = 0.1
+max_value = 4.0
+step = 0.05
+value = 1.0
+
+[node name="SmoothCheck" type="CheckBox" parent="VBox/SelectionBar"]
+layout_mode = 2
+text = "Liscia"
+
+[node name="DeleteButton" type="Button" parent="VBox/SelectionBar"]
+layout_mode = 2
+text = "Elimina"
 
 [node name="HintLabel" type="Label" parent="VBox"]
 layout_mode = 2
