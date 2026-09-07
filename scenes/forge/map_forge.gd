@@ -457,24 +457,35 @@ func _build_area(feature: ForgeFeature) -> void:
 	# The outline is never filled as drawn: noise pushes it in and out so the
 	# region gets a natural edge instead of the master's straight segments.
 	var edge := ForgeGeometry.perturb_closed(shape, _noise, float(cfg["edge"]))
+	# An outline dragged across itself, or pinched shut by the perturbation, is
+	# untangled into simple rings first - otherwise the scatter's point test sees
+	# the crossing lobes cancel and the region comes out nearly bare.
+	var rings := ForgeGeometry.simple_rings(edge)
+	if rings.is_empty():
+		return
 
 	# The ground fill retreats a little inside the scatter, so stamps overhang it
 	# and the boundary reads as a treeline rather than a painted border.
-	for ring in ForgeGeometry.offset_closed(edge, -float(cfg["inset"])):
-		var poly := Polygon2D.new()
-		poly.polygon = ring
-		poly.texture = ForgePalette.texture(str(cfg["tile"]))
-		poly.texture_repeat = CanvasItem.TEXTURE_REPEAT_ENABLED
-		_board.add_child(poly)
+	for ring in rings:
+		for filled in ForgeGeometry.offset_closed(ring, -float(cfg["inset"])):
+			var poly := Polygon2D.new()
+			poly.polygon = filled
+			poly.texture = ForgePalette.texture(str(cfg["tile"]))
+			poly.texture_repeat = CanvasItem.TEXTURE_REPEAT_ENABLED
+			_board.add_child(poly)
 
 	var variants: Array = ForgePalette.stamp_variants(cfg["stamps"])
 	if variants.is_empty():
 		return
 	# Denser means closer together, which is the direction the word points in.
 	var spacing := maxf(6.0, float(cfg["spacing"]) / maxf(feature.density, 0.05))
-	var places := ForgeGeometry.scatter(
-		edge, spacing, float(cfg["fringe"]),
-		cfg["scale"], variants.size(), _noise, _rng)
+	var places: Array = []
+	for ring in rings:
+		places.append_array(ForgeGeometry.scatter(
+			ring, spacing, float(cfg["fringe"]),
+			cfg["scale"], variants.size(), _noise, _rng))
+	# Each ring sorted itself; sort once more so lobes overlap correctly too.
+	places.sort_custom(func(a, b) -> bool: return a.position.y < b.position.y)
 	_add_scatter(variants, places, str(cfg.get("anchor", "center")))
 
 ## One MultiMesh per stamp variant: thousands of trees in a handful of draw calls.
