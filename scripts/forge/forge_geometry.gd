@@ -228,6 +228,38 @@ static func ring_area(ring: PackedVector2Array) -> float:
 		total += a.x * b.y - b.x * a.y
 	return absf(total) * 0.5
 
+## Untangle a ring that crosses itself into a set of simple ones.
+##
+## Dragging a handle across another edge turns an outline into a figure of eight,
+## and a self-crossing ring is not merely ugly: the even-odd point test the
+## scatter relies on sees the two lobes cancel out, so the region reads as very
+## nearly empty and the trees disappear. Unioning the ring with itself makes the
+## clipper resolve the crossings and hand back simple rings instead.
+##
+## Rings wound against the outer one are holes. They are dropped rather than
+## drawn, because nothing here models a region with a hole in it yet - a mangled
+## shape stays usable, which is the point, without pretending to be more.
+static func simple_rings(ring: PackedVector2Array) -> Array[PackedVector2Array]:
+	var out: Array[PackedVector2Array] = []
+	if ring.size() < 3:
+		return out
+	var parts := Geometry2D.merge_polygons(ring, ring)
+	if parts.is_empty():
+		out.append(ring)
+		return out
+	var outer := 0
+	var largest := -1.0
+	for i in parts.size():
+		var area := ring_area(parts[i])
+		if area > largest:
+			largest = area
+			outer = i
+	var winding := Geometry2D.is_polygon_clockwise(parts[outer])
+	for part in parts:
+		if part.size() >= 3 and Geometry2D.is_polygon_clockwise(part) == winding:
+			out.append(part)
+	return out
+
 ## Merge a freshly painted shape into one already on the board, so painting over
 ## a wood extends it instead of stacking a second wood on top of it.
 ##
