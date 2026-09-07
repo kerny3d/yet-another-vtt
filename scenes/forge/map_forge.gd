@@ -18,6 +18,11 @@ class_name MapForge
 ## path producing what you see and what you export.
 
 const CANVAS_SIZE := Vector2i(1400, 1000)
+## Working space around the map. Shapes are free to extend past the map edge -
+## that is how you fill right up to the last pixel instead of stopping short of
+## it - but a shape can only be drawn where the mouse is heard, so the drawing
+## surface has to reach beyond the map for that freedom to be usable at all.
+const CANVAS_MARGIN := 240.0
 const NOISE_FREQUENCY := 0.006
 ## How close the mouse must be to grab a handle or land on an edge.
 const HANDLE_RADIUS := 9.0
@@ -25,9 +30,11 @@ const EDGE_GRAB := 10.0
 ## Distance the mouse must travel before a painted stroke records another point.
 const PAINT_STEP := 6.0
 
-@onready var _viewport: SubViewport = $VBox/CanvasCenter/CanvasHolder/CanvasContainer/Canvas
-@onready var _board: Node2D = $VBox/CanvasCenter/CanvasHolder/CanvasContainer/Canvas/Board
-@onready var _overlay: Control = $VBox/CanvasCenter/CanvasHolder/Overlay
+@onready var _holder: Control = $VBox/CanvasScroll/CanvasHolder
+@onready var _canvas_container: SubViewportContainer = $VBox/CanvasScroll/CanvasHolder/CanvasContainer
+@onready var _viewport: SubViewport = $VBox/CanvasScroll/CanvasHolder/CanvasContainer/Canvas
+@onready var _board: Node2D = $VBox/CanvasScroll/CanvasHolder/CanvasContainer/Canvas/Board
+@onready var _overlay: Control = $VBox/CanvasScroll/CanvasHolder/Overlay
 @onready var _terrain_option: OptionButton = $VBox/Toolbar/TerrainOption
 @onready var _close_btn: Button = $VBox/Toolbar/CloseShapeButton
 @onready var _undo_btn: Button = $VBox/Toolbar/UndoButton
@@ -64,6 +71,13 @@ var _rng := RandomNumberGenerator.new()
 var _syncing := false
 
 func _ready() -> void:
+	# One source of truth for the margin: the holder is the map plus a working
+	# border on every side, with the map itself inset into the middle of it.
+	var margin := Vector2(CANVAS_MARGIN, CANVAS_MARGIN)
+	_holder.custom_minimum_size = Vector2(CANVAS_SIZE) + margin * 2.0
+	_holder.size = _holder.custom_minimum_size
+	_canvas_container.position = margin
+	_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_viewport.size = CANVAS_SIZE
 	_viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	_noise.noise_type = FastNoiseLite.TYPE_SIMPLEX
@@ -122,14 +136,27 @@ func _selected() -> ForgeFeature:
 
 # --- Input -------------------------------------------------------------------
 
+## Overlay coordinates run from -CANVAS_MARGIN to the map size plus the margin;
+## subtracting it once here means everything downstream works in map coordinates,
+## where negative and past-the-edge are perfectly ordinary values.
+func _to_canvas(position: Vector2) -> Vector2:
+	return position - Vector2(CANVAS_MARGIN, CANVAS_MARGIN)
+
 func _on_canvas_input(event: InputEvent) -> void:
-	# The overlay sits exactly over the canvas at 1:1, so its local coordinates
-	# already ARE canvas coordinates - no mapping needed.
 	var mode := _tool_mode()
 
 	if event is InputEventMouseMotion:
-		_cursor = (event as InputEventMouseMotion).position
+		_cursor = _to_canvas((event as InputEventMouseMotion).position)
 		_cursor_on = true
+		# A button released outside the window never comes back as a release
+		# here, which would otherwise leave a handle stuck to the mouse.
+		if (_drag_anchor >= 0 or _painting) and not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
+			_drag_anchor = -1
+			if _painting:
+				_painting = false
+				_commit_stroke()
+			_overlay.queue_redraw()
+			return
 		if _drag_anchor >= 0:
 			_move_anchor(_cursor)
 		elif _painting:
@@ -140,38 +167,42 @@ func _on_canvas_input(event: InputEvent) -> void:
 	if not (event is InputEventMouseButton):
 		return
 	var mb := event as InputEventMouseButton
-	_cursor = mb.position
+	var at := _to_canvas(mb.position)
+	_cursor = at
 
 	if mb.button_index == MOUSE_BUTTON_WHEEL_UP or mb.button_index == MOUSE_BUTTON_WHEEL_DOWN:
-		if mb.pressed and mode == "select":
-			var step := 0.05 if mb.button_index == MOUSE_BUTTON_WHEEL_UP else -0.05
-			_adjust_tension(mb.position, step)
+		# The wheel edits a handle while selecting; otherwise it belongs to the
+		# scroll container, which is how you reach the far side of the margin.
+		if mode == "select":
+			if mb.pressed:
+				_adjust_tension(at, 0.05 if mb.button_index == MOUSE_BUTTON_WHEEL_UP else -0.05)
+			_overlay.accept_event()
 		return
 
 	if mb.button_index == MOUSE_BUTTON_LEFT:
 		if mode == "select":
 			if mb.pressed:
 				if mb.double_click:
-					_insert_anchor(mb.position)
+					_insert_anchor(at)
 				else:
-					_press_select(mb.position)
+					_press_select(at)
 			else:
 				_drag_anchor = -1
 		elif mode == "brush":
 			if mb.pressed:
 				_painting = true
-				_paint_path = PackedVector2Array([mb.position])
+				_paint_path = PackedVector2Array([at])
 			else:
 				_painting = false
 				_commit_stroke()
 		elif mb.pressed:
-			_draft.append(mb.position)
+			_draft.append(at)
 			_refresh_hint()
 		_overlay.queue_redraw()
 
 	elif mb.button_index == MOUSE_BUTTON_RIGHT and mb.pressed:
 		if mode == "select":
-			_remove_anchor(mb.position)
+			_remove_anchor(at)
 		else:
 			_commit_draft()
 
@@ -528,6 +559,9 @@ func _build_path(feature: ForgeFeature) -> void:
 
 func _draw_overlay() -> void:
 	var mode := _tool_mode()
+	# Draw in map coordinates, so every shape below can ignore the margin.
+	_overlay.draw_set_transform(Vector2(CANVAS_MARGIN, CANVAS_MARGIN))
+	_draw_margin()
 
 	# Every shape keeps a faint outline whatever tool is active: an area you
 	# cannot see is an area you cannot go back and edit.
@@ -569,6 +603,18 @@ func _draw_overlay() -> void:
 		if _cursor_on:
 			_overlay.draw_arc(_cursor, float(_radius_spin.value), 0.0, TAU, 48,
 				Color(0.4, 0.9, 1.0), 1.5)
+
+## Dim everything outside the map and outline the edge, so it is obvious both
+## that work can continue out here and exactly where the export will cut.
+func _draw_margin() -> void:
+	var map_size := Vector2(CANVAS_SIZE)
+	var m := CANVAS_MARGIN
+	var veil := Color(0, 0, 0, 0.45)
+	_overlay.draw_rect(Rect2(-m, -m, map_size.x + m * 2.0, m), veil)
+	_overlay.draw_rect(Rect2(-m, map_size.y, map_size.x + m * 2.0, m), veil)
+	_overlay.draw_rect(Rect2(-m, 0.0, m, map_size.y), veil)
+	_overlay.draw_rect(Rect2(map_size.x, 0.0, m, map_size.y), veil)
+	_overlay.draw_rect(Rect2(Vector2.ZERO, map_size), Color(1, 1, 1, 0.5), false, 2.0)
 
 func _stroke_shape(feature: ForgeFeature, color: Color, width: float) -> void:
 	var shape := feature.outline()

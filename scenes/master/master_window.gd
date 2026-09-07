@@ -926,7 +926,7 @@ func _on_open_map_forge() -> void:
 		return
 	_forge_window = Window.new()
 	_forge_window.title = "Map Forge"
-	_forge_window.size = Vector2i(1440, 1140)
+	_forge_window.size = Vector2i(1680, 1240)
 	_forge_window.close_requested.connect(_close_map_forge)
 	_forge_window.add_child(MAP_FORGE_SCENE.instantiate())
 	add_child(_forge_window)
