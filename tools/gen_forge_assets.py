@@ -96,6 +96,10 @@ class Img:
                + chunk(b"IDAT", zlib.compress(bytes(raw), 9))
                + chunk(b"IEND", b""))
         path = os.path.join(OUT, name)
+        if os.path.exists(path):
+            # Never overwrite real artwork that replaced a placeholder.
+            print("   skip (exists)", path)
+            return
         with open(path, "wb") as f:
             f.write(png)
         print("  ", path, self.w, "x", self.h)

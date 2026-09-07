@@ -25,15 +25,35 @@ const NOISE_FREQUENCY := 0.006
 @onready var _close_btn: Button = $VBox/Toolbar/CloseShapeButton
 @onready var _undo_btn: Button = $VBox/Toolbar/UndoButton
 @onready var _clear_btn: Button = $VBox/Toolbar/ClearButton
+@onready var _size_spin: SpinBox = $VBox/Toolbar/SizeSpin
+@onready var _radius_spin: SpinBox = $VBox/Toolbar/RadiusSpin
 @onready var _seed_spin: SpinBox = $VBox/Toolbar/SeedSpin
 @onready var _export_btn: Button = $VBox/Toolbar/ExportButton
 @onready var _hint: Label = $VBox/HintLabel
 @onready var _export_dialog: FileDialog = $ExportDialog
 
-## One drawn feature: {mode: "region"|"path", key: String, points: PackedVector2Array}
+## One drawn feature, in drawing order. Regions and paths carry the outline the
+## master clicked; a brush stroke carries the stamps it actually laid down, with
+## their size and variant, because a hand-placed tree must never move or change
+## when something unrelated is edited.
+##   {mode: "region"|"path", key: String, points: PackedVector2Array}
+##   {mode: "brush", key: String, points: ..., scales: ..., variants: ...}
 var _features: Array[Dictionary] = []
 ## The outline currently being clicked out, not yet committed.
 var _draft := PackedVector2Array()
+
+# Brush stroke in progress.
+var _painting := false
+var _stroke_points := PackedVector2Array()
+var _stroke_scales := PackedFloat32Array()
+var _stroke_variants := PackedInt32Array()
+## Free-running randomness for hand placement: unlike region scatter this is not
+## reproducible from the seed, and must not be - the master is placing these one
+## by one, so their sizes are recorded, not recomputed.
+var _brush_rng := RandomNumberGenerator.new()
+
+var _cursor := Vector2.ZERO
+var _cursor_on := false
 
 var _noise := FastNoiseLite.new()
 var _rng := RandomNumberGenerator.new()
@@ -47,6 +67,7 @@ func _ready() -> void:
 	_populate_terrains()
 	_overlay.gui_input.connect(_on_canvas_input)
 	_overlay.draw.connect(_draw_overlay)
+	_overlay.mouse_exited.connect(_on_canvas_exited)
 	_close_btn.pressed.connect(_commit_draft)
 	_undo_btn.pressed.connect(_undo)
 	_clear_btn.pressed.connect(_clear)
@@ -66,7 +87,18 @@ func _populate_terrains() -> void:
 	for key in ForgePalette.paths():
 		_terrain_option.add_item("Tratto: " + str(ForgePalette.paths()[key]["label"]))
 		_terrain_option.set_item_metadata(_terrain_option.item_count - 1, {"mode": "path", "key": key})
+	for key in ForgePalette.brushes():
+		_terrain_option.add_item("Pennello: " + str(ForgePalette.brushes()[key]["label"]))
+		_terrain_option.set_item_metadata(_terrain_option.item_count - 1, {"mode": "brush", "key": key})
+	_terrain_option.add_item("Gomma (solo pennelli)")
+	_terrain_option.set_item_metadata(_terrain_option.item_count - 1, {"mode": "erase", "key": ""})
 	_terrain_option.select(0)
+	_terrain_option.item_selected.connect(func(_i: int) -> void:
+		# Switching tool abandons a half-drawn outline rather than committing it
+		# to the wrong terrain.
+		_draft = PackedVector2Array()
+		_refresh_hint()
+		_overlay.queue_redraw())
 
 func _selected() -> Dictionary:
 	var idx := _terrain_option.selected
@@ -77,18 +109,133 @@ func _selected() -> Dictionary:
 # --- Input -------------------------------------------------------------------
 
 func _on_canvas_input(event: InputEvent) -> void:
+	# The overlay sits exactly over the canvas at 1:1, so its local coordinates
+	# already ARE canvas coordinates - no mapping needed.
+	var mode: String = str(_selected()["mode"])
+
+	if event is InputEventMouseMotion:
+		var mm := event as InputEventMouseMotion
+		_cursor = mm.position
+		_cursor_on = true
+		if _painting:
+			if mode == "erase":
+				_erase_at(_cursor)
+			else:
+				_extend_stroke(_cursor)
+		if mode == "brush" or mode == "erase" or not _draft.is_empty():
+			_overlay.queue_redraw()
+		return
+
 	if event is InputEventMouseButton:
 		var mb := event as InputEventMouseButton
-		if not mb.pressed:
-			return
-		# The overlay sits exactly over the canvas at 1:1, so its local
-		# coordinates already ARE canvas coordinates - no mapping needed.
 		if mb.button_index == MOUSE_BUTTON_LEFT:
-			_draft.append(mb.position)
-			_refresh_hint()
-			_overlay.queue_redraw()
-		elif mb.button_index == MOUSE_BUTTON_RIGHT:
+			if mode == "brush" or mode == "erase":
+				if mb.pressed:
+					_painting = true
+					_cursor = mb.position
+					if mode == "erase":
+						_erase_at(mb.position)
+					else:
+						_begin_stroke(mb.position)
+				else:
+					_painting = false
+					_commit_stroke()
+				return
+			if mb.pressed:
+				_draft.append(mb.position)
+				_refresh_hint()
+				_overlay.queue_redraw()
+		elif mb.button_index == MOUSE_BUTTON_RIGHT and mb.pressed:
 			_commit_draft()
+
+func _on_canvas_exited() -> void:
+	_cursor_on = false
+	_overlay.queue_redraw()
+
+# --- Brush strokes -----------------------------------------------------------
+
+func _brush_config() -> Dictionary:
+	return ForgePalette.brushes().get(str(_selected()["key"]), {})
+
+## Stamp spacing for the current brush, scaled with the stamp size so a bigger
+## brush does not simply pile more of them on the same spot.
+func _stroke_spacing() -> float:
+	var cfg := _brush_config()
+	if cfg.is_empty():
+		return 30.0
+	return maxf(4.0, float(cfg["spacing"]) * float(_size_spin.value))
+
+func _begin_stroke(at: Vector2) -> void:
+	_stroke_points = PackedVector2Array()
+	_stroke_scales = PackedFloat32Array()
+	_stroke_variants = PackedInt32Array()
+	_place_stamp(at)
+
+func _extend_stroke(at: Vector2) -> void:
+	if _stroke_points.is_empty():
+		_place_stamp(at)
+		return
+	if at.distance_to(_stroke_points[_stroke_points.size() - 1]) >= _stroke_spacing():
+		_place_stamp(at)
+
+func _place_stamp(at: Vector2) -> void:
+	var cfg := _brush_config()
+	if cfg.is_empty():
+		return
+	var stamps: Array = ForgePalette.existing_stamps(cfg["stamps"])
+	if stamps.is_empty():
+		return
+	# Radius 0 drops the stamp exactly under the cursor, for deliberate placement;
+	# any radius turns the same brush into a spray.
+	var radius := float(_radius_spin.value)
+	var pos := at
+	if radius > 0.0:
+		pos += Vector2.RIGHT.rotated(_brush_rng.randf() * TAU) * sqrt(_brush_rng.randf()) * radius
+	var range_: Array = cfg["scale"]
+	var factor := _brush_rng.randf_range(float(range_[0]), float(range_[1])) * float(_size_spin.value)
+	_stroke_points.append(pos)
+	_stroke_scales.append(factor)
+	_stroke_variants.append(_brush_rng.randi_range(0, stamps.size() - 1))
+	_rebuild_with_stroke()
+
+func _commit_stroke() -> void:
+	if _stroke_points.is_empty():
+		return
+	_features.append({
+		"mode": "brush", "key": str(_selected()["key"]),
+		"points": _stroke_points, "scales": _stroke_scales, "variants": _stroke_variants,
+	})
+	_stroke_points = PackedVector2Array()
+	_stroke_scales = PackedFloat32Array()
+	_stroke_variants = PackedInt32Array()
+	_rebuild()
+
+## Erase hand-placed stamps under the cursor. Region scatter is generated rather
+## than stored, so it is not erasable one tree at a time - reshape the region.
+func _erase_at(at: Vector2) -> void:
+	var radius := maxf(24.0, float(_radius_spin.value))
+	var changed := false
+	for i in range(_features.size() - 1, -1, -1):
+		var feature := _features[i]
+		if feature["mode"] != "brush":
+			continue
+		var points: PackedVector2Array = feature["points"]
+		var scales: PackedFloat32Array = feature["scales"]
+		var variants: PackedInt32Array = feature["variants"]
+		for j in range(points.size() - 1, -1, -1):
+			if points[j].distance_to(at) <= radius:
+				points.remove_at(j)
+				scales.remove_at(j)
+				variants.remove_at(j)
+				changed = true
+		if points.is_empty():
+			_features.remove_at(i)
+		else:
+			feature["points"] = points
+			feature["scales"] = scales
+			feature["variants"] = variants
+	if changed:
+		_rebuild()
 
 func _unhandled_key_input(event: InputEvent) -> void:
 	var ke := event as InputEventKey
@@ -114,7 +261,11 @@ func _commit_draft() -> void:
 	_rebuild()
 
 func _undo() -> void:
-	if not _draft.is_empty():
+	if not _stroke_points.is_empty():
+		_stroke_points = PackedVector2Array()
+		_stroke_scales = PackedFloat32Array()
+		_stroke_variants = PackedInt32Array()
+	elif not _draft.is_empty():
 		_draft = PackedVector2Array()
 	elif not _features.is_empty():
 		_features.pop_back()
@@ -135,12 +286,39 @@ func _rebuild() -> void:
 	_rng.seed = int(_seed_spin.value)
 	_board.add_child(_make_ground())
 	for feature in _features:
-		if feature["mode"] == "region":
-			_build_region(feature["key"], feature["points"])
-		else:
-			_build_path(feature["key"], feature["points"])
+		match str(feature["mode"]):
+			"region": _build_region(feature["key"], feature["points"])
+			"path": _build_path(feature["key"], feature["points"])
+			"brush": _build_brush(feature)
 	_refresh_hint()
 	_overlay.queue_redraw()
+
+## Same rebuild, plus the stroke still under the mouse, so painting is visible as
+## it happens without the stroke being part of the document yet.
+func _rebuild_with_stroke() -> void:
+	_rebuild()
+	if not _stroke_points.is_empty():
+		_build_brush({
+			"key": str(_selected()["key"]), "points": _stroke_points,
+			"scales": _stroke_scales, "variants": _stroke_variants,
+		})
+
+func _build_brush(feature: Dictionary) -> void:
+	var cfg: Dictionary = ForgePalette.brushes().get(str(feature["key"]), {})
+	if cfg.is_empty():
+		return
+	var stamps: Array = ForgePalette.existing_stamps(cfg["stamps"])
+	if stamps.is_empty():
+		return
+	var points: PackedVector2Array = feature["points"]
+	var scales: PackedFloat32Array = feature["scales"]
+	var variants: PackedInt32Array = feature["variants"]
+	var places: Array = []
+	for i in points.size():
+		places.append(ForgeGeometry.Placement.new(
+			points[i], scales[i], mini(variants[i], stamps.size() - 1)))
+	places.sort_custom(func(a, b) -> bool: return a.position.y < b.position.y)
+	_add_scatter(stamps, places, str(cfg.get("anchor", "center")))
 
 func _make_ground() -> Polygon2D:
 	var poly := Polygon2D.new()
@@ -168,16 +346,16 @@ func _build_region(key: String, points: PackedVector2Array) -> void:
 		poly.texture_repeat = CanvasItem.TEXTURE_REPEAT_ENABLED
 		_board.add_child(poly)
 
-	var stamps: Array = cfg["stamps"]
+	var stamps: Array = ForgePalette.existing_stamps(cfg["stamps"])
 	if stamps.is_empty():
 		return
 	var places := ForgeGeometry.scatter(
 		outline, float(cfg["spacing"]), float(cfg["fringe"]),
 		cfg["scale"], stamps.size(), _noise, _rng)
-	_add_scatter(stamps, places)
+	_add_scatter(stamps, places, str(cfg.get("anchor", "center")))
 
 ## One MultiMesh per stamp texture: thousands of trees in a handful of draw calls.
-func _add_scatter(stamps: Array, places: Array) -> void:
+func _add_scatter(stamps: Array, places: Array, anchor := "center") -> void:
 	var by_stamp := {}
 	for place in places:
 		by_stamp.get_or_add(place.stamp, []).append(place)
@@ -193,9 +371,10 @@ func _add_scatter(stamps: Array, places: Array) -> void:
 		mm.instance_count = list.size()
 		for i in list.size():
 			var place = list[i]
-			# Anchor each stamp by its base, not its centre, so a tree stands on
-			# the spot it was scattered to and overlaps correctly.
-			var origin: Vector2 = place.position - Vector2(0.0, size.y * 0.5 * place.scale)
+			# Art seen from straight above is centred on its spot; art drawn in
+			# elevation is lifted so it stands on it instead.
+			var lift: float = size.y * 0.5 * place.scale if anchor == "base" else 0.0
+			var origin: Vector2 = place.position - Vector2(0.0, lift)
 			mm.set_instance_transform_2d(i,
 				Transform2D(0.0, Vector2(place.scale, place.scale), 0.0, origin))
 		var node := MultiMeshInstance2D.new()
@@ -247,6 +426,16 @@ func _build_path(key: String, points: PackedVector2Array) -> void:
 # --- Overlay (drawing aids, never exported) ----------------------------------
 
 func _draw_overlay() -> void:
+	var mode: String = str(_selected()["mode"])
+	if _cursor_on and (mode == "brush" or mode == "erase"):
+		# Show what the brush will actually cover before it is committed.
+		var erasing := mode == "erase"
+		var radius := maxf(24.0, float(_radius_spin.value)) if erasing else float(_radius_spin.value)
+		var tint := Color(1.0, 0.35, 0.3) if erasing else Color(0.4, 0.9, 1.0)
+		if radius > 0.0:
+			_overlay.draw_arc(_cursor, radius, 0.0, TAU, 48, tint, 1.5)
+		_overlay.draw_arc(_cursor, 5.0, 0.0, TAU, 16, tint, 1.5)
+
 	if _draft.is_empty():
 		return
 	var accent := Color(1.0, 0.85, 0.2)
@@ -260,10 +449,14 @@ func _draw_overlay() -> void:
 		_overlay.draw_circle(p, 4.0, accent)
 
 func _refresh_hint() -> void:
-	var sel := _selected()
-	var what: String = "area (min 3 punti)" if str(sel["mode"]) == "region" else "tratto (min 2 punti)"
-	_hint.text = "Click sinistro: aggiungi punto · Click destro o Invio: chiudi · Esc: annulla · %s · punti: %d · elementi: %d" % [
-		what, _draft.size(), _features.size()]
+	var mode: String = str(_selected()["mode"])
+	var help := ""
+	match mode:
+		"region": help = "Click: aggiungi punto · Destro/Invio: chiudi area (min 3 punti) · Esc: annulla"
+		"path": help = "Click: aggiungi punto · Destro/Invio: chiudi tratto (min 2 punti) · Esc: annulla"
+		"brush": help = "Click: posa uno stampo · Trascina: dipingi · Dim. = taglia · Raggio 0 = posa precisa, >0 = spruzzo"
+		"erase": help = "Trascina per cancellare gli stampi posati a mano (le aree si modificano ridisegnandole)"
+	_hint.text = "%s · punti: %d · elementi: %d" % [help, _draft.size(), _features.size()]
 
 # --- Export ------------------------------------------------------------------
 
