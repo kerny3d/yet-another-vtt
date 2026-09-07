@@ -106,6 +106,9 @@ const DEFAULT_INNER_SPLIT := -280   # negative = offset from the right edge (sid
 const DEFAULT_WINDOW_SIZE := Vector2i(1280, 800)
 const MIN_WINDOW_SIZE := Vector2i(800, 600)
 
+const MAP_FORGE_SCENE := preload("res://scenes/forge/map_forge.tscn")
+var _forge_window: Window = null
+
 ## Resizing a window fires a burst of size_changed signals; wait for the master to
 ## settle before writing the layout file.
 const LAYOUT_SAVE_DEBOUNCE := 0.4
@@ -912,6 +915,27 @@ func _on_file_menu_id_pressed(id: int) -> void:
 		2: _on_file_save()
 		3: _on_file_save_as()
 		4: _on_file_exit()
+		5: _on_open_map_forge()
+
+## Feature 018: open the map drawing tool in its own window. It is a standalone
+## tool - it shares no state with the session and hands back nothing but an
+## exported PNG, which the master then adds to a project like any other map.
+func _on_open_map_forge() -> void:
+	if _forge_window != null and is_instance_valid(_forge_window):
+		_forge_window.grab_focus()
+		return
+	_forge_window = Window.new()
+	_forge_window.title = "Map Forge"
+	_forge_window.size = Vector2i(1440, 1140)
+	_forge_window.close_requested.connect(_close_map_forge)
+	_forge_window.add_child(MAP_FORGE_SCENE.instantiate())
+	add_child(_forge_window)
+	_forge_window.popup_centered()
+
+func _close_map_forge() -> void:
+	if _forge_window != null and is_instance_valid(_forge_window):
+		_forge_window.queue_free()
+	_forge_window = null
 
 func _on_file_new() -> void:
 	_confirm_discard_changes(Session.new_project)
