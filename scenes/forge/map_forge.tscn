@@ -102,10 +102,6 @@ max_value = 4.0
 step = 0.05
 value = 1.0
 
-[node name="SmoothCheck" type="CheckBox" parent="VBox/SelectionBar"]
-layout_mode = 2
-text = "Liscia"
-
 [node name="DeleteButton" type="Button" parent="VBox/SelectionBar"]
 layout_mode = 2
 text = "Elimina"
