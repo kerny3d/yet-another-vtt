@@ -436,30 +436,38 @@ func _build_area(feature: ForgeFeature) -> void:
 		poly.texture_repeat = CanvasItem.TEXTURE_REPEAT_ENABLED
 		_board.add_child(poly)
 
-	var stamps: Array = ForgePalette.existing_stamps(cfg["stamps"])
-	if stamps.is_empty():
+	var variants: Array = ForgePalette.stamp_variants(cfg["stamps"])
+	if variants.is_empty():
 		return
 	# Denser means closer together, which is the direction the word points in.
 	var spacing := maxf(6.0, float(cfg["spacing"]) / maxf(feature.density, 0.05))
 	var places := ForgeGeometry.scatter(
 		edge, spacing, float(cfg["fringe"]),
-		cfg["scale"], stamps.size(), _noise, _rng)
-	_add_scatter(stamps, places, str(cfg.get("anchor", "center")))
+		cfg["scale"], variants.size(), _noise, _rng)
+	_add_scatter(variants, places, str(cfg.get("anchor", "center")))
 
-## One MultiMesh per stamp texture: thousands of trees in a handful of draw calls.
-func _add_scatter(stamps: Array, places: Array, anchor := "center") -> void:
+## One MultiMesh per stamp variant: thousands of trees in a handful of draw calls.
+##
+## A sheet's cells share one texture but need different UVs, and MultiMesh has no
+## per-instance UV, so the cell is baked into that variant's quad instead. Only
+## variants the scatter actually picked get a mesh, so a 64-rock sheet costs
+## nothing for the cells it did not use.
+func _add_scatter(variants: Array, places: Array, anchor := "center") -> void:
 	var by_stamp := {}
 	for place in places:
 		by_stamp.get_or_add(place.stamp, []).append(place)
 	for stamp_index in by_stamp:
-		var texture := ForgePalette.texture(str(stamps[stamp_index]))
+		if stamp_index >= variants.size():
+			continue
+		var variant: Dictionary = variants[stamp_index]
+		var texture: Texture2D = variant["texture"]
 		if texture == null:
 			continue
 		var list: Array = by_stamp[stamp_index]
-		var size := texture.get_size()
+		var size: Vector2 = variant["size"]
 		var mm := MultiMesh.new()
 		mm.transform_format = MultiMesh.TRANSFORM_2D
-		mm.mesh = _quad_mesh(size)
+		mm.mesh = _quad_mesh(size, variant["uv"])
 		mm.instance_count = list.size()
 		for i in list.size():
 			var place = list[i]
@@ -476,12 +484,14 @@ func _add_scatter(stamps: Array, places: Array, anchor := "center") -> void:
 
 ## Centred quad with explicit UVs (QuadMesh's orientation in 2D is easy to get
 ## wrong, and a flipped stamp is a confusing thing to debug).
-func _quad_mesh(size: Vector2) -> ArrayMesh:
+func _quad_mesh(size: Vector2, uv := Rect2(0.0, 0.0, 1.0, 1.0)) -> ArrayMesh:
 	var half := size * 0.5
 	var corners := [
 		Vector2(-half.x, -half.y), Vector2(half.x, -half.y),
 		Vector2(half.x, half.y), Vector2(-half.x, half.y)]
-	var uvs := [Vector2(0, 0), Vector2(1, 0), Vector2(1, 1), Vector2(0, 1)]
+	var uvs := [
+		uv.position, uv.position + Vector2(uv.size.x, 0.0),
+		uv.end, uv.position + Vector2(0.0, uv.size.y)]
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for idx in [0, 1, 2, 0, 2, 3]:

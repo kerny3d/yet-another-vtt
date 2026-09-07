@@ -52,8 +52,8 @@ static func regions() -> Dictionary:
 		},
 		"rocks": {
 			"label": "Rocce", "tile": "tile_rock.png",
-			"stamps": ["stamp_rock.png"],
-			"spacing": 58.0, "scale": [0.5, 1.0],
+			"stamps": [{"sheet": "rocks_01.png", "cols": 8, "rows": 8}],
+			"spacing": 62.0, "scale": [0.28, 0.55],
 			"edge": 24.0, "inset": 8.0, "fringe": 40.0,
 		},
 		"mountain": {
@@ -84,44 +84,40 @@ static func paths() -> Dictionary:
 		},
 	}
 
-## Brushes: single objects the master places by hand - one click for one stamp,
-## or a drag to spray a line of them. Regions answer "there is a wood here";
-## brushes answer "there is THAT tree, right there", which is the part of map
-## drawing no amount of scattering can do for you.
-##   spacing: minimum gap between stamps while dragging, in pixels
-##   scale:   [min, max] random size factor, multiplied by the toolbar size
-static func brushes() -> Dictionary:
-	return {
-		"tree": {
-			"label": "Albero",
-			"stamps": ["stamp_tree_01.png", "stamp_tree_02.png", "stamp_tree_03.png"],
-			"scale": [0.7, 1.1], "spacing": 34.0,
-		},
-		"pine": {
-			"label": "Pino", "stamps": ["stamp_pine.png"],
-			"scale": [0.7, 1.1], "spacing": 32.0,
-		},
-		"bush": {
-			"label": "Cespuglio", "stamps": ["stamp_bush.png"],
-			"scale": [0.7, 1.2], "spacing": 22.0,
-		},
-		"rock": {
-			"label": "Roccia", "stamps": ["stamp_rock.png"],
-			"scale": [0.6, 1.2], "spacing": 30.0,
-		},
-		"mountain": {
-			"label": "Montagna", "stamps": ["stamp_mountain.png"], "anchor": "base",
-			"scale": [0.7, 1.2], "spacing": 90.0,
-		},
-	}
-
-## Stamps that exist on disk, so a palette entry pointing at art that was renamed
-## or not yet drawn is skipped instead of crashing the board.
-static func existing_stamps(names: Array) -> Array:
+## Expand a terrain's stamp list into the individual images it can actually draw.
+##
+## An entry is either a plain file, or a SHEET cut into a grid of cells. Sheets
+## are how a pack of variants arrives - one PNG holding 64 rocks - and treating
+## every cell as a stamp in its own right is what turns that into variety at no
+## authoring cost: the scatter simply picks one at random like any other stamp.
+##
+## Entries pointing at art that was renamed or not drawn yet are skipped rather
+## than crashing the board.
+## Returns [{texture: Texture2D, uv: Rect2 (0-1 within the texture), size: Vector2}].
+static func stamp_variants(entries: Array) -> Array:
 	var out: Array = []
-	for name in names:
-		if ResourceLoader.exists(DIR + str(name)):
-			out.append(name)
+	for entry in entries:
+		if entry is Dictionary:
+			var sheet := str(entry.get("sheet", ""))
+			if not ResourceLoader.exists(DIR + sheet):
+				continue
+			var atlas := texture(sheet)
+			var cols := maxi(1, int(entry.get("cols", 1)))
+			var rows := maxi(1, int(entry.get("rows", 1)))
+			var cell := atlas.get_size() / Vector2(cols, rows)
+			for r in rows:
+				for c in cols:
+					out.append({
+						"texture": atlas,
+						"uv": Rect2(float(c) / cols, float(r) / rows, 1.0 / cols, 1.0 / rows),
+						"size": cell,
+					})
+		else:
+			var file := str(entry)
+			if not ResourceLoader.exists(DIR + file):
+				continue
+			var single := texture(file)
+			out.append({"texture": single, "uv": Rect2(0.0, 0.0, 1.0, 1.0), "size": single.get_size()})
 	return out
 
 static func texture(file_name: String) -> Texture2D:
