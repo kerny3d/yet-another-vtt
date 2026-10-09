@@ -313,6 +313,12 @@ func set_enemy_dead(enemy: EnemyData, dead: bool) -> void:
 	mark_dirty()
 	enemy_updated.emit(enemy)
 
+## Set an enemy's icon to a TokenLibrary id, or "" for none (feature 021).
+func set_enemy_icon(enemy: EnemyData, icon: String) -> void:
+	enemy.icon = icon
+	mark_dirty()
+	enemy_updated.emit(enemy)
+
 ## Set an enemy's square size in cells (feature 014), clamped to >= 1.
 func set_enemy_size(enemy: EnemyData, size: int) -> void:
 	enemy.size = maxi(1, size)

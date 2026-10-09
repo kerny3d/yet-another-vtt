@@ -9,6 +9,9 @@ var id: String = ""
 @export var player_name: String = "Player"
 @export_file("*.png", "*.jpg", "*.jpeg", "*.webp") var token_path: String = ""
 @export var always_visible: bool = true
+## Built-in icon id from TokenLibrary, or "" for none. An id rather than a path,
+## so the choice travels with the project to any machine (feature 021).
+@export var icon: String = ""
 ## map_id (String) → Vector2i cell position on that map.
 var positions: Dictionary = {}
 ## Fallback color used when token_path is empty. Alpha=0 means unassigned.

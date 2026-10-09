@@ -43,6 +43,7 @@ class_name MasterWindow
 @onready var _enemy_name_edit: LineEdit = $VBox/Workspace/InnerSplit/SidePanel/RightPanelTabs/Enemies/AddEnemyRow/EnemyNameEdit
 @onready var _enemy_color_btn: ColorPickerButton = $VBox/Workspace/InnerSplit/SidePanel/RightPanelTabs/Enemies/AddEnemyRow/EnemyColorButton
 @onready var _enemy_size_spin: SpinBox = $VBox/Workspace/InnerSplit/SidePanel/RightPanelTabs/Enemies/AddEnemyRow/EnemySizeSpin
+@onready var _enemy_icon_btn: Button = $VBox/Workspace/InnerSplit/SidePanel/RightPanelTabs/Enemies/AddEnemyRow/EnemyIconButton
 @onready var _add_enemy_btn: Button = $VBox/Workspace/InnerSplit/SidePanel/RightPanelTabs/Enemies/AddEnemyRow/AddEnemyButton
 @onready var _enemy_list_vbox: VBoxContainer = $VBox/Workspace/InnerSplit/SidePanel/RightPanelTabs/Enemies/EnemyScroll/EnemyListVBox
 @onready var _player_list_vbox: VBoxContainer = $VBox/Workspace/InnerSplit/SidePanel/RightPanelTabs/Players/PlayerScrollContainer/PlayerListVBox
@@ -52,6 +53,10 @@ class_name MasterWindow
 @onready var _save_file_dialog: FileDialog = $SaveFileDialog
 @onready var _open_file_dialog: FileDialog = $OpenFileDialog
 @onready var _uvtt_file_dialog: FileDialog = $UvttFileDialog
+@onready var _token_picker_dialog: AcceptDialog = $TokenPickerDialog
+@onready var _picker_grid: GridContainer = $TokenPickerDialog/PickerScroll/PickerGrid
+@onready var _credits_dialog: AcceptDialog = $CreditsDialog
+@onready var _credits_text: Label = $CreditsDialog/CreditsText
 @onready var _tab_rename_dialog: AcceptDialog = $TabRenameDialog
 @onready var _tab_rename_edit: LineEdit = $TabRenameDialog/TabRenameEdit
 @onready var _remove_map_dialog: ConfirmationDialog = $RemoveMapDialog
@@ -78,6 +83,9 @@ var _player_rows: Dictionary = {}  # PlayerData → {place_btn: Button, thumb: T
 ## Index of the map being aligned, or -1. While it is set, aligning owns the
 ## window and every other control is disabled (feature 020).
 var _align_map_index: int = -1
+
+## Icon the add-enemy form will give the next enemy (feature 021).
+var _new_enemy_icon: String = ""
 
 # Pending token path while Add Player dialog is open.
 var _pending_token_path: String = ""
@@ -400,6 +408,58 @@ func _on_master_map_switched(_index: int, map: MapData) -> void:
 func _on_player_map_changed(_index: int, _map: MapData) -> void:
 	_rebuild_map_rows()
 
+# --- Token icon picker (feature 021) ---
+#
+# One dialog serves players and enemies alike: the split between class icons and
+# monster icons is a hint for ordering, not a rule, since nothing should stop a
+# player being a dragon.
+
+var _token_pick_callback := Callable()
+
+func _open_token_picker(current: String, on_pick: Callable) -> void:
+	_token_pick_callback = on_pick
+	for child in _picker_grid.get_children():
+		child.queue_free()
+	_picker_grid.add_child(_picker_entry("", current))
+	for id in TokenLibrary.ids("player"):
+		_picker_grid.add_child(_picker_entry(id, current))
+	for id in TokenLibrary.ids("enemy"):
+		_picker_grid.add_child(_picker_entry(id, current))
+	_token_picker_dialog.popup_centered()
+
+func _picker_entry(id: String, current: String) -> Button:
+	var btn := Button.new()
+	btn.custom_minimum_size = Vector2(84, 84)
+	btn.toggle_mode = true
+	btn.set_pressed_no_signal(id == current)
+	if id == "":
+		btn.text = "nessuna"
+		btn.tooltip_text = "Nessuna icona: solo il colore"
+	else:
+		btn.icon = TokenLibrary.texture(id)
+		btn.expand_icon = true
+		btn.tooltip_text = TokenLibrary.label(id)
+	btn.pressed.connect(func() -> void:
+		var callback := _token_pick_callback
+		_token_pick_callback = Callable()
+		_token_picker_dialog.hide()
+		if callback.is_valid():
+			callback.call(id))
+	return btn
+
+## A button showing the icon currently chosen, or a question mark when none is.
+func _icon_slot_button(icon_id: String, tooltip: String) -> Button:
+	var btn := Button.new()
+	btn.custom_minimum_size = Vector2(34, 0)
+	btn.tooltip_text = tooltip
+	_show_icon_on(btn, icon_id)
+	return btn
+
+func _show_icon_on(btn: Button, icon_id: String) -> void:
+	btn.icon = TokenLibrary.texture(icon_id)
+	btn.expand_icon = btn.icon != null
+	btn.text = "" if btn.icon != null else "?"
+
 # --- Map rows (feature 020) ---
 #
 # Each map owns a row carrying the two facts the master keeps needing about it:
@@ -678,6 +738,10 @@ func _on_player_physical_scale_changed(ppcm: float, calibrated: bool) -> void:
 func _setup_enemy_panel() -> void:
 	_add_enemy_btn.pressed.connect(_on_add_enemy_pressed)
 	_enemy_name_edit.text_submitted.connect(func(_text: String) -> void: _on_add_enemy_pressed())
+	_enemy_icon_btn.pressed.connect(func() -> void:
+		_open_token_picker(_new_enemy_icon, func(id: String) -> void:
+			_new_enemy_icon = id
+			_show_icon_on(_enemy_icon_btn, id)))
 	Session.enemy_added.connect(func(_mi: int, _e: EnemyData) -> void: _rebuild_enemy_list())
 	Session.enemy_removed.connect(func(_mi: int, _e: EnemyData) -> void: _rebuild_enemy_list())
 	Session.enemy_updated.connect(func(_e: EnemyData) -> void: _rebuild_enemy_list())
@@ -692,6 +756,8 @@ func _on_add_enemy_pressed() -> void:
 		return
 	var enemy := Session.add_enemy(mi, enemy_name, _enemy_color_btn.color, int(_enemy_size_spin.value))
 	if enemy:
+		# The form keeps the chosen icon, so a wave of goblins is one pick.
+		enemy.icon = _new_enemy_icon
 		Session.move_enemy(enemy, _find_first_free_cell(Session.maps[mi]))
 	_enemy_name_edit.text = ""
 
@@ -711,6 +777,12 @@ func _make_enemy_row(enemy: EnemyData, map_index: int) -> Control:
 	name_label.text = enemy.name
 	name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(name_label)
+
+	var icon_btn := _icon_slot_button(enemy.icon, "Icona del nemico")
+	icon_btn.pressed.connect(func() -> void:
+		_open_token_picker(enemy.icon, func(id: String) -> void:
+			Session.set_enemy_icon(enemy, id)))
+	row.add_child(icon_btn)
 
 	var size_spin := SpinBox.new()
 	size_spin.min_value = ENEMY_SIZE_MIN
@@ -847,6 +919,13 @@ func _add_player_row(player: PlayerData) -> void:
 			name_edit.text = player.player_name
 	)
 
+	var icon_btn := _icon_slot_button(player.icon, "Icona del personaggio")
+	icon_btn.pressed.connect(func() -> void:
+		_open_token_picker(player.icon, func(id: String) -> void:
+			player.icon = id
+			_show_icon_on(icon_btn, id)
+			Session.update_player(player)))
+
 	var change_btn := Button.new()
 	change_btn.text = "Token"
 	change_btn.pressed.connect(func() -> void: _on_change_token(player, thumb))
@@ -862,6 +941,7 @@ func _add_player_row(player: PlayerData) -> void:
 
 	row.add_child(thumb)
 	row.add_child(name_edit)
+	row.add_child(icon_btn)
 	row.add_child(change_btn)
 	row.add_child(place_btn)
 	row.add_child(remove_btn)
@@ -1043,6 +1123,13 @@ func _on_file_menu_id_pressed(id: int) -> void:
 		4: _on_file_exit()
 		5: _on_open_map_forge()
 		6: _on_file_import_uvtt()
+		7: _on_file_credits()
+
+## The icon set is CC BY 3.0, which obliges us to name its authors. A menu entry
+## is the least intrusive place that still counts as showing it (feature 021).
+func _on_file_credits() -> void:
+	_credits_text.text = TokenLibrary.credits()
+	_credits_dialog.popup_centered()
 
 ## Feature 019: import a Universal VTT battlemap (.uvtt / .dd2vtt / .df2vtt),
 ## the format Dungeondraft and friends export. It arrives as an ordinary map, so
