@@ -23,6 +23,11 @@ var id: String = ""
 ## Alive/dead state. Dead enemies stay on the map, shown as defeated.
 @export var is_dead: bool = false
 
+## Built-in icon id from TokenLibrary, or "" for none (feature 021). Players are
+## meant to recognise what they are facing once the fog is off it, so this is
+## drawn on every surface, not just the master's.
+@export var icon: String = ""
+
 ## Square size in grid cells (feature 014): the enemy occupies an N×N block whose
 ## top-left cell is `cell`. Default 1 (single cell); legacy enemies load as 1.
 @export var size: int = 1

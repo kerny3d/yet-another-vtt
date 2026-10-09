@@ -34,7 +34,7 @@ layout_mode = 2
 
 [node name="FileMenu" type="PopupMenu" parent="VBox/MenuBar"]
 title = "File"
-item_count = 7
+item_count = 8
 item_0/text = "New"
 item_0/id = 0
 item_1/text = "Open..."
@@ -47,8 +47,10 @@ item_4/text = "Importa .uvtt..."
 item_4/id = 6
 item_5/text = "Map Forge..."
 item_5/id = 5
-item_6/text = "Exit"
-item_6/id = 4
+item_6/text = "Crediti icone..."
+item_6/id = 7
+item_7/text = "Exit"
+item_7/id = 4
 
 [node name="TopBar" type="HBoxContainer" parent="VBox"]
 layout_mode = 2
@@ -101,6 +103,23 @@ file_mode = 4
 access = 2
 filters = PackedStringArray("*.yavtt")
 file_mode = 0
+
+[node name="TokenPickerDialog" type="AcceptDialog" parent="."]
+title = "Scegli un'icona"
+
+[node name="PickerScroll" type="ScrollContainer" parent="TokenPickerDialog"]
+custom_minimum_size = Vector2(560, 420)
+
+[node name="PickerGrid" type="GridContainer" parent="TokenPickerDialog/PickerScroll"]
+columns = 6
+size_flags_horizontal = 3
+
+[node name="CreditsDialog" type="AcceptDialog" parent="."]
+title = "Crediti icone"
+
+[node name="CreditsText" type="Label" parent="CreditsDialog"]
+custom_minimum_size = Vector2(520, 0)
+autowrap_mode = 3
 
 [node name="UvttFileDialog" type="FileDialog" parent="."]
 title = "Importa una mappa Universal VTT"
@@ -362,6 +381,12 @@ min_value = 1.0
 max_value = 20.0
 value = 1.0
 prefix = "×"
+
+[node name="EnemyIconButton" type="Button" parent="VBox/Workspace/InnerSplit/SidePanel/RightPanelTabs/Enemies/AddEnemyRow"]
+layout_mode = 2
+custom_minimum_size = Vector2(34, 0)
+text = "?"
+tooltip_text = "Icona del prossimo nemico"
 
 [node name="AddEnemyButton" type="Button" parent="VBox/Workspace/InnerSplit/SidePanel/RightPanelTabs/Enemies/AddEnemyRow"]
 layout_mode = 2

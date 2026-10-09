@@ -42,7 +42,14 @@ const INITIALS_OUTLINE_PX := 4
 const ENEMY_SQUARE_FRACTION := 0.72
 const ENEMY_BORDER_PX := 2.0
 ## How far a dead enemy's color is pushed toward mid-gray (0 = none, 1 = full).
-const DEAD_DESATURATION := 0.7
+## All the way: a defeated enemy should read as drained at a glance, across the
+## table, without anyone comparing shades (feature 021).
+const DEAD_DESATURATION := 1.0
+## Band the dead grey is kept inside, so a corpse never matches the map under it.
+const DEAD_GRAY_MIN := 0.30
+const DEAD_GRAY_MAX := 0.46
+## Library icon size as a fraction of the token it sits on.
+const ICON_FRACTION := 0.62
 const DEAD_X_THICKNESS := 3.0
 
 func is_enemy() -> bool:
@@ -83,8 +90,11 @@ func setup(player_data: PlayerData, cell_size_px: int, show_initials: bool = fal
 	_label.visible = not show_initials
 	_label.text = player_data.player_name
 	_icon.texture = null
+	_icon.modulate = Color.WHITE
 	_use_fallback = false
 
+	# A picture the master supplied replaces the token outright; a library icon
+	# instead sits on top of the coloured disc, so colour and shape both read.
 	if player_data.token_path != "":
 		var tex := _load_texture(player_data.token_path)
 		if tex:
@@ -100,6 +110,7 @@ func setup(player_data: PlayerData, cell_size_px: int, show_initials: bool = fal
 		_use_fallback = true
 		_fallback_color = player_data.token_color if player_data.token_color.a > 0.0 else Color.GRAY
 		_radius = cell_size_px * 0.40
+		_apply_library_icon(player_data.icon, _fallback_color, cell_size_px * ICON_FRACTION, false)
 	queue_redraw()
 
 ## Configure this token to render an enemy (feature 010): a colored square, with
@@ -112,10 +123,41 @@ func setup_enemy(enemy_data: EnemyData, cell_size_px: int, show_name: bool) -> v
 	_cell_px = cell_size_px
 	_show_initials = false
 	_icon.texture = null
+	_icon.modulate = Color.WHITE
 	_use_fallback = false
 	_label.visible = show_name
 	_label.text = enemy_data.name
+	var side := enemy_data.size * cell_size_px - cell_size_px * (1.0 - ENEMY_SQUARE_FRACTION)
+	_apply_library_icon(enemy_data.icon, _enemy_fill(enemy_data), side * ICON_FRACTION, enemy_data.is_dead)
 	queue_redraw()
+
+## Place a library silhouette on top of the token.
+##
+## The glyph is tinted rather than drawn in its own colours: it takes black or
+## white depending on what it is sitting on, which keeps it readable on a yellow
+## token and a navy one alike, and keeps the colour coding doing the work it
+## already did. A dead enemy fades it along with everything else.
+func _apply_library_icon(icon_id: String, fill: Color, target_px: float, dead: bool) -> void:
+	var tex := TokenLibrary.texture(icon_id)
+	if tex == null or target_px <= 0.0:
+		return
+	_icon.texture = tex
+	_icon.scale = Vector2(target_px / tex.get_width(), target_px / tex.get_height())
+	var ink := Color.BLACK if fill.get_luminance() > LIGHT_LUMINANCE_THRESHOLD else Color.WHITE
+	_icon.modulate = ink.lerp(Color(0.35, 0.35, 0.35), 0.5) if dead else ink
+
+## The square's fill, drained of colour when the enemy is down. Shared so the
+## icon on top is tinted against the colour actually drawn underneath it.
+##
+## Desaturating alone is not enough: a dark red and a pale yellow collapse onto
+## greys at opposite ends, and one of the two then matches whatever the map is
+## and vanishes. The grey is clamped into a mid band instead, so every corpse
+## lands in the same readable range whatever colour it had in life.
+func _enemy_fill(enemy_data: EnemyData) -> Color:
+	if not enemy_data.is_dead:
+		return enemy_data.color
+	var gray := clampf(enemy_data.color.get_luminance(), DEAD_GRAY_MIN, DEAD_GRAY_MAX)
+	return enemy_data.color.lerp(Color(gray, gray, gray), DEAD_DESATURATION)
 
 func _draw() -> void:
 	if _kind == Kind.ENEMY:
@@ -137,11 +179,7 @@ func _draw_enemy() -> void:
 	var side := enemy.size * _cell_px - _cell_px * (1.0 - ENEMY_SQUARE_FRACTION)
 	var half := side * 0.5
 	var rect := Rect2(-half, -half, side, side)
-	var fill := enemy.color
-	if enemy.is_dead:
-		var gray := fill.get_luminance()
-		fill = fill.lerp(Color(gray, gray, gray), DEAD_DESATURATION)
-	draw_rect(rect, fill)
+	draw_rect(rect, _enemy_fill(enemy))
 	draw_rect(rect, Color(0, 0, 0, 0.5), false, ENEMY_BORDER_PX)
 	if enemy.is_dead:
 		var x_color := Color(0.1, 0.0, 0.0)

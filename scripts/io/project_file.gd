@@ -59,6 +59,7 @@ static func save(path: String, session: Node) -> String:
 				"cell": [enemy.cell.x, enemy.cell.y],
 				"dead": enemy.is_dead,
 				"size": enemy.size,
+				"icon": enemy.icon,
 			})
 		json_dict["maps"].append(map_entry)
 
@@ -72,6 +73,7 @@ static func save(path: String, session: Node) -> String:
 			"id": player.id,
 			"name": player.player_name,
 			"token": "",
+			"icon": player.icon,
 			"always_visible": player.always_visible,
 			"token_color": [player.token_color.r, player.token_color.g, player.token_color.b],
 			"positions": pos_dict,
@@ -169,6 +171,7 @@ static func load_file(path: String, session: Node) -> String:
 			enemy.cell = Vector2i(int(cell_arr[0]), int(cell_arr[1]))
 			enemy.is_dead = bool(enemy_dict.get("dead", false))
 			enemy.size = maxi(1, int(enemy_dict.get("size", 1)))
+			enemy.icon = str(enemy_dict.get("icon", ""))
 			map.enemies.append(enemy)
 		session.maps.append(map)
 		session.map_added.emit(map)
@@ -184,6 +187,7 @@ static func load_file(path: String, session: Node) -> String:
 			var extract_path := _extract_asset(reader, token_key)
 			if extract_path != "":
 				player.token_path = extract_path
+		player.icon = str(player_data.get("icon", ""))
 		var color_arr: Array = player_data.get("token_color", [])
 		if color_arr.size() == 3:
 			player.token_color = Color(float(color_arr[0]), float(color_arr[1]), float(color_arr[2]), 1.0)
