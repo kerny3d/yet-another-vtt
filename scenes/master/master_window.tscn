@@ -54,14 +54,6 @@ item_6/id = 4
 layout_mode = 2
 custom_minimum_size = Vector2(0, 36)
 
-[node name="PlayersLabel" type="Label" parent="VBox/TopBar"]
-layout_mode = 2
-text = "Players see:"
-
-[node name="PlayersSeeCombo" type="OptionButton" parent="VBox/TopBar"]
-layout_mode = 2
-custom_minimum_size = Vector2(120, 0)
-
 [node name="FogPaintButton" type="Button" parent="VBox/TopBar"]
 layout_mode = 2
 text = "Paint [P]"
@@ -89,11 +81,6 @@ shortcut = SubResource("ShortcutEraseArea")
 [node name="PingButton" type="Button" parent="VBox/TopBar"]
 layout_mode = 2
 text = "Ping"
-toggle_mode = true
-
-[node name="AlignButton" type="Button" parent="VBox/TopBar"]
-layout_mode = 2
-text = "Align map"
 toggle_mode = true
 
 [node name="AddMapButton" type="Button" parent="VBox/TopBar"]
@@ -198,9 +185,14 @@ custom_minimum_size = Vector2(160, 0)
 layout_mode = 2
 text = "Maps"
 
-[node name="MapList" type="ItemList" parent="VBox/Workspace/LeftPanel"]
+[node name="MapScroll" type="ScrollContainer" parent="VBox/Workspace/LeftPanel"]
 layout_mode = 2
 size_flags_vertical = 3
+horizontal_scroll_mode = 0
+
+[node name="MapRows" type="VBoxContainer" parent="VBox/Workspace/LeftPanel/MapScroll"]
+layout_mode = 2
+size_flags_horizontal = 3
 
 [node name="RemoveMapButton" type="Button" parent="VBox/Workspace/LeftPanel"]
 layout_mode = 2

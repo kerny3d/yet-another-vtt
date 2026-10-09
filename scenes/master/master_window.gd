@@ -10,15 +10,16 @@ class_name MasterWindow
 ##     MapContainer: master MapView
 ##     SidePanel: RightPanelTabs (Audio/Grid/Calibration/Players) | PlayerPreview
 
-@onready var _players_see_combo: OptionButton = $VBox/TopBar/PlayersSeeCombo
 @onready var _fog_paint_btn: Button = $VBox/TopBar/FogPaintButton
 @onready var _fog_erase_btn: Button = $VBox/TopBar/FogEraseButton
 @onready var _fog_area_paint_btn: Button = $VBox/TopBar/FogAreaPaintButton
 @onready var _fog_area_erase_btn: Button = $VBox/TopBar/FogAreaEraseButton
 @onready var _ping_btn: Button = $VBox/TopBar/PingButton
-@onready var _align_btn: Button = $VBox/TopBar/AlignButton
 @onready var _add_map_btn: Button = $VBox/TopBar/AddMapButton
-@onready var _map_list: ItemList = $VBox/Workspace/LeftPanel/MapList
+@onready var _map_rows: VBoxContainer = $VBox/Workspace/LeftPanel/MapScroll/MapRows
+@onready var _map_list_label: Label = $VBox/Workspace/LeftPanel/MapListLabel
+@onready var _menu_bar: MenuBar = $VBox/MenuBar
+@onready var _top_bar: HBoxContainer = $VBox/TopBar
 @onready var _remove_map_btn: Button = $VBox/Workspace/LeftPanel/RemoveMapButton
 @onready var _workspace_split: HSplitContainer = $VBox/Workspace
 @onready var _inner_split: HSplitContainer = $VBox/Workspace/InnerSplit
@@ -74,7 +75,9 @@ var _on_discard_confirmed: Callable
 var _player_rows: Dictionary = {}  # PlayerData → {place_btn: Button, thumb: TextureRect}
 
 # Prevents spurious set_player_map calls: Godot 4 emits item_selected(0) on first add_item.
-var _updating_combo: bool = false
+## Index of the map being aligned, or -1. While it is set, aligning owns the
+## window and every other control is disabled (feature 020).
+var _align_map_index: int = -1
 
 # Pending token path while Add Player dialog is open.
 var _pending_token_path: String = ""
@@ -134,7 +137,6 @@ func _ready() -> void:
 	_setup_audio()
 	_setup_session_signals()
 	_tab_rename_dialog.confirmed.connect(_on_tab_rename_confirmed)
-	_players_see_combo.item_selected.connect(_on_players_see_combo_selected)
 	Session.player_map_changed.connect(_on_player_map_changed)
 	_preview_container.gui_input.connect(_on_preview_gui_input)
 	get_window().grab_focus()
@@ -317,24 +319,25 @@ func _setup_theme() -> void:
 # --- Fog tool buttons ---
 
 func _setup_fog_tool_buttons() -> void:
-	# Ping (feature 013) and Align (feature 017) share the same exclusive-toggle
-	# group as the fog tools: only one of them can be armed at a time.
-	var tool_btns := [_fog_paint_btn, _fog_erase_btn, _fog_area_paint_btn, _fog_area_erase_btn, _ping_btn, _align_btn]
+	# Ping (feature 013) shares the same exclusive-toggle group as the fog tools:
+	# only one of them can be armed at a time. Align is no longer among them - it
+	# takes over the whole window instead, so it owns its own state.
+	var tool_btns := [_fog_paint_btn, _fog_erase_btn, _fog_area_paint_btn, _fog_area_erase_btn, _ping_btn]
 	for btn in tool_btns:
 		btn.toggled.connect(func(_on: bool) -> void: _sync_fog_tool())
 
 func _sync_fog_tool() -> void:
+	if _align_map_index >= 0:
+		return  # Aligning owns the view; no tool may arm itself underneath it.
 	var active_btn: Button = null
-	for btn in [_fog_paint_btn, _fog_erase_btn, _fog_area_paint_btn, _fog_area_erase_btn, _ping_btn, _align_btn]:
+	for btn in [_fog_paint_btn, _fog_erase_btn, _fog_area_paint_btn, _fog_area_erase_btn, _ping_btn]:
 		if btn.button_pressed:
 			if active_btn != null:
 				active_btn.set_pressed_no_signal(false)
 			active_btn = btn
 
-	# Ping and Align are mutually exclusive with the fog tools and each other.
+	# Ping is mutually exclusive with the fog tools.
 	_master_map_view.ping_mode = active_btn == _ping_btn
-	# Feature 017: the map image can only be moved while Align is the armed tool.
-	_master_map_view.align_mode = active_btn == _align_btn
 
 	if active_btn == _fog_paint_btn:
 		_master_map_view.active_fog_tool = MapView.FogTool.PAINT_SINGLE
@@ -357,18 +360,14 @@ func _setup_map_management() -> void:
 		map.image_path = path
 		map.name = path.get_file().get_basename()
 		Session.add_map(map))
-	_map_list.item_selected.connect(func(idx: int) -> void: Session.switch_master_map(idx))
-	_map_list.item_activated.connect(func(idx: int) -> void:
-		if idx >= 0 and idx < Session.maps.size():
-			_on_tab_rename_requested(idx, Session.maps[idx].name))
 	_remove_map_btn.pressed.connect(_on_remove_map_pressed)
 	_remove_map_dialog.confirmed.connect(_on_remove_map_confirmed)
+	_rebuild_map_rows()
 
 func _on_remove_map_pressed() -> void:
-	var idx := _map_list.get_selected_items()
-	if idx.is_empty():
+	if Session.master_map_index < 0:
 		return
-	_pending_remove_map_index = idx[0]
+	_pending_remove_map_index = Session.master_map_index
 	_remove_map_dialog.popup_centered()
 
 func _on_remove_map_confirmed() -> void:
@@ -386,64 +385,167 @@ func _setup_session_signals() -> void:
 	Session.project_cleared.connect(_on_project_cleared)
 	Session.project_loaded.connect(_on_project_loaded)
 
-func _on_map_added(map: MapData) -> void:
-	_updating_combo = true
-	_players_see_combo.add_item(map.name)
-	_updating_combo = false
-	_map_list.add_item(map.name)
+func _on_map_added(_map: MapData) -> void:
+	_rebuild_map_rows()
 
-func _on_map_removed(index: int) -> void:
-	_updating_combo = true
-	_players_see_combo.remove_item(index)
-	_updating_combo = false
-	_map_list.remove_item(index)
+func _on_map_removed(_index: int) -> void:
+	_rebuild_map_rows()
 
-func _on_master_map_switched(index: int, map: MapData) -> void:
+func _on_master_map_switched(_index: int, map: MapData) -> void:
 	_sync_grid_spinboxes_to_map(map)
 	_update_place_buttons()
 	_rebuild_enemy_list()
-	if index < _map_list.item_count:
-		_map_list.select(index)
+	_rebuild_map_rows()
 
-func _on_players_see_combo_selected(index: int) -> void:
-	if not _updating_combo:
-		Session.set_player_map(index)
+func _on_player_map_changed(_index: int, _map: MapData) -> void:
+	_rebuild_map_rows()
 
-func _on_player_map_changed(index: int, _map: MapData) -> void:
-	if index < 0:
-		_players_see_combo.select(-1)
+# --- Map rows (feature 020) ---
+#
+# Each map owns a row carrying the two facts the master keeps needing about it:
+# whether the players are looking at it, and whether it is being aligned. They
+# used to live in the top bar as a combo and a toggle, which said those things
+# about "the current map" and left you to remember which one that was. On the
+# row there is nothing to remember.
+#
+# Rows are rebuilt wholesale on every change. The list is a handful of entries,
+# and one build path is worth more here than saving the work.
+
+const ROW_ICON_EYE := preload("res://assets/ui/icon_eye.png")
+const ROW_ICON_ALIGN := preload("res://assets/ui/icon_align.png")
+
+func _rebuild_map_rows() -> void:
+	for child in _map_rows.get_children():
+		child.queue_free()
+	for index in Session.maps.size():
+		_map_rows.add_child(_make_map_row(index, Session.maps[index]))
+	_map_list_label.text = "Maps - ALLINEAMENTO" if _align_map_index >= 0 else "Maps"
+
+func _make_map_row(index: int, map: MapData) -> HBoxContainer:
+	var locked := _align_map_index >= 0
+	var row := HBoxContainer.new()
+
+	var name_btn := Button.new()
+	name_btn.text = map.name
+	name_btn.flat = true
+	name_btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	name_btn.clip_text = true
+	name_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	name_btn.toggle_mode = true
+	name_btn.set_pressed_no_signal(index == Session.master_map_index)
+	name_btn.disabled = locked
+	name_btn.tooltip_text = "Mappa che stai modificando"
+	name_btn.pressed.connect(func() -> void: Session.switch_master_map(index))
+	name_btn.gui_input.connect(func(event: InputEvent) -> void:
+		var mb := event as InputEventMouseButton
+		if mb != null and mb.double_click and mb.button_index == MOUSE_BUTTON_LEFT:
+			_on_tab_rename_requested(index, map.name))
+	row.add_child(name_btn)
+
+	var eye_btn := _icon_button(ROW_ICON_EYE, "Mostra questa mappa ai giocatori")
+	eye_btn.set_pressed_no_signal(index == Session.player_map_index)
+	eye_btn.disabled = locked
+	_tint_icon(eye_btn, index == Session.player_map_index)
+	eye_btn.toggled.connect(func(on: bool) -> void:
+		# There is always exactly one map on the players' screen, so the eye is a
+		# radio: un-pressing the active one would mean showing them nothing.
+		if on:
+			Session.set_player_map(index)
+		else:
+			eye_btn.set_pressed_no_signal(true))
+	row.add_child(eye_btn)
+
+	var align_btn := _icon_button(ROW_ICON_ALIGN, "Allinea questa mappa sulla griglia")
+	align_btn.set_pressed_no_signal(index == _align_map_index)
+	# The toggle that turned aligning on is the one control that stays live, so
+	# there is always a way back out.
+	align_btn.disabled = locked and index != _align_map_index
+	_tint_icon(align_btn, index == _align_map_index)
+	align_btn.toggled.connect(func(on: bool) -> void: _set_align_mode(on, index))
+	row.add_child(align_btn)
+	return row
+
+## Colour the glyph rather than leaning on the pressed stylebox, because the
+## state has to stay readable while the row is disabled: during an alignment the
+## master still needs to see which map the players are on.
+func _tint_icon(btn: Button, active: bool) -> void:
+	var base := _ACCENT if active else _TEXT_DIM
+	btn.add_theme_color_override("icon_normal_color", base)
+	btn.add_theme_color_override("icon_pressed_color", _ACCENT)
+	btn.add_theme_color_override("icon_hover_color", _TEXT)
+	btn.add_theme_color_override("icon_disabled_color", Color(base, 0.55 if active else 0.3))
+
+func _icon_button(icon: Texture2D, tooltip: String) -> Button:
+	var btn := Button.new()
+	btn.icon = icon
+	btn.toggle_mode = true
+	btn.tooltip_text = tooltip
+	btn.custom_minimum_size = Vector2(28, 0)
+	btn.focus_mode = Control.FOCUS_NONE
+	return btn
+
+## Feature 020: aligning takes over the window.
+##
+## While it is on, every other control is disabled. Each of them would otherwise
+## act on a map whose image is sliding out from under it - painting fog onto
+## cells that are about to mean somewhere else, placing a token against an
+## alignment two drags out of date - and the resulting mess would look like a
+## bug rather than a mistake. The only control left live is the align toggle
+## that turned it on.
+func _set_align_mode(active: bool, map_index: int) -> void:
+	if active:
+		# You align the map you are looking at.
+		if Session.master_map_index != map_index:
+			Session.switch_master_map(map_index)
+		_align_map_index = map_index
+		for btn in [_fog_paint_btn, _fog_erase_btn, _fog_area_paint_btn, _fog_area_erase_btn, _ping_btn]:
+			btn.set_pressed_no_signal(false)
+		_master_map_view.active_fog_tool = MapView.FogTool.NONE
+		_master_map_view.ping_mode = false
 	else:
-		_players_see_combo.select(index)
+		_align_map_index = -1
+	_master_map_view.align_mode = active
+	_set_ui_locked(active)
+	_rebuild_map_rows()
+
+func _set_ui_locked(locked: bool) -> void:
+	_menu_bar.set_menu_disabled(0, locked)
+	_set_branch_enabled(_top_bar, not locked)
+	_set_branch_enabled(_right_panel_tabs, not locked)
+	_remove_map_btn.disabled = locked
+
+## Enable or disable every interactive widget under a node. Listing them one by
+## one would mean a control added later quietly escaping the lock.
+func _set_branch_enabled(node: Node, enabled: bool) -> void:
+	for child in node.get_children():
+		if child is BaseButton:
+			(child as BaseButton).disabled = not enabled
+		elif child is LineEdit:
+			(child as LineEdit).editable = enabled
+		elif child is SpinBox:
+			(child as SpinBox).editable = enabled
+		elif child is Slider:
+			(child as Slider).editable = enabled
+		_set_branch_enabled(child, enabled)
 
 func _on_project_cleared() -> void:
-	_updating_combo = true
-	_players_see_combo.clear()
-	_updating_combo = false
-	_map_list.clear()
+	_rebuild_map_rows()
 	_player_rows.clear()
 	for child in _player_list_vbox.get_children():
 		child.queue_free()
 	_stop_all_audio()
 
 func _on_project_loaded() -> void:
-	_updating_combo = true
-	_players_see_combo.clear()
-	_map_list.clear()
-	for map in Session.maps:
-		_players_see_combo.add_item(map.name)
-		_map_list.add_item(map.name)
-	_updating_combo = false
+	_rebuild_map_rows()
 	_player_rows.clear()
 	for child in _player_list_vbox.get_children():
 		child.queue_free()
 	for player in Session.players:
 		_add_player_row(player)
 	_rebuild_audio()
-	# Restore visual combobox selection (clear() above wiped it; session already has correct index).
-	_players_see_combo.select(Session.player_map_index)
 	if not Session.maps.is_empty():
-		_map_list.select(Session.master_map_index)
 		Session.switch_master_map(Session.master_map_index)
+	_rebuild_map_rows()
 
 # --- Grid spinboxes ---
 
@@ -641,10 +743,7 @@ func _on_tab_rename_confirmed() -> void:
 	if _rename_tab_index >= 0 and _rename_tab_index < Session.maps.size():
 		Session.maps[_rename_tab_index].name = new_name
 		Session.mark_dirty()
-	if _rename_tab_index < _players_see_combo.item_count:
-		_players_see_combo.set_item_text(_rename_tab_index, new_name)
-	if _rename_tab_index < _map_list.item_count:
-		_map_list.set_item_text(_rename_tab_index, new_name)
+	_rebuild_map_rows()
 	_rename_tab_index = -1
 
 # --- Player panel ---
