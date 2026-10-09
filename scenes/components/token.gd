@@ -50,6 +50,10 @@ const DEAD_GRAY_MIN := 0.30
 const DEAD_GRAY_MAX := 0.46
 ## Library icon size as a fraction of the token it sits on.
 const ICON_FRACTION := 0.62
+## Gap between the bottom of a token and its name, and the outline that keeps
+## that name readable now that it sits on the map rather than on the token.
+const LABEL_GAP := 3.0
+const LABEL_OUTLINE_PX := 4
 const DEAD_X_THICKNESS := 3.0
 
 func is_enemy() -> bool:
@@ -119,6 +123,7 @@ func setup(player_data: PlayerData, cell_size_px: int, show_initials: bool = fal
 	if _icon.texture != null:
 		_show_initials = false
 		_initials = ""
+	_place_label(_radius if _use_fallback else cell_size_px * 0.425)
 	queue_redraw()
 
 ## Configure this token to render an enemy (feature 010): a colored square, with
@@ -137,7 +142,22 @@ func setup_enemy(enemy_data: EnemyData, cell_size_px: int, show_name: bool) -> v
 	_label.text = enemy_data.name
 	var side := enemy_data.size * cell_size_px - cell_size_px * (1.0 - ENEMY_SQUARE_FRACTION)
 	_apply_library_icon(enemy_data.icon, _enemy_fill(enemy_data), side * ICON_FRACTION, enemy_data.is_dead)
+	_place_label(side * 0.5)
 	queue_redraw()
+
+## Put the name under the token rather than across it, measured from whatever
+## the token actually is - a disc, a supplied picture, or an N x N block.
+##
+## The old fixed offset only ever looked right while every token was one cell
+## wide: on a 2x2 enemy it landed in the middle of the square, and once there
+## was an icon under it the two became one smudge. The name also gets an outline
+## now, because moving it off the token means it lands on the map instead.
+func _place_label(extent: float) -> void:
+	var width := maxf(_cell_px * 2.0, extent * 2.5)
+	_label.size = Vector2(width, 0.0)
+	_label.position = Vector2(-width * 0.5, extent + LABEL_GAP)
+	_label.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.85))
+	_label.add_theme_constant_override("outline_size", LABEL_OUTLINE_PX)
 
 ## Place a library silhouette on top of the token.
 ##
