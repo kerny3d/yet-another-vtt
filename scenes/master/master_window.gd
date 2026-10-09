@@ -50,6 +50,7 @@ class_name MasterWindow
 @onready var _map_file_dialog: FileDialog = $MapFileDialog
 @onready var _save_file_dialog: FileDialog = $SaveFileDialog
 @onready var _open_file_dialog: FileDialog = $OpenFileDialog
+@onready var _uvtt_file_dialog: FileDialog = $UvttFileDialog
 @onready var _tab_rename_dialog: AcceptDialog = $TabRenameDialog
 @onready var _tab_rename_edit: LineEdit = $TabRenameDialog/TabRenameEdit
 @onready var _remove_map_dialog: ConfirmationDialog = $RemoveMapDialog
@@ -907,6 +908,7 @@ func _setup_file_menu() -> void:
 	_file_menu.id_pressed.connect(_on_file_menu_id_pressed)
 	_save_file_dialog.file_selected.connect(_on_save_path_selected)
 	_open_file_dialog.file_selected.connect(_on_open_path_selected)
+	_uvtt_file_dialog.file_selected.connect(_on_uvtt_path_selected)
 
 func _on_file_menu_id_pressed(id: int) -> void:
 	match id:
@@ -916,6 +918,25 @@ func _on_file_menu_id_pressed(id: int) -> void:
 		3: _on_file_save_as()
 		4: _on_file_exit()
 		5: _on_open_map_forge()
+		6: _on_file_import_uvtt()
+
+## Feature 019: import a Universal VTT battlemap (.uvtt / .dd2vtt / .df2vtt),
+## the format Dungeondraft and friends export. It arrives as an ordinary map, so
+## the project format is untouched - and already aligned, because such a file
+## states how many image pixels one grid cell spans.
+func _on_file_import_uvtt() -> void:
+	_uvtt_file_dialog.popup_centered_ratio(0.7)
+
+func _on_uvtt_path_selected(path: String) -> void:
+	var result := UvttImport.import_file(path)
+	var error := str(result["error"])
+	if error != "":
+		_show_message("Importazione non riuscita", error)
+		return
+	var map: MapData = result["map"]
+	Session.add_map(map)
+	Session.switch_master_map(Session.maps.size() - 1)
+	_show_message("Mappa importata", "%s\n\n%s" % [map.name, str(result["report"])])
 
 ## Feature 018: open the map drawing tool in its own window. It is a standalone
 ## tool - it shares no state with the session and hands back nothing but an
@@ -984,6 +1005,10 @@ func _execute_discard() -> void:
 	_on_discard_confirmed.call()
 
 func _show_error(message: String) -> void:
+	_show_message("Errore", message)
+
+func _show_message(title: String, message: String) -> void:
+	_error_dialog.title = title
 	_error_dialog.dialog_text = message
 	_error_dialog.popup_centered()
 
