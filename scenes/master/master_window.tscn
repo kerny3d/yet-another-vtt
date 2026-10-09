@@ -177,6 +177,23 @@ text = "(none)"
 layout_mode = 2
 text = "Browse..."
 
+[node name="PlayerIconLabel" type="Label" parent="PlayerNameDialog/PlayerAddVBox"]
+layout_mode = 2
+text = "Icona (opzionale):"
+
+[node name="PlayerIconRow" type="HBoxContainer" parent="PlayerNameDialog/PlayerAddVBox"]
+layout_mode = 2
+
+[node name="PlayerIconName" type="Label" parent="PlayerNameDialog/PlayerAddVBox/PlayerIconRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+text = "(nessuna)"
+
+[node name="PlayerIconButton" type="Button" parent="PlayerNameDialog/PlayerAddVBox/PlayerIconRow"]
+layout_mode = 2
+custom_minimum_size = Vector2(34, 0)
+text = "?"
+
 [node name="PlayerTokenFileDialog" type="FileDialog" parent="."]
 access = 2
 filters = PackedStringArray("*.png,*.jpg,*.jpeg,*.webp")
