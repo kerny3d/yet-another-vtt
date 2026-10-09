@@ -111,6 +111,14 @@ func setup(player_data: PlayerData, cell_size_px: int, show_initials: bool = fal
 		_fallback_color = player_data.token_color if player_data.token_color.a > 0.0 else Color.GRAY
 		_radius = cell_size_px * 0.40
 		_apply_library_icon(player_data.icon, _fallback_color, cell_size_px * ICON_FRACTION, false)
+
+	# Feature 021 over feature 009: initials exist so the players can tell tokens
+	# apart on their screen, and a picture does that job better than two letters.
+	# Drawing both only stacks them on top of each other - which is also what a
+	# custom token image did before there was a library at all.
+	if _icon.texture != null:
+		_show_initials = false
+		_initials = ""
 	queue_redraw()
 
 ## Configure this token to render an enemy (feature 010): a colored square, with
