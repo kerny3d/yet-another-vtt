@@ -421,9 +421,36 @@ func _rebuild_map_rows() -> void:
 		_map_rows.add_child(_make_map_row(index, Session.maps[index]))
 	_map_list_label.text = "Maps - ALLINEAMENTO" if _align_map_index >= 0 else "Maps"
 
-func _make_map_row(index: int, map: MapData) -> HBoxContainer:
+## The row the master is editing is marked by the ROW, not by the name button:
+## that button is flat, and a flat Button draws no pressed stylebox, so its
+## toggle state was invisible. A lit background with an accent edge also reads
+## as a list selection, which is what it is.
+func _row_style(selected: bool) -> StyleBox:
+	var style: StyleBox
+	if selected:
+		var flat := StyleBoxFlat.new()
+		flat.bg_color = _PANEL_HI
+		flat.border_color = _ACCENT
+		flat.border_width_left = 3
+		flat.corner_radius_top_right = 3
+		flat.corner_radius_bottom_right = 3
+		style = flat
+	else:
+		style = StyleBoxEmpty.new()
+	# Identical content margins on both, so a name does not shift when the row
+	# it sits in becomes the selected one.
+	style.content_margin_left = 5
+	style.content_margin_right = 2
+	style.content_margin_top = 1
+	style.content_margin_bottom = 1
+	return style
+
+func _make_map_row(index: int, map: MapData) -> PanelContainer:
 	var locked := _align_map_index >= 0
+	var frame := PanelContainer.new()
+	frame.add_theme_stylebox_override("panel", _row_style(index == Session.master_map_index))
 	var row := HBoxContainer.new()
+	frame.add_child(row)
 
 	var name_btn := Button.new()
 	name_btn.text = map.name
@@ -431,8 +458,6 @@ func _make_map_row(index: int, map: MapData) -> HBoxContainer:
 	name_btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	name_btn.clip_text = true
 	name_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	name_btn.toggle_mode = true
-	name_btn.set_pressed_no_signal(index == Session.master_map_index)
 	name_btn.disabled = locked
 	name_btn.tooltip_text = "Mappa che stai modificando"
 	name_btn.pressed.connect(func() -> void: Session.switch_master_map(index))
@@ -463,7 +488,7 @@ func _make_map_row(index: int, map: MapData) -> HBoxContainer:
 	_tint_icon(align_btn, index == _align_map_index)
 	align_btn.toggled.connect(func(on: bool) -> void: _set_align_mode(on, index))
 	row.add_child(align_btn)
-	return row
+	return frame
 
 ## Colour the glyph rather than leaning on the pressed stylebox, because the
 ## state has to stay readable while the row is disabled: during an alignment the
