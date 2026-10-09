@@ -66,6 +66,8 @@ class_name MasterWindow
 @onready var _player_name_edit: LineEdit = $PlayerNameDialog/PlayerAddVBox/PlayerNameEdit
 @onready var _player_token_path_label: Label = $PlayerNameDialog/PlayerAddVBox/PlayerTokenRow/PlayerTokenPathLabel
 @onready var _player_token_browse_btn: Button = $PlayerNameDialog/PlayerAddVBox/PlayerTokenRow/PlayerTokenBrowseBtn
+@onready var _player_icon_name: Label = $PlayerNameDialog/PlayerAddVBox/PlayerIconRow/PlayerIconName
+@onready var _player_icon_btn: Button = $PlayerNameDialog/PlayerAddVBox/PlayerIconRow/PlayerIconButton
 @onready var _player_token_file_dialog: FileDialog = $PlayerTokenFileDialog
 @onready var _remove_player_dialog: ConfirmationDialog = $RemovePlayerDialog
 @onready var _audio_track_file_dialog: FileDialog = $AudioTrackFileDialog
@@ -84,8 +86,9 @@ var _player_rows: Dictionary = {}  # PlayerData → {place_btn: Button, thumb: T
 ## window and every other control is disabled (feature 020).
 var _align_map_index: int = -1
 
-## Icon the add-enemy form will give the next enemy (feature 021).
+## Icons the add forms will give the next enemy and the next player (021).
 var _new_enemy_icon: String = ""
+var _new_player_icon: String = ""
 
 # Pending token path while Add Player dialog is open.
 var _pending_token_path: String = ""
@@ -754,10 +757,10 @@ func _on_add_enemy_pressed() -> void:
 	var mi := Session.master_map_index
 	if mi < 0 or mi >= Session.maps.size():
 		return
-	var enemy := Session.add_enemy(mi, enemy_name, _enemy_color_btn.color, int(_enemy_size_spin.value))
+	# The form keeps the chosen icon, so a wave of goblins is one pick.
+	var enemy := Session.add_enemy(mi, enemy_name, _enemy_color_btn.color,
+		int(_enemy_size_spin.value), _new_enemy_icon)
 	if enemy:
-		# The form keeps the chosen icon, so a wave of goblins is one pick.
-		enemy.icon = _new_enemy_icon
 		Session.move_enemy(enemy, _find_first_free_cell(Session.maps[mi]))
 	_enemy_name_edit.text = ""
 
@@ -851,12 +854,20 @@ func _setup_player_panel() -> void:
 	_player_token_browse_btn.pressed.connect(func() -> void:
 		_player_token_file_dialog.popup_centered())
 	_player_token_file_dialog.file_selected.connect(_on_player_token_selected)
+	_player_icon_btn.pressed.connect(func() -> void:
+		_open_token_picker(_new_player_icon, func(id: String) -> void:
+			_new_player_icon = id
+			_show_icon_on(_player_icon_btn, id)
+			_player_icon_name.text = TokenLibrary.label(id) if id != "" else "(nessuna)"))
 	_remove_player_dialog.confirmed.connect(_on_remove_player_confirmed)
 
 func _on_add_player_pressed() -> void:
 	_player_name_edit.text = ""
 	_player_token_path_label.text = "(none)"
 	_pending_token_path = ""
+	_new_player_icon = ""
+	_show_icon_on(_player_icon_btn, "")
+	_player_icon_name.text = "(nessuna)"
 	_player_name_dialog.popup_centered()
 
 func _on_player_token_selected(path: String) -> void:
@@ -868,6 +879,7 @@ func _on_player_name_confirmed() -> void:
 	if name_text.is_empty():
 		name_text = "Player"
 	var player := PlayerData.create(name_text, _pending_token_path)
+	player.icon = _new_player_icon
 	# Auto-place on current master map.
 	var map := Session.current_map()
 	if map != null:

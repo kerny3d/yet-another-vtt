@@ -280,7 +280,10 @@ func move_player(player: PlayerData, map_id: String, cell: Vector2i) -> void:
 ## Create an enemy on a map with a name unique to that map (a " N" suffix is
 ## appended on duplicates for the master's own disambiguation; players never see
 ## enemy names). Returns the created EnemyData.
-func add_enemy(map_index: int, name: String, color: Color, size := 1) -> EnemyData:
+## The icon is a creation parameter rather than something set afterwards: the
+## enemy has to be complete before enemy_added fires, or every listener builds
+## its view of a creature that has no icon yet and never hears otherwise.
+func add_enemy(map_index: int, name: String, color: Color, size := 1, icon := "") -> EnemyData:
 	if map_index < 0 or map_index >= maps.size():
 		push_error("Session.add_enemy: map index %d out of range" % map_index)
 		return null
@@ -288,6 +291,7 @@ func add_enemy(map_index: int, name: String, color: Color, size := 1) -> EnemyDa
 	enemy.name = _unique_enemy_name(map_index, name)
 	enemy.color = color
 	enemy.size = maxi(1, size)
+	enemy.icon = icon
 	maps[map_index].enemies.append(enemy)
 	mark_dirty()
 	enemy_added.emit(map_index, enemy)
@@ -334,6 +338,7 @@ func clone_enemy(map_index: int, source: EnemyData) -> EnemyData:
 	var clone := EnemyData.new()
 	clone.color = source.color
 	clone.size = source.size
+	clone.icon = source.icon
 	clone.is_dead = false
 	clone.cell = source.cell
 	clone.name = _numbered_enemy_name(map_index, _strip_trailing_number(source.name))
