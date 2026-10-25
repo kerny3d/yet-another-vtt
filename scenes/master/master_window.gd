@@ -1242,6 +1242,11 @@ func _setup_audio() -> void:
 		_ensure_audio_dir()
 		Session.audio_tracks = AudioTrackData.make_from_directory(
 				_working_dir.path_join("audio"))
+	# Connected once here: _rebuild_audio runs on every add, remove and load, and
+	# reconnecting from there hit "already connected" on every call after the first.
+	_audio_panel.track_toggled.connect(_on_track_toggled)
+	_audio_panel.volume_changed.connect(_on_volume_changed)
+	_audio_panel.track_removed.connect(_on_audio_track_removed)
 	_rebuild_audio()
 	_add_track_btn.pressed.connect(func() -> void:
 		_audio_track_file_dialog.current_dir = _working_dir.path_join("audio")
@@ -1256,21 +1261,31 @@ func _on_audio_track_selected(path: String) -> void:
 	Session.mark_dirty()
 	_rebuild_audio()
 
+## Bring the players and the mixer rows in line with Session.audio_tracks.
+##
+## Players are kept per track, not recreated. Recreating them stopped everything
+## (adding a second track silenced the first while its button still said "on")
+## and, once that was patched over, restarted the music from the top instead -
+## both of which look exactly like audio breaking. Now a track that was already
+## there is not touched at all, and only added or removed tracks gain or lose a
+## player. The player is also the source of truth for what is playing, so a
+## project reopened with stale flags shows silence as silence.
 func _rebuild_audio() -> void:
-	_stop_all_audio()
-	for child in get_children():
-		if child is AudioStreamPlayer:
-			child.queue_free()
-	_audio_players.clear()
-	_audio_panel.setup(Session.audio_tracks)
+	for track in _audio_players.keys():
+		if not Session.audio_tracks.has(track):
+			var gone := _audio_players[track] as AudioStreamPlayer
+			if gone != null:
+				gone.stop()
+				gone.queue_free()
+			_audio_players.erase(track)
 	for track in Session.audio_tracks:
-		var player := AudioStreamPlayer.new()
-		add_child(player)
-		_audio_players[track] = player
-		player.finished.connect(_on_audio_finished.bind(track))
-	_audio_panel.track_toggled.connect(_on_track_toggled)
-	_audio_panel.volume_changed.connect(_on_volume_changed)
-	_audio_panel.track_removed.connect(_on_audio_track_removed)
+		if not _audio_players.has(track):
+			var player := AudioStreamPlayer.new()
+			add_child(player)
+			_audio_players[track] = player
+			player.finished.connect(_on_audio_finished.bind(track))
+		track.is_playing = (_audio_players[track] as AudioStreamPlayer).playing
+	_audio_panel.setup(Session.audio_tracks)
 
 func _on_audio_track_removed(track: AudioTrackData) -> void:
 	var player := _audio_players.get(track) as AudioStreamPlayer
@@ -1292,30 +1307,41 @@ func _on_track_toggled(track: AudioTrackData) -> void:
 	var player := _audio_players.get(track) as AudioStreamPlayer
 	if player == null:
 		return
-	if track.is_playing:
-		if track.audio_path == "":
-			push_warning("AudioTrack '%s' has no audio_path — skipping playback" % track.label)
-			return
-		if player.stream == null:
-			var stream: AudioStream
-			if track.audio_path.begins_with("res://"):
-				stream = load(track.audio_path)
-			elif track.audio_path.get_extension().to_lower() == "ogg":
-				stream = AudioStreamOggVorbis.load_from_file(track.audio_path)
-			elif track.audio_path.get_extension().to_lower() == "wav":
-				stream = AudioStreamWAV.load_from_file(track.audio_path)
-			if stream == null:
-				push_warning("AudioTrack '%s': failed to load '%s'" % [track.label, track.audio_path])
-				return
-			player.stream = stream
-		player.play()
-	else:
+	if not track.is_playing:
 		player.stop()
+		return
+	if not _start_track(track):
+		# Say why, and put the button back: a silent failure behind a button that
+		# shows "playing" is exactly the report this was written to fix.
+		track.is_playing = false
+		_audio_panel.setup(Session.audio_tracks)
+		_show_message("Audio", "Impossibile riprodurre '%s'.\n\nFormati supportati: %s." % [
+			track.audio_path.get_file() if track.audio_path != "" else track.label,
+			", ".join(AudioTrackData.SUPPORTED_AUDIO_EXTS).to_upper()])
+
+## Load the track if needed and play it at its slider's volume. Returns false
+## when the file cannot be decoded.
+func _start_track(track: AudioTrackData) -> bool:
+	var player := _audio_players.get(track) as AudioStreamPlayer
+	if player == null:
+		return false
+	if player.stream == null:
+		player.stream = AudioTrackData.load_stream(track.audio_path)
+		if player.stream == null:
+			push_warning("AudioTrack '%s': cannot decode '%s'" % [track.label, track.audio_path])
+			return false
+	# The slider's value applies from the first note. Before, a track started at
+	# full volume whatever the slider said, until the slider was touched.
+	_apply_volume(player, track.volume)
+	player.play()
+	return true
 
 func _on_volume_changed(track: AudioTrackData, value: float) -> void:
 	var player := _audio_players.get(track) as AudioStreamPlayer
-	if player == null:
-		return
+	if player != null:
+		_apply_volume(player, value)
+
+func _apply_volume(player: AudioStreamPlayer, value: float) -> void:
 	player.volume_db = -80.0 if value <= 0.0 else linear_to_db(value)
 
 func _on_audio_finished(track: AudioTrackData) -> void:
