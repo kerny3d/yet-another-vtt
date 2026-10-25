@@ -206,7 +206,7 @@ ok_button_text = "Remove"
 
 [node name="AudioTrackFileDialog" type="FileDialog" parent="."]
 access = 2
-filters = PackedStringArray("*.ogg,*.wav")
+filters = PackedStringArray("*.mp3,*.ogg,*.wav ; Audio")
 file_mode = 0
 
 [node name="Workspace" type="HSplitContainer" parent="VBox"]

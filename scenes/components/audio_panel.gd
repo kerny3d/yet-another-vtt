@@ -33,8 +33,11 @@ func _make_track_row(track: AudioTrackData) -> HBoxContainer:
 	var row := HBoxContainer.new()
 
 	var toggle := Button.new()
-	toggle.text = "▶"
 	toggle.toggle_mode = true
+	# Start from the track's real state: a rebuild used to draw every button as
+	# stopped, even over a track that was still playing.
+	toggle.set_pressed_no_signal(track.is_playing)
+	toggle.text = "■" if track.is_playing else "▶"
 	toggle.toggled.connect(func(on: bool) -> void:
 		track.is_playing = on
 		toggle.text = "■" if on else "▶"
