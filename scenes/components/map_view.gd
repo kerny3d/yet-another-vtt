@@ -72,6 +72,10 @@ var _fit_scale: float = 1.0
 var map_size_px: Vector2:
 	get: return _map_size_px
 
+## Top-left corner of the map image in grid space.
+var map_origin: Vector2:
+	get: return _map_origin
+
 # The token currently being dragged on the master editing view (player or enemy).
 var _dragging_token: TokenNode = null
 var _drag_offset: Vector2 = Vector2.ZERO
@@ -86,6 +90,24 @@ var _area_drag_start_cell: Vector2i = Vector2i.ZERO
 var _area_drag_end_cell: Vector2i = Vector2i.ZERO
 
 var _panning: bool = false
+
+## Feature 022: the players' screen outlined on the master's main view, the rest
+## dimmed - drawn only there, never on a player-facing view. Empty when the
+## master is looking at a map other than the players' one, or the player window's
+## size is not known yet.
+var _player_frame := Rect2()
+var _player_frame_overlay: Node2D = null
+var _frame_dragging := false
+var _frame_grab_offset := Vector2.ZERO
+
+const PLAYER_FRAME_COLOR := Color("4a90d9")
+const PLAYER_FRAME_DIM := Color(0, 0, 0, 0.45)
+const PLAYER_FRAME_WIDTH_PX := 2.0
+## How close to the outline, in screen pixels, a press grabs the frame.
+const PLAYER_FRAME_GRAB_PX := 8.0
+const PLAYER_FRAME_TAB_TEXT := "Giocatori"
+const PLAYER_FRAME_TAB_FONT := 13
+const PLAYER_FRAME_TAB_PAD := Vector2(8, 3)
 
 # Index of the map this view is currently showing (-1 = none).
 var _current_map_index: int = -1
@@ -133,6 +155,8 @@ func _ready() -> void:
 		Session.player_pan_changed.connect(_on_player_pan_changed)
 		Session.player_physical_scale_changed.connect(_on_player_physical_scale_changed)
 		Session.map_rotation_changed.connect(_on_map_rotation_changed)
+	else:
+		_setup_player_frame()
 
 	if fog_render_mode == FogLayer.RenderMode.MASTER:
 		var map := Session.current_map()
@@ -178,6 +202,7 @@ func _clear_map() -> void:
 		child.queue_free()
 	_clear_pings()
 	_rebuild_grid()
+	_update_player_frame()
 
 func _load_map(map: MapData) -> void:
 	position = Vector2.ZERO
@@ -231,6 +256,8 @@ func _apply_zoom(factor: float, cursor_vp: Vector2) -> void:
 	scale = Vector2(new_scale_val, new_scale_val)
 	position = cursor_vp - cursor_local * new_scale_val
 	_clamp_pan()
+	if _player_frame_overlay:
+		_player_frame_overlay.queue_redraw()  # Outline and tab keep their screen size.
 
 ## Feature 017: resize the map image about the point under the cursor, so the map
 ## feature the master is looking at stays put while the scale is dialled in.
@@ -413,6 +440,7 @@ func apply_alignment(map: MapData) -> void:
 	_rebuild_grid()
 	_rebuild_players()
 	_rebuild_enemies()
+	_update_player_frame()
 
 ## The cells the map image actually covers, used to bound token placement.
 ## Only whole cells count, so a token can never be dropped half off the picture.
@@ -613,11 +641,8 @@ func apply_player_pan(norm_center: Vector2) -> void:
 	rotation = theta
 	# Visible region size in map units (oriented viewport back-projected by scale).
 	var visible_map := _oriented_viewport_size() / scale.x
-	var half_norm := (visible_map / _map_size_px) * 0.5
-	var clamped := Vector2(
-		0.5 if half_norm.x >= 0.5 else clampf(norm_center.x, half_norm.x, 1.0 - half_norm.x),
-		0.5 if half_norm.y >= 0.5 else clampf(norm_center.y, half_norm.y, 1.0 - half_norm.y)
-	)
+	# The same clamp the master's frame of this view uses (feature 022).
+	var clamped := PlayerFrame.clamp_center(norm_center, visible_map, _map_size_px)
 	var center_map := _map_origin + _map_size_px * clamped
 	var vp := Vector2(get_viewport().size)
 	position = vp * 0.5 - (center_map * scale.x).rotated(theta)
@@ -721,6 +746,13 @@ func _handle_left_press(global_pos: Vector2) -> void:
 			_align_grab_offset = local_pos - _map_origin
 		return
 
+	# Feature 022: the players' frame is grabbed by its outline or its tab, so the
+	# inside of the frame keeps working as usual for fog, pings and tokens.
+	if _is_on_player_frame(local_pos):
+		_frame_dragging = true
+		_frame_grab_offset = local_pos - _player_frame.get_center()
+		return
+
 	# Feature 013: Ping tool takes precedence over drag/fog when active.
 	if ping_mode:
 		if _map_size_px != Vector2.ZERO:
@@ -777,6 +809,10 @@ func _handle_left_drag(global_pos: Vector2) -> void:
 		_rebuild_grid()
 		return
 
+	if _frame_dragging:
+		_drag_player_frame_to(local_pos - _frame_grab_offset)
+		return
+
 	match _stroke_tool:
 		FogTool.PAINT_AREA, FogTool.ERASE_AREA:
 			if _area_drag_active:
@@ -801,6 +837,10 @@ func _handle_left_release() -> void:
 		var aligned := _current_map()
 		if aligned:
 			Session.set_map_alignment(_current_map_index, aligned.map_scale, _map_origin)
+		return
+
+	if _frame_dragging:
+		_frame_dragging = false
 		return
 
 	match _stroke_tool:
@@ -848,3 +888,87 @@ func _handle_left_release() -> void:
 	_dragging_token = null
 	_drag_offset = Vector2.ZERO
 	_has_drag_start = false
+
+# --- Players' frame (feature 022) ---
+#
+# Drawn in grid space on its own layer above the fog, so it follows the master's
+# pan and zoom for free; only the outline width and the tab are kept at a fixed
+# screen size, by redrawing on zoom.
+
+func _setup_player_frame() -> void:
+	if is_master_preview:
+		return
+	_player_frame_overlay = Node2D.new()
+	_player_frame_overlay.name = "PlayerFrameOverlay"
+	add_child(_player_frame_overlay)
+	move_child(_player_frame_overlay, _ping_layer.get_index())
+	_player_frame_overlay.draw.connect(_draw_player_frame)
+	Session.player_pan_changed.connect(func(_c: Vector2) -> void: _update_player_frame())
+	Session.player_zoom_changed.connect(func(_f: float) -> void: _update_player_frame())
+	# Also announced when the player window moves screen or is resized.
+	Session.player_physical_scale_changed.connect(func(_p: float, _c: bool) -> void: _update_player_frame())
+	Session.map_rotation_changed.connect(func(_i: int, _d: int) -> void: _update_player_frame())
+	Session.player_map_changed.connect(func(_i: int, _m: MapData) -> void: _update_player_frame())
+
+## Recompute the players' region; empty unless this view shows the players' map.
+func _update_player_frame() -> void:
+	if _player_frame_overlay == null:
+		return
+	var map := _current_map()
+	if map == null or _current_map_index != Session.player_map_index:
+		_player_frame = Rect2()
+	else:
+		_player_frame = PlayerFrame.region(map, _map_origin, _map_size_px, Session.player_view_center,
+			Session.player_viewport_px, Session.player_physical_ppcm, Session.player_zoom_factor)
+	if _player_frame == Rect2():
+		_frame_dragging = false
+	_player_frame_overlay.queue_redraw()
+
+## Pan the players' view so its centre lands on `center` (grid space), stored
+## already clamped: the view cannot go further, and an unclamped value would
+## leave a dead zone to drag back through.
+func _drag_player_frame_to(center: Vector2) -> void:
+	if _map_size_px == Vector2.ZERO or _player_frame == Rect2():
+		return
+	var norm := PlayerFrame.norm_center(center, _map_origin, _map_size_px)
+	Session.set_player_pan(PlayerFrame.clamp_center(norm, _player_frame.size, _map_size_px))
+
+## The tab's rectangle in grid space, sitting on the frame's top-left corner.
+func _player_frame_tab_rect() -> Rect2:
+	var font := ThemeDB.fallback_font
+	var text_size := font.get_string_size(PLAYER_FRAME_TAB_TEXT, HORIZONTAL_ALIGNMENT_LEFT, -1, PLAYER_FRAME_TAB_FONT)
+	var size_px := Vector2(text_size.x, font.get_height(PLAYER_FRAME_TAB_FONT)) + PLAYER_FRAME_TAB_PAD * 2.0
+	var tab_size := size_px / scale.x
+	return Rect2(_player_frame.position - Vector2(0, tab_size.y), tab_size)
+
+func _is_on_player_frame(local_pos: Vector2) -> bool:
+	if _player_frame == Rect2() or scale.x <= 0.0:
+		return false
+	if _player_frame_tab_rect().has_point(local_pos):
+		return true
+	var tolerance := PLAYER_FRAME_GRAB_PX / scale.x
+	var outer := _player_frame.grow(tolerance)
+	var inner := _player_frame.grow(-tolerance)
+	return outer.has_point(local_pos) and not inner.has_point(local_pos)
+
+func _draw_player_frame() -> void:
+	if _player_frame == Rect2() or scale.x <= 0.0:
+		return
+	var o := _player_frame_overlay
+	var f := _player_frame
+	# Dim everything outside: four bands around the frame, far enough to cover
+	# any view of the map.
+	var far := 1000000.0
+	o.draw_rect(Rect2(f.position.x - far, f.position.y - far, f.size.x + far * 2.0, far), PLAYER_FRAME_DIM)
+	o.draw_rect(Rect2(f.position.x - far, f.end.y, f.size.x + far * 2.0, far), PLAYER_FRAME_DIM)
+	o.draw_rect(Rect2(f.position.x - far, f.position.y, far, f.size.y), PLAYER_FRAME_DIM)
+	o.draw_rect(Rect2(f.end.x, f.position.y, far, f.size.y), PLAYER_FRAME_DIM)
+	o.draw_rect(f, PLAYER_FRAME_COLOR, false, PLAYER_FRAME_WIDTH_PX / scale.x)
+	var tab := _player_frame_tab_rect()
+	o.draw_rect(tab, PLAYER_FRAME_COLOR)
+	# Text at a fixed screen size: undo the view's scale around the tab.
+	var font := ThemeDB.fallback_font
+	o.draw_set_transform(tab.position, 0.0, Vector2.ONE / scale.x)
+	o.draw_string(font, Vector2(PLAYER_FRAME_TAB_PAD.x, PLAYER_FRAME_TAB_PAD.y + font.get_ascent(PLAYER_FRAME_TAB_FONT)),
+		PLAYER_FRAME_TAB_TEXT, HORIZONTAL_ALIGNMENT_LEFT, -1, PLAYER_FRAME_TAB_FONT, Color.WHITE)
+	o.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
