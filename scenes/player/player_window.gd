@@ -4,14 +4,17 @@ class_name PlayerWindowContent
 ##
 ## It shows only:
 ##   - The map (PLAYER fog mode: opaque gray)
-##   - Player tokens
+##   - Player tokens, and enemies once the fog is off them
+##   - The calibration reference while the master is calibrating
 ##
 ## The master controls what is shown by writing to Session.
 ## This scene has no interactive controls: players look at the projected
 ## output but cannot interact with the application.
 ##
-## The map is scaled to fill the 16:9 AspectRatioContainer automatically.
-## No manual zoom — the map always fits the projected area.
+## The map fills the whole window (feature 008 removed the old 16:9 box, which
+## broke the one-to-one pixel mapping physical scale needs). Combat maps render
+## at true physical size, 2.5 cm per cell; ambient maps fit the window and
+## follow the zoom the master sets from the preview.
 
 @onready var _map_view: MapView = $MapContainer/SubViewport/MapView
 @onready var _calibration_overlay: CalibrationReferenceOverlay = $CalibrationOverlay
