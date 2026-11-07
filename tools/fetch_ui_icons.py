@@ -11,7 +11,8 @@ import urllib.request
 
 BASE = "https://raw.githubusercontent.com/tabler/tabler-icons/main/"
 OUT = "assets/ui/tabler"
-ICONS = ["dice-5", "brush", "square-dashed", "target", "eye", "plus"]
+ICONS = ["dice-5", "brush", "square-dashed", "target", "eye", "plus",
+         "dots", "chevron-down", "grid-dots", "rotate-clockwise", "pencil", "trash", "check"]
 
 
 def main() -> None:

@@ -17,14 +17,14 @@ class_name MasterWindow
 @onready var _reveal_btn: Button = $VBox/TopBar/ModeGroup/Modes/RevealButton
 @onready var _session_label: Label = $VBox/TopBar/SessionLabel
 @onready var _dirty_dot: Label = $VBox/TopBar/DirtyDot
-@onready var _players_see_option: OptionButton = $VBox/TopBar/PlayersSeeOption
 @onready var _ping_btn: Button = $VBox/TopBar/PingButton
-@onready var _add_map_btn: Button = $VBox/TopBar/AddMapButton
+@onready var _map_header: HBoxContainer = $VBox/Workspace/LeftPanel/MapHeader
+@onready var _add_map_btn: Button = $VBox/Workspace/LeftPanel/MapHeader/AddMapButton
+@onready var _add_map_menu: MenuButton = $VBox/Workspace/LeftPanel/MapHeader/AddMapMenu
 @onready var _map_rows: VBoxContainer = $VBox/Workspace/LeftPanel/MapScroll/MapRows
-@onready var _map_list_label: Label = $VBox/Workspace/LeftPanel/MapListLabel
+@onready var _map_list_label: Label = $VBox/Workspace/LeftPanel/MapHeader/MapListLabel
 @onready var _menu_bar: MenuBar = $VBox/TopBar/MenuBar
 @onready var _top_bar: HBoxContainer = $VBox/TopBar
-@onready var _remove_map_btn: Button = $VBox/Workspace/LeftPanel/RemoveMapButton
 @onready var _workspace_split: HSplitContainer = $VBox/Workspace
 @onready var _inner_split: HSplitContainer = $VBox/Workspace/InnerSplit
 @onready var _right_panel_tabs: TabContainer = $VBox/Workspace/InnerSplit/SidePanel/RightPanelTabs
@@ -356,6 +356,15 @@ func _setup_theme() -> void:
 	t.set_color("font_color", "PrimaryButton", Color.WHITE)
 	t.set_color("icon_normal_color", "PrimaryButton", Color.WHITE)
 	t.set_constant("icon_max_width", "PrimaryButton", 16)
+	# A MenuButton does not inherit a Button variation's styles, so the drop-down
+	# half of a split button gets the same look under its own name.
+	t.set_type_variation("PrimaryMenuButton", "MenuButton")
+	for state in ["normal", "hover", "pressed", "disabled"]:
+		t.set_stylebox(state, "PrimaryMenuButton", t.get_stylebox(state if state != "disabled" else "normal", "PrimaryButton"))
+	t.set_color("icon_normal_color", "PrimaryMenuButton", Color.WHITE)
+	t.set_color("icon_hover_color", "PrimaryMenuButton", Color.WHITE)
+	t.set_color("icon_pressed_color", "PrimaryMenuButton", Color.WHITE)
+	t.set_constant("icon_max_width", "PrimaryMenuButton", 16)
 
 	# Compact spacing.
 	t.set_constant("separation", "BoxContainer", _COMPACT_SEP)
@@ -372,6 +381,13 @@ const ICON_AREA := preload("res://assets/ui/tabler/square-dashed.svg")
 const ICON_PING := preload("res://assets/ui/tabler/target.svg")
 const ICON_EYE := preload("res://assets/ui/tabler/eye.svg")
 const ICON_PLUS := preload("res://assets/ui/tabler/plus.svg")
+const ICON_DOTS := preload("res://assets/ui/tabler/dots.svg")
+const ICON_CHEVRON := preload("res://assets/ui/tabler/chevron-down.svg")
+const ICON_ALIGN := preload("res://assets/ui/tabler/grid-dots.svg")
+const ICON_ROTATE := preload("res://assets/ui/tabler/rotate-clockwise.svg")
+const ICON_RENAME := preload("res://assets/ui/tabler/pencil.svg")
+const ICON_TRASH := preload("res://assets/ui/tabler/trash.svg")
+const ICON_CHECK := preload("res://assets/ui/tabler/check.svg")
 
 ## Fog is a tool plus a mode (see FogToolModel); ping is armed on its own. At
 ## most one of brush, area and ping is armed; with none, clicks drag tokens.
@@ -388,8 +404,6 @@ func _setup_toolbar() -> void:
 	_area_btn.tooltip_text = "Area sulla nebbia\nA copre, R rivela - tieni Alt per invertire"
 	_ping_btn.icon = ICON_PING
 	_ping_btn.tooltip_text = "Ping: indica un punto ai giocatori"
-	_add_map_btn.icon = ICON_PLUS
-	_add_map_btn.tooltip_text = "Aggiungi una mappa da un'immagine"
 	_cover_btn.tooltip_text = "Gli strumenti coprono con la nebbia"
 	_reveal_btn.tooltip_text = "Gli strumenti rivelano sotto la nebbia"
 	_dirty_dot.add_theme_color_override("font_color", Color("e2a33c"))
@@ -403,8 +417,6 @@ func _setup_toolbar() -> void:
 	# The mode is a radio: one of the two is always chosen.
 	_cover_btn.toggled.connect(func(_on: bool) -> void: _set_fog_mode(FogToolModel.Mode.COVER))
 	_reveal_btn.toggled.connect(func(_on: bool) -> void: _set_fog_mode(FogToolModel.Mode.REVEAL))
-	_players_see_option.item_selected.connect(func(index: int) -> void:
-		Session.set_player_map(_players_see_option.get_item_id(index)))
 
 	Session.dirty_changed.connect(func(_dirty: bool) -> void: _update_session_label())
 	Session.project_saved.connect(func(_path: String) -> void: _update_session_label())
@@ -437,7 +449,13 @@ func _apply_fog_tool() -> void:
 ## typed into a text field never get here, so naming a player is safe.
 func _unhandled_key_input(event: InputEvent) -> void:
 	var key := event as InputEventKey
-	if key == null or not key.pressed or key.echo or _align_map_index >= 0:
+	if key == null or not key.pressed or key.echo:
+		return
+	if _align_map_index >= 0:
+		# The whole window is locked while aligning; Esc is the keyboard way out.
+		if key.physical_keycode == KEY_ESCAPE:
+			_set_align_mode(false, _align_map_index)
+			accept_event()
 		return
 	if key.ctrl_pressed or key.alt_pressed or key.meta_pressed or key.shift_pressed:
 		return
@@ -457,37 +475,40 @@ func _update_session_label() -> void:
 	_session_label.tooltip_text = Session.project_path if Session.project_path != "" else "Non ancora salvato"
 	_dirty_dot.visible = Session.is_dirty
 
-## The "players see" picker mirrors the eye in the map rows, for when the master
-## is looking at the map rather than the list.
-func _rebuild_players_see() -> void:
-	_players_see_option.clear()
-	for i in Session.maps.size():
-		_players_see_option.add_icon_item(ICON_EYE, Session.maps[i].name, i)
-	if Session.maps.is_empty():
-		_players_see_option.add_item("Nessuna mappa")
-		_players_see_option.disabled = true
-		return
-	_players_see_option.disabled = _align_map_index >= 0
-	_players_see_option.select(Session.player_map_index if Session.player_map_index >= 0 else -1)
-
 # --- Map management ---
 
 func _setup_map_management() -> void:
+	# Every map control lives in this panel (feature 022): adding in its header,
+	# everything about one map on that map's row.
+	_add_map_btn.icon = ICON_PLUS
 	_add_map_btn.pressed.connect(func() -> void: _map_file_dialog.popup_centered())
+	_add_map_menu.icon = ICON_CHEVRON
+	# "+" and its arrow read as one split button.
+	_map_header.add_theme_constant_override("separation", 1)
+	var add_menu := _add_map_menu.get_popup()
+	add_menu.add_icon_item(ICON_PLUS, "Da immagine...", 0)
+	add_menu.add_icon_item(ICON_PLUS, "Da Universal VTT (.uvtt)...", 1)
+	add_menu.id_pressed.connect(func(id: int) -> void:
+		if id == 0:
+			_map_file_dialog.popup_centered()
+		else:
+			_on_file_import_uvtt())
 	_map_file_dialog.current_dir = _working_dir.path_join("maps")
 	_map_file_dialog.file_selected.connect(func(path: String) -> void:
 		var map := MapData.new()
 		map.image_path = path
 		map.name = path.get_file().get_basename()
 		Session.add_map(map))
-	_remove_map_btn.pressed.connect(_on_remove_map_pressed)
 	_remove_map_dialog.confirmed.connect(_on_remove_map_confirmed)
 	_rebuild_map_rows()
 
-func _on_remove_map_pressed() -> void:
-	if Session.master_map_index < 0:
+## Remove a map, after confirmation. Asked from that map's own menu, so it acts
+## on the map the master pointed at, not on whichever one happened to be selected.
+func _request_remove_map(index: int) -> void:
+	if index < 0 or index >= Session.maps.size():
 		return
-	_pending_remove_map_index = Session.master_map_index
+	_pending_remove_map_index = index
+	_remove_map_dialog.dialog_text = "Rimuovere la mappa '%s'?" % Session.maps[index].name
 	_remove_map_dialog.popup_centered()
 
 func _on_remove_map_confirmed() -> void:
@@ -585,16 +606,13 @@ func _show_icon_on(btn: Button, icon_id: String) -> void:
 # Rows are rebuilt wholesale on every change. The list is a handful of entries,
 # and one build path is worth more here than saving the work.
 
-const ROW_ICON_EYE := preload("res://assets/ui/icon_eye.png")
-const ROW_ICON_ALIGN := preload("res://assets/ui/icon_align.png")
 
 func _rebuild_map_rows() -> void:
 	for child in _map_rows.get_children():
 		child.queue_free()
 	for index in Session.maps.size():
 		_map_rows.add_child(_make_map_row(index, Session.maps[index]))
-	_rebuild_players_see()
-	_map_list_label.text = "Maps - ALLINEAMENTO" if _align_map_index >= 0 else "Maps"
+	_map_list_label.text = "Allineamento (Esc per finire)" if _align_map_index >= 0 else "Mappe"
 
 ## The row the master is editing is marked by the ROW, not by the name button:
 ## that button is flat, and a flat Button draws no pressed stylebox, so its
@@ -620,32 +638,32 @@ func _row_style(selected: bool) -> StyleBox:
 	style.content_margin_bottom = 1
 	return style
 
+const MAP_MENU_ALIGN := 0
+const MAP_MENU_ROTATE := 1
+const MAP_MENU_RENAME := 2
+const MAP_MENU_REMOVE := 3
+
+## One map's row: [eye] name [menu]. The eye comes first and is always there,
+## because which map the players see is the thing most often changed mid-game;
+## everything else about the map waits behind "..." on the same row.
 func _make_map_row(index: int, map: MapData) -> PanelContainer:
 	var locked := _align_map_index >= 0
+	var aligning_this := index == _align_map_index
 	var frame := PanelContainer.new()
 	frame.add_theme_stylebox_override("panel", _row_style(index == Session.master_map_index))
 	var row := HBoxContainer.new()
 	frame.add_child(row)
 
-	var name_btn := Button.new()
-	name_btn.text = map.name
-	name_btn.flat = true
-	name_btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
-	name_btn.clip_text = true
-	name_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	name_btn.disabled = locked
-	name_btn.tooltip_text = "Mappa che stai modificando"
-	name_btn.pressed.connect(func() -> void: Session.switch_master_map(index))
-	name_btn.gui_input.connect(func(event: InputEvent) -> void:
-		var mb := event as InputEventMouseButton
-		if mb != null and mb.double_click and mb.button_index == MOUSE_BUTTON_LEFT:
-			_on_tab_rename_requested(index, map.name))
-	row.add_child(name_btn)
-
-	var eye_btn := _icon_button(ROW_ICON_EYE, "Mostra questa mappa ai giocatori")
-	eye_btn.set_pressed_no_signal(index == Session.player_map_index)
+	var shown := index == Session.player_map_index
+	var eye_btn := _icon_button(ICON_EYE, "Mostrata ai giocatori" if shown else "Mostra questa mappa ai giocatori")
+	# Quiet on every row but one: the map on the players' screen gets the only
+	# filled eye, white on the accent. While aligning the row is disabled, which
+	# drops the pressed fill, so its icon keeps the accent colour instead - the
+	# master must still be able to see which map the players are on.
+	eye_btn.theme_type_variation = &"ToolButton"
+	eye_btn.set_pressed_no_signal(shown)
 	eye_btn.disabled = locked
-	_tint_icon(eye_btn, index == Session.player_map_index)
+	eye_btn.add_theme_color_override("icon_disabled_color", _ACCENT if shown else Color(_TEXT_DIM, 0.35))
 	eye_btn.toggled.connect(func(on: bool) -> void:
 		# There is always exactly one map on the players' screen, so the eye is a
 		# radio: un-pressing the active one would mean showing them nothing.
@@ -655,25 +673,63 @@ func _make_map_row(index: int, map: MapData) -> PanelContainer:
 			eye_btn.set_pressed_no_signal(true))
 	row.add_child(eye_btn)
 
-	var align_btn := _icon_button(ROW_ICON_ALIGN, "Allinea questa mappa sulla griglia")
-	align_btn.set_pressed_no_signal(index == _align_map_index)
-	# The toggle that turned aligning on is the one control that stays live, so
-	# there is always a way back out.
-	align_btn.disabled = locked and index != _align_map_index
-	_tint_icon(align_btn, index == _align_map_index)
-	align_btn.toggled.connect(func(on: bool) -> void: _set_align_mode(on, index))
-	row.add_child(align_btn)
+	var name_btn := Button.new()
+	name_btn.text = map.name
+	name_btn.flat = true
+	name_btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	name_btn.clip_text = true
+	name_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	name_btn.disabled = locked
+	name_btn.tooltip_text = "Apri per modificarla (doppio clic per rinominarla)"
+	name_btn.pressed.connect(func() -> void: Session.switch_master_map(index))
+	name_btn.gui_input.connect(func(event: InputEvent) -> void:
+		var mb := event as InputEventMouseButton
+		if mb != null and mb.double_click and mb.button_index == MOUSE_BUTTON_LEFT:
+			_on_tab_rename_requested(index, map.name))
+	row.add_child(name_btn)
+
+	if aligning_this:
+		# Aligning locks the whole window, and it was started from a menu that
+		# is now locked too - so the way out is put right here, on the row.
+		var done := Button.new()
+		done.text = "Fine"
+		done.icon = ICON_CHECK
+		done.theme_type_variation = &"PrimaryButton"
+		done.tooltip_text = "Termina l'allineamento (Esc)"
+		done.pressed.connect(func() -> void: _set_align_mode(false, index))
+		row.add_child(done)
+		return frame
+
+	var more := MenuButton.new()
+	more.icon = ICON_DOTS
+	more.theme_type_variation = &"ToolButton"
+	more.tooltip_text = "Altre azioni su questa mappa"
+	more.disabled = locked
+	var menu := more.get_popup()
+	menu.add_icon_item(ICON_ALIGN, "Allinea alla griglia", MAP_MENU_ALIGN)
+	menu.add_icon_item(ICON_ROTATE, "Ruota di 90° (giocatori)", MAP_MENU_ROTATE)
+	menu.add_icon_item(ICON_RENAME, "Rinomina", MAP_MENU_RENAME)
+	menu.add_separator()
+	menu.add_icon_item(ICON_TRASH, "Rimuovi", MAP_MENU_REMOVE)
+	menu.set_item_icon_modulate(menu.get_item_index(MAP_MENU_REMOVE), Color("ef8b8b"))
+	menu.id_pressed.connect(func(id: int) -> void: _on_map_menu(index, id))
+	row.add_child(more)
 	return frame
 
-## Colour the glyph rather than leaning on the pressed stylebox, because the
-## state has to stay readable while the row is disabled: during an alignment the
-## master still needs to see which map the players are on.
-func _tint_icon(btn: Button, active: bool) -> void:
-	var base := _ACCENT if active else _TEXT_DIM
-	btn.add_theme_color_override("icon_normal_color", base)
-	btn.add_theme_color_override("icon_pressed_color", _ACCENT)
-	btn.add_theme_color_override("icon_hover_color", _TEXT)
-	btn.add_theme_color_override("icon_disabled_color", Color(base, 0.55 if active else 0.3))
+func _on_map_menu(index: int, id: int) -> void:
+	if index < 0 or index >= Session.maps.size():
+		return
+	match id:
+		MAP_MENU_ALIGN:
+			_set_align_mode(true, index)
+		MAP_MENU_ROTATE:
+			Session.set_map_rotation(index, Session.maps[index].rotation_degrees + 90)
+			if index == Session.master_map_index:
+				_sync_grid_spinboxes_to_map(Session.maps[index])
+		MAP_MENU_RENAME:
+			_on_tab_rename_requested(index, Session.maps[index].name)
+		MAP_MENU_REMOVE:
+			_request_remove_map(index)
 
 func _icon_button(icon: Texture2D, tooltip: String) -> Button:
 	var btn := Button.new()
@@ -711,7 +767,7 @@ func _set_ui_locked(locked: bool) -> void:
 	_menu_bar.set_menu_disabled(0, locked)
 	_set_branch_enabled(_top_bar, not locked)
 	_set_branch_enabled(_right_panel_tabs, not locked)
-	_remove_map_btn.disabled = locked
+	_set_branch_enabled(_map_header, not locked)
 
 ## Enable or disable every interactive widget under a node. Listing them one by
 ## one would mean a control added later quietly escaping the lock.
@@ -1241,7 +1297,6 @@ func _on_file_menu_id_pressed(id: int) -> void:
 		3: _on_file_save_as()
 		4: _on_file_exit()
 		5: _on_open_map_forge()
-		6: _on_file_import_uvtt()
 		7: _on_file_credits()
 
 ## The icon set is CC BY 3.0, which obliges us to name its authors. A menu entry

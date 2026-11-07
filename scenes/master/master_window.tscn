@@ -38,7 +38,7 @@ flat = true
 
 [node name="FileMenu" type="PopupMenu" parent="VBox/TopBar/MenuBar"]
 title = "File"
-item_count = 8
+item_count = 7
 item_0/text = "New"
 item_0/id = 0
 item_1/text = "Open..."
@@ -47,14 +47,12 @@ item_2/text = "Save"
 item_2/id = 2
 item_3/text = "Save As..."
 item_3/id = 3
-item_4/text = "Importa .uvtt..."
-item_4/id = 6
-item_5/text = "Map Forge..."
-item_5/id = 5
-item_6/text = "Crediti icone..."
-item_6/id = 7
-item_7/text = "Exit"
-item_7/id = 4
+item_4/text = "Map Forge..."
+item_4/id = 5
+item_5/text = "Crediti icone..."
+item_5/id = 7
+item_6/text = "Exit"
+item_6/id = 4
 
 [node name="ToolsSeparator" type="VSeparator" parent="VBox/TopBar"]
 layout_mode = 2
@@ -117,17 +115,6 @@ layout_mode = 2
 tooltip_text = "Modifiche non salvate"
 mouse_filter = 0
 text = "●"
-
-[node name="PlayersSeeOption" type="OptionButton" parent="VBox/TopBar"]
-layout_mode = 2
-size_flags_vertical = 4
-tooltip_text = "Mappa mostrata ai giocatori"
-
-[node name="AddMapButton" type="Button" parent="VBox/TopBar"]
-layout_mode = 2
-size_flags_vertical = 4
-theme_type_variation = &"PrimaryButton"
-text = "Mappa"
 
 [node name="MapFileDialog" type="FileDialog" parent="."]
 access = 2
@@ -257,9 +244,24 @@ size_flags_vertical = 3
 layout_mode = 2
 custom_minimum_size = Vector2(160, 0)
 
-[node name="MapListLabel" type="Label" parent="VBox/Workspace/LeftPanel"]
+[node name="MapHeader" type="HBoxContainer" parent="VBox/Workspace/LeftPanel"]
 layout_mode = 2
-text = "Maps"
+
+[node name="MapListLabel" type="Label" parent="VBox/Workspace/LeftPanel/MapHeader"]
+layout_mode = 2
+size_flags_horizontal = 3
+text = "Mappe"
+
+[node name="AddMapButton" type="Button" parent="VBox/Workspace/LeftPanel/MapHeader"]
+layout_mode = 2
+theme_type_variation = &"PrimaryButton"
+tooltip_text = "Aggiungi una mappa da un'immagine"
+
+[node name="AddMapMenu" type="MenuButton" parent="VBox/Workspace/LeftPanel/MapHeader"]
+layout_mode = 2
+theme_type_variation = &"PrimaryMenuButton"
+flat = false
+tooltip_text = "Altri modi di aggiungere una mappa"
 
 [node name="MapScroll" type="ScrollContainer" parent="VBox/Workspace/LeftPanel"]
 layout_mode = 2
@@ -269,10 +271,6 @@ horizontal_scroll_mode = 0
 [node name="MapRows" type="VBoxContainer" parent="VBox/Workspace/LeftPanel/MapScroll"]
 layout_mode = 2
 size_flags_horizontal = 3
-
-[node name="RemoveMapButton" type="Button" parent="VBox/Workspace/LeftPanel"]
-layout_mode = 2
-text = "Remove Map"
 
 [node name="InnerSplit" type="HSplitContainer" parent="VBox/Workspace"]
 layout_mode = 2
