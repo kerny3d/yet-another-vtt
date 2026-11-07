@@ -480,6 +480,11 @@ stretch = true
 fog_render_mode = 1
 is_master_preview = true
 
+[node name="CenterPlayersButton" type="Button" parent="VBox/Workspace/InnerSplit/SidePanel"]
+layout_mode = 2
+tooltip_text = "Sposta la vista dei giocatori sul centro del gruppo"
+text = "Centra sui giocatori"
+
 [node name="PlayerWindow" type="Window" parent="."]
 title = "Player Display"
 size = Vector2i(1280, 800)

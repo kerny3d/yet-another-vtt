@@ -33,6 +33,7 @@ class_name MasterWindow
 @onready var _preview_container: SubViewportContainer = $VBox/Workspace/InnerSplit/SidePanel/PreviewAspect/PlayerPreviewContainer
 @onready var _preview_map_view: MapView = $VBox/Workspace/InnerSplit/SidePanel/PreviewAspect/PlayerPreviewContainer/PreviewViewport/PreviewMapView
 @onready var _player_resolution_label: Label = $VBox/Workspace/InnerSplit/SidePanel/PlayerResolutionLabel
+@onready var _center_players_button: Button = $VBox/Workspace/InnerSplit/SidePanel/CenterPlayersButton
 @onready var _audio_panel: AudioPanel = $VBox/Workspace/InnerSplit/SidePanel/RightPanelTabs/Audio/AudioPanel
 @onready var _add_track_btn: Button = $VBox/Workspace/InnerSplit/SidePanel/RightPanelTabs/Audio/AddTrackButton
 @onready var _offset_x_spin: SpinBox = $VBox/Workspace/InnerSplit/SidePanel/RightPanelTabs/Grid/GridSettingsPanel/OffsetXSpinBox
@@ -156,6 +157,7 @@ func _ready() -> void:
 	_tab_rename_dialog.confirmed.connect(_on_tab_rename_confirmed)
 	Session.player_map_changed.connect(_on_player_map_changed)
 	_preview_container.gui_input.connect(_on_preview_gui_input)
+	_setup_center_players()
 	get_window().grab_focus()
 	# Intercept window close button; app won't quit until we call get_tree().quit().
 	get_tree().auto_accept_quit = false
@@ -1575,3 +1577,47 @@ func _player_map_rotation_rad() -> float:
 	if idx < 0 or idx >= Session.maps.size():
 		return 0.0
 	return deg_to_rad(Session.maps[idx].rotation_degrees)
+
+# --- Centre on the players (feature 022) ---
+
+func _setup_center_players() -> void:
+	_center_players_button.pressed.connect(_center_on_players)
+	var refresh := func(_a = null, _b = null, _c = null) -> void: _update_center_players_button()
+	Session.player_map_changed.connect(refresh)
+	Session.player_added.connect(refresh)
+	Session.player_removed.connect(refresh)
+	Session.player_moved.connect(refresh)
+	Session.project_loaded.connect(refresh)
+	Session.project_cleared.connect(refresh)
+	_update_center_players_button()
+
+## Usable only when some player stands on the map the players are shown.
+func _update_center_players_button() -> void:
+	var idx := Session.player_map_index
+	var any := false
+	if idx >= 0 and idx < Session.maps.size():
+		var map_id := Session.maps[idx].map_id
+		for player in Session.players:
+			if player.positions.has(map_id):
+				any = true
+				break
+	_center_players_button.disabled = not any
+
+## Pan the players' view onto the middle of their group. One shot rather than
+## following them: a view that kept re-centring would fight every manual pan.
+## The preview always shows the players' map, so its extent is the one to use.
+func _center_on_players() -> void:
+	var idx := Session.player_map_index
+	if idx < 0 or idx >= Session.maps.size():
+		return
+	var map := Session.maps[idx]
+	var origin := _preview_map_view.map_origin
+	var size := _preview_map_view.map_size_px
+	var center: Variant = PlayerFrame.group_center(map, Session.players, origin, size)
+	if center == null:
+		return
+	var visible := PlayerFrame.visible_size(map, size, Session.player_viewport_px,
+		Session.player_physical_ppcm, Session.player_zoom_factor)
+	if visible != Vector2.ZERO:
+		center = PlayerFrame.clamp_center(center, visible, size)
+	Session.set_player_pan(center)
