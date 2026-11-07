@@ -122,6 +122,8 @@ const DEFAULT_WINDOW_SIZE := Vector2i(1280, 800)
 const MIN_WINDOW_SIZE := Vector2i(800, 600)
 
 const MAP_FORGE_SCENE := preload("res://scenes/forge/map_forge.tscn")
+## File menu id of the Map Forge entry, as declared in master_window.tscn.
+const MENU_ID_MAP_FORGE := 5
 var _forge_window: Window = null
 
 ## Resizing a window fires a burst of size_changed signals; wait for the master to
@@ -1111,6 +1113,13 @@ func _setup_file_menu() -> void:
 	_file_menu.set_item_accelerator(1, KEY_MASK_CTRL | KEY_O)
 	_file_menu.set_item_accelerator(2, KEY_MASK_CTRL | KEY_S)
 	_file_menu.set_item_accelerator(3, KEY_MASK_CTRL | KEY_S | KEY_MASK_SHIFT)
+	# Map Forge is work in progress, shipped behind a flag (see FeatureFlags).
+	# Removing the entry rather than disabling it: a greyed-out tool nobody can
+	# use is only a question the master has to ask.
+	if not FeatureFlags.map_forge():
+		var forge_entry := _file_menu.get_item_index(MENU_ID_MAP_FORGE)
+		if forge_entry >= 0:
+			_file_menu.remove_item(forge_entry)
 	_file_menu.id_pressed.connect(_on_file_menu_id_pressed)
 	_discard_dialog.confirmed.connect(_execute_discard)
 	_save_file_dialog.file_selected.connect(_on_save_path_selected)
@@ -1156,6 +1165,8 @@ func _on_uvtt_path_selected(path: String) -> void:
 ## tool - it shares no state with the session and hands back nothing but an
 ## exported PNG, which the master then adds to a project like any other map.
 func _on_open_map_forge() -> void:
+	if not FeatureFlags.map_forge():
+		return
 	if _forge_window != null and is_instance_valid(_forge_window):
 		_forge_window.grab_focus()
 		return
