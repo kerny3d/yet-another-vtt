@@ -10,15 +10,19 @@ class_name MasterWindow
 ##     MapContainer: master MapView
 ##     SidePanel: RightPanelTabs (Audio/Grid/Calibration/Players) | PlayerPreview
 
-@onready var _fog_paint_btn: Button = $VBox/TopBar/FogPaintButton
-@onready var _fog_erase_btn: Button = $VBox/TopBar/FogEraseButton
-@onready var _fog_area_paint_btn: Button = $VBox/TopBar/FogAreaPaintButton
-@onready var _fog_area_erase_btn: Button = $VBox/TopBar/FogAreaEraseButton
+@onready var _app_icon: TextureRect = $VBox/TopBar/AppIcon
+@onready var _brush_btn: Button = $VBox/TopBar/ToolGroup/Tools/BrushButton
+@onready var _area_btn: Button = $VBox/TopBar/ToolGroup/Tools/AreaButton
+@onready var _cover_btn: Button = $VBox/TopBar/ModeGroup/Modes/CoverButton
+@onready var _reveal_btn: Button = $VBox/TopBar/ModeGroup/Modes/RevealButton
+@onready var _session_label: Label = $VBox/TopBar/SessionLabel
+@onready var _dirty_dot: Label = $VBox/TopBar/DirtyDot
+@onready var _players_see_option: OptionButton = $VBox/TopBar/PlayersSeeOption
 @onready var _ping_btn: Button = $VBox/TopBar/PingButton
 @onready var _add_map_btn: Button = $VBox/TopBar/AddMapButton
 @onready var _map_rows: VBoxContainer = $VBox/Workspace/LeftPanel/MapScroll/MapRows
 @onready var _map_list_label: Label = $VBox/Workspace/LeftPanel/MapListLabel
-@onready var _menu_bar: MenuBar = $VBox/MenuBar
+@onready var _menu_bar: MenuBar = $VBox/TopBar/MenuBar
 @onready var _top_bar: HBoxContainer = $VBox/TopBar
 @onready var _remove_map_btn: Button = $VBox/Workspace/LeftPanel/RemoveMapButton
 @onready var _workspace_split: HSplitContainer = $VBox/Workspace
@@ -48,7 +52,7 @@ class_name MasterWindow
 @onready var _enemy_list_vbox: VBoxContainer = $VBox/Workspace/InnerSplit/SidePanel/RightPanelTabs/Enemies/EnemyScroll/EnemyListVBox
 @onready var _player_list_vbox: VBoxContainer = $VBox/Workspace/InnerSplit/SidePanel/RightPanelTabs/Players/PlayerScrollContainer/PlayerListVBox
 @onready var _add_player_btn: Button = $VBox/Workspace/InnerSplit/SidePanel/RightPanelTabs/Players/AddPlayerButton
-@onready var _file_menu: PopupMenu = $VBox/MenuBar/FileMenu
+@onready var _file_menu: PopupMenu = $VBox/TopBar/MenuBar/FileMenu
 @onready var _map_file_dialog: FileDialog = $MapFileDialog
 @onready var _save_file_dialog: FileDialog = $SaveFileDialog
 @onready var _open_file_dialog: FileDialog = $OpenFileDialog
@@ -139,7 +143,7 @@ func _ready() -> void:
 	_working_dir = _resolve_working_dir()
 	_setup_theme()
 	_setup_layout()
-	_setup_fog_tool_buttons()
+	_setup_toolbar()
 	_setup_map_management()
 	_setup_grid_spinboxes()
 	_setup_calibration_panel()
@@ -321,6 +325,37 @@ func _setup_theme() -> void:
 
 	# Labels.
 	t.set_color("font_color", "Label", _TEXT)
+	t.set_type_variation("DimLabel", "Label")
+	t.set_color("font_color", "DimLabel", _TEXT_DIM)
+
+	# Toolbar (feature 022). Tools are quiet until armed: transparent at rest, a
+	# hover wash, the accent when active - which is what tells a mode you are IN
+	# apart from an action you DO. Segments group them on a sunken strip. The one
+	# primary action of the window is the only thing that is filled at rest.
+	t.set_type_variation("ToolButton", "Button")
+	var quiet := _flat(Color(0, 0, 0, 0), Color(0, 0, 0, 0), 0, 5)
+	t.set_stylebox("normal", "ToolButton", quiet)
+	t.set_stylebox("hover", "ToolButton", _flat(_PANEL_HI, _PANEL_HI, 0, 5))
+	t.set_stylebox("pressed", "ToolButton", _flat(_ACCENT, _ACCENT, 0, 5))
+	t.set_stylebox("hover_pressed", "ToolButton", _flat(_ACCENT.lightened(0.1), _ACCENT, 0, 5))
+	t.set_stylebox("focus", "ToolButton", StyleBoxEmpty.new())
+	t.set_color("font_color", "ToolButton", _TEXT_DIM)
+	t.set_color("icon_normal_color", "ToolButton", _TEXT_DIM)
+	t.set_color("icon_hover_color", "ToolButton", Color.WHITE)
+	t.set_color("icon_pressed_color", "ToolButton", Color.WHITE)
+	t.set_color("icon_hover_pressed_color", "ToolButton", Color.WHITE)
+	t.set_constant("icon_max_width", "ToolButton", 20)
+	t.set_type_variation("Segment", "PanelContainer")
+	var segment := _flat(_BG, _BORDER, 1, 7)
+	segment.set_content_margin_all(2)
+	t.set_stylebox("panel", "Segment", segment)
+	t.set_type_variation("PrimaryButton", "Button")
+	t.set_stylebox("normal", "PrimaryButton", _flat(_ACCENT, _ACCENT, 1, 5))
+	t.set_stylebox("hover", "PrimaryButton", _flat(_ACCENT.lightened(0.12), _ACCENT, 1, 5))
+	t.set_stylebox("pressed", "PrimaryButton", _flat(_ACCENT.darkened(0.12), _ACCENT, 1, 5))
+	t.set_color("font_color", "PrimaryButton", Color.WHITE)
+	t.set_color("icon_normal_color", "PrimaryButton", Color.WHITE)
+	t.set_constant("icon_max_width", "PrimaryButton", 16)
 
 	# Compact spacing.
 	t.set_constant("separation", "BoxContainer", _COMPACT_SEP)
@@ -331,37 +366,109 @@ func _setup_theme() -> void:
 
 # --- Fog tool buttons ---
 
-func _setup_fog_tool_buttons() -> void:
-	# Ping (feature 013) shares the same exclusive-toggle group as the fog tools:
-	# only one of them can be armed at a time. Align is no longer among them - it
-	# takes over the whole window instead, so it owns its own state.
-	var tool_btns := [_fog_paint_btn, _fog_erase_btn, _fog_area_paint_btn, _fog_area_erase_btn, _ping_btn]
-	for btn in tool_btns:
-		btn.toggled.connect(func(_on: bool) -> void: _sync_fog_tool())
+const ICON_DICE := preload("res://assets/ui/tabler/dice-5.svg")
+const ICON_BRUSH := preload("res://assets/ui/tabler/brush.svg")
+const ICON_AREA := preload("res://assets/ui/tabler/square-dashed.svg")
+const ICON_PING := preload("res://assets/ui/tabler/target.svg")
+const ICON_EYE := preload("res://assets/ui/tabler/eye.svg")
+const ICON_PLUS := preload("res://assets/ui/tabler/plus.svg")
 
-func _sync_fog_tool() -> void:
+## Fog is a tool plus a mode (see FogToolModel); ping is armed on its own. At
+## most one of brush, area and ping is armed; with none, clicks drag tokens.
+var _fog_tool: FogToolModel.Tool = FogToolModel.Tool.NONE
+var _fog_mode: FogToolModel.Mode = FogToolModel.Mode.COVER
+var _ping_armed := false
+
+func _setup_toolbar() -> void:
+	_app_icon.texture = ICON_DICE
+	_app_icon.modulate = _ACCENT
+	_brush_btn.icon = ICON_BRUSH
+	_brush_btn.tooltip_text = "Pennello sulla nebbia\nP copre, E rivela - tieni Alt per invertire"
+	_area_btn.icon = ICON_AREA
+	_area_btn.tooltip_text = "Area sulla nebbia\nA copre, R rivela - tieni Alt per invertire"
+	_ping_btn.icon = ICON_PING
+	_ping_btn.tooltip_text = "Ping: indica un punto ai giocatori"
+	_add_map_btn.icon = ICON_PLUS
+	_add_map_btn.tooltip_text = "Aggiungi una mappa da un'immagine"
+	_cover_btn.tooltip_text = "Gli strumenti coprono con la nebbia"
+	_reveal_btn.tooltip_text = "Gli strumenti rivelano sotto la nebbia"
+	_dirty_dot.add_theme_color_override("font_color", Color("e2a33c"))
+
+	_brush_btn.toggled.connect(func(on: bool) -> void:
+		_select_tool(FogToolModel.Tool.BRUSH if on else FogToolModel.Tool.NONE, false))
+	_area_btn.toggled.connect(func(on: bool) -> void:
+		_select_tool(FogToolModel.Tool.AREA if on else FogToolModel.Tool.NONE, false))
+	_ping_btn.toggled.connect(func(on: bool) -> void:
+		_select_tool(FogToolModel.Tool.NONE, on))
+	# The mode is a radio: one of the two is always chosen.
+	_cover_btn.toggled.connect(func(_on: bool) -> void: _set_fog_mode(FogToolModel.Mode.COVER))
+	_reveal_btn.toggled.connect(func(_on: bool) -> void: _set_fog_mode(FogToolModel.Mode.REVEAL))
+	_players_see_option.item_selected.connect(func(index: int) -> void:
+		Session.set_player_map(_players_see_option.get_item_id(index)))
+
+	Session.dirty_changed.connect(func(_dirty: bool) -> void: _update_session_label())
+	Session.project_saved.connect(func(_path: String) -> void: _update_session_label())
+	Session.project_loaded.connect(_update_session_label)
+	Session.project_cleared.connect(_update_session_label)
+	_update_session_label()
+
+func _select_tool(tool: FogToolModel.Tool, ping: bool) -> void:
+	_fog_tool = tool
+	_ping_armed = ping
+	_brush_btn.set_pressed_no_signal(tool == FogToolModel.Tool.BRUSH)
+	_area_btn.set_pressed_no_signal(tool == FogToolModel.Tool.AREA)
+	_ping_btn.set_pressed_no_signal(ping)
+	_apply_fog_tool()
+
+func _set_fog_mode(mode: FogToolModel.Mode) -> void:
+	_fog_mode = mode
+	_cover_btn.set_pressed_no_signal(mode == FogToolModel.Mode.COVER)
+	_reveal_btn.set_pressed_no_signal(mode == FogToolModel.Mode.REVEAL)
+	_apply_fog_tool()
+
+func _apply_fog_tool() -> void:
 	if _align_map_index >= 0:
 		return  # Aligning owns the view; no tool may arm itself underneath it.
-	var active_btn: Button = null
-	for btn in [_fog_paint_btn, _fog_erase_btn, _fog_area_paint_btn, _fog_area_erase_btn, _ping_btn]:
-		if btn.button_pressed:
-			if active_btn != null:
-				active_btn.set_pressed_no_signal(false)
-			active_btn = btn
+	_master_map_view.ping_mode = _ping_armed
+	_master_map_view.active_fog_tool = FogToolModel.resolve(_fog_tool, _fog_mode)
 
-	# Ping is mutually exclusive with the fog tools.
-	_master_map_view.ping_mode = active_btn == _ping_btn
-
-	if active_btn == _fog_paint_btn:
-		_master_map_view.active_fog_tool = MapView.FogTool.PAINT_SINGLE
-	elif active_btn == _fog_erase_btn:
-		_master_map_view.active_fog_tool = MapView.FogTool.ERASE_SINGLE
-	elif active_btn == _fog_area_paint_btn:
-		_master_map_view.active_fog_tool = MapView.FogTool.PAINT_AREA
-	elif active_btn == _fog_area_erase_btn:
-		_master_map_view.active_fog_tool = MapView.FogTool.ERASE_AREA
+## The old toolbar's single-key shortcuts, now each a tool and a mode. Pressing
+## the one already in effect disarms it, as toggling the old button did. Keys
+## typed into a text field never get here, so naming a player is safe.
+func _unhandled_key_input(event: InputEvent) -> void:
+	var key := event as InputEventKey
+	if key == null or not key.pressed or key.echo or _align_map_index >= 0:
+		return
+	if key.ctrl_pressed or key.alt_pressed or key.meta_pressed or key.shift_pressed:
+		return
+	var choice := FogToolModel.shortcut(key.physical_keycode)
+	if choice.is_empty():
+		return
+	if _fog_tool == choice[0] and _fog_mode == choice[1] and not _ping_armed:
+		_select_tool(FogToolModel.Tool.NONE, false)
 	else:
-		_master_map_view.active_fog_tool = MapView.FogTool.NONE
+		_set_fog_mode(choice[1])
+		_select_tool(choice[0], false)
+	accept_event()
+
+func _update_session_label() -> void:
+	var name := Session.project_path.get_file().get_basename() if Session.project_path != "" else "Nuovo progetto"
+	_session_label.text = name
+	_session_label.tooltip_text = Session.project_path if Session.project_path != "" else "Non ancora salvato"
+	_dirty_dot.visible = Session.is_dirty
+
+## The "players see" picker mirrors the eye in the map rows, for when the master
+## is looking at the map rather than the list.
+func _rebuild_players_see() -> void:
+	_players_see_option.clear()
+	for i in Session.maps.size():
+		_players_see_option.add_icon_item(ICON_EYE, Session.maps[i].name, i)
+	if Session.maps.is_empty():
+		_players_see_option.add_item("Nessuna mappa")
+		_players_see_option.disabled = true
+		return
+	_players_see_option.disabled = _align_map_index >= 0
+	_players_see_option.select(Session.player_map_index if Session.player_map_index >= 0 else -1)
 
 # --- Map management ---
 
@@ -486,6 +593,7 @@ func _rebuild_map_rows() -> void:
 		child.queue_free()
 	for index in Session.maps.size():
 		_map_rows.add_child(_make_map_row(index, Session.maps[index]))
+	_rebuild_players_see()
 	_map_list_label.text = "Maps - ALLINEAMENTO" if _align_map_index >= 0 else "Maps"
 
 ## The row the master is editing is marked by the ROW, not by the name button:
@@ -590,8 +698,7 @@ func _set_align_mode(active: bool, map_index: int) -> void:
 		if Session.master_map_index != map_index:
 			Session.switch_master_map(map_index)
 		_align_map_index = map_index
-		for btn in [_fog_paint_btn, _fog_erase_btn, _fog_area_paint_btn, _fog_area_erase_btn, _ping_btn]:
-			btn.set_pressed_no_signal(false)
+		_select_tool(FogToolModel.Tool.NONE, false)
 		_master_map_view.active_fog_tool = MapView.FogTool.NONE
 		_master_map_view.ping_mode = false
 	else:
