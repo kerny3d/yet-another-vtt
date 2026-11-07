@@ -71,7 +71,11 @@ var map_size_px: Vector2:
 # The token currently being dragged on the master editing view (player or enemy).
 var _dragging_token: TokenNode = null
 var _drag_offset: Vector2 = Vector2.ZERO
-var _drag_start_cell: Vector2i = Vector2i(-1, -1)
+var _drag_start_cell: Vector2i = Vector2i.ZERO
+## Whether _drag_start_cell holds a real cell. A flag rather than a (-1, -1)
+## sentinel: with the global grid a map can start at negative cells, and a
+## token standing on (-1, -1) would not snap back after an invalid drop.
+var _has_drag_start := false
 
 var _area_drag_active: bool = false
 var _area_drag_start_cell: Vector2i = Vector2i.ZERO
@@ -271,7 +275,7 @@ func _on_player_removed(player: PlayerData) -> void:
 	if _dragging_token and _dragging_token.data == player:
 		_dragging_token = null
 		_drag_offset = Vector2.ZERO
-		_drag_start_cell = Vector2i(-1, -1)
+		_has_drag_start = false
 	for child in _token_layer.get_children():
 		var t := child as TokenNode
 		if t and t.data == player:
@@ -741,8 +745,10 @@ func _handle_left_press(global_pos: Vector2) -> void:
 			# Record start cell for snap-back on invalid drop.
 			if t.is_enemy():
 				_drag_start_cell = t.enemy.cell
+				_has_drag_start = true
 			else:
-				_drag_start_cell = t.data.positions.get(map_id, Vector2i(-1, -1))
+				_has_drag_start = t.data.positions.has(map_id)
+				_drag_start_cell = t.data.positions.get(map_id, Vector2i.ZERO)
 			return
 
 func _handle_left_drag(global_pos: Vector2) -> void:
@@ -821,9 +827,9 @@ func _handle_left_release() -> void:
 			Session.move_enemy(t.enemy, target_cell)
 		else:
 			Session.move_player(t.data, map_id, target_cell)
-	elif _drag_start_cell != Vector2i(-1, -1):
+	elif _has_drag_start:
 		# Snap back to original cell.
 		t.move_to_cell(_drag_start_cell, int(GRID_CELL_UNIT), Vector2.ZERO, size)
 	_dragging_token = null
 	_drag_offset = Vector2.ZERO
-	_drag_start_cell = Vector2i(-1, -1)
+	_has_drag_start = false
