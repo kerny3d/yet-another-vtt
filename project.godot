@@ -32,3 +32,7 @@ window/subwindows/embed_subwindows=false
 [rendering]
 
 rendering_device/driver.windows="d3d12"
+
+[vtt]
+
+features/map_forge=false
