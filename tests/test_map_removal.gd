@@ -92,3 +92,18 @@ func test_removing_a_map_drops_player_positions_on_it() -> void:
 	for p in Session.players:
 		check(not p.positions.has(removed_id),
 			"%s non deve conservare una posizione su una mappa che non esiste piu'" % p.player_name)
+
+# --- A view that has left the tree -------------------------------------------
+
+func test_a_view_outside_the_tree_ignores_screen_changes() -> void:
+	# On quit the player window is torn down while screen notifications are
+	# still arriving; its MapView has no viewport any more and must not touch it.
+	load_fixture()
+	var player := make_view(FogLayer.RenderMode.PLAYER)
+	Session.set_player_map(0)
+	await frame()
+	host.remove_child(player)
+	Session.set_player_screen_metrics(42.0, true)
+	Session.set_player_pan(Vector2(0.3, 0.6))
+	Session.set_player_zoom(1.5)
+	check(true, "nessun errore a runtime deve essere stato sollevato (lo verifica il runner)")

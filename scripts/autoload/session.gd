@@ -34,6 +34,8 @@ signal player_physical_scale_changed(ppcm: float, calibrated: bool)
 signal calibration_reference_toggled(visible: bool)
 signal calibration_reference_scale_changed(ppcm: float)
 signal project_saved(path: String)
+## The unsaved-changes state flipped (feature 022: the toolbar's dot).
+signal dirty_changed(dirty: bool)
 signal project_loaded()
 signal project_cleared()
 
@@ -64,7 +66,7 @@ func new_project() -> void:
 	master_map_index = -1
 	player_map_index = -1
 	project_path = ""
-	is_dirty = false
+	_mark_clean()
 	player_zoom_factor = 1.0
 	player_view_center = Vector2(0.5, 0.5)
 	player_zoom_changed.emit(1.0)
@@ -83,7 +85,7 @@ func save_project(path: String) -> String:
 		push_error("Session.save_project: %s" % err)
 		return err
 	project_path = path
-	is_dirty = false
+	_mark_clean()
 	project_saved.emit(path)
 	return ""
 
@@ -97,12 +99,23 @@ func load_project(path: String) -> String:
 		push_error("Session.load_project: %s" % err)
 		return err
 	project_path = path
-	is_dirty = false
+	_mark_clean()
 	project_loaded.emit()
 	return ""
 
+## Announced only when the state flips, not on every edit: painting fog marks
+## the project dirty once per cell, and the toolbar only cares about the change.
 func mark_dirty() -> void:
+	if is_dirty:
+		return
 	is_dirty = true
+	dirty_changed.emit(true)
+
+func _mark_clean() -> void:
+	if not is_dirty:
+		return
+	is_dirty = false
+	dirty_changed.emit(false)
 
 # --- Map management ---
 

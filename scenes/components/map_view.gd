@@ -39,6 +39,10 @@ enum FogTool { NONE, PAINT_SINGLE, ERASE_SINGLE, PAINT_AREA, ERASE_AREA }
 @onready var _ping_layer: Node2D = $PingLayer
 
 var active_fog_tool: FogTool = FogTool.NONE
+## The fog action of the stroke in progress: active_fog_tool, or its opposite
+## when Alt was held as the stroke began (feature 022). Fixed for the whole
+## stroke, so letting go of Alt half way does not flip it mid-drag.
+var _stroke_tool: FogTool = FogTool.NONE
 
 ## Feature 013: when true (master Ping tool active), a left-click pings instead of
 ## dragging tokens or painting fog.
@@ -206,6 +210,8 @@ func _load_map(map: MapData) -> void:
 	_clear_pings()
 
 func _clamp_pan() -> void:
+	if not is_inside_tree():
+		return  # Torn down (e.g. the player window closing): no viewport to frame against.
 	if _map_size_px == Vector2.ZERO:
 		return
 	var vp := Vector2(get_viewport().size)
@@ -491,7 +497,7 @@ func _draw_area_drag() -> void:
 		(max(_area_drag_start_cell.y, _area_drag_end_cell.y) + 1) * GRID_CELL_UNIT
 	)
 	var rect := Rect2(tl, br - tl)
-	var is_erase := active_fog_tool == FogTool.ERASE_AREA
+	var is_erase := _stroke_tool == FogTool.ERASE_AREA
 	var color := Color(0.2, 0.6, 1.0, 0.35) if not is_erase else Color(1.0, 0.4, 0.2, 0.35)
 	_area_drag_overlay.draw_rect(rect, color)
 	_area_drag_overlay.draw_rect(rect, Color(color.r, color.g, color.b, 0.9), false, 2.0)
@@ -517,6 +523,8 @@ func _view_rotation_rad() -> float:
 
 ## Viewport size mapped into map axes: swapped at 90°/270°, unchanged at 0°/180°.
 func _oriented_viewport_size() -> Vector2:
+	if not is_inside_tree():
+		return Vector2.ZERO
 	var vp := Vector2(get_viewport().size)
 	var quarter := 0
 	var map := _current_map()
@@ -527,6 +535,8 @@ func _oriented_viewport_size() -> Vector2:
 	return vp
 
 func fit_to_viewport() -> void:
+	if not is_inside_tree():
+		return  # Torn down (e.g. the player window closing): no viewport to frame against.
 	if _map_size_px == Vector2.ZERO:
 		return
 	var vp := _oriented_viewport_size()
@@ -570,6 +580,8 @@ func _render_combat() -> void:
 ## Frame the same map rectangle the players currently see (their on-screen size
 ## divided by the combat physical scale), fitted into this preview viewport.
 func apply_preview_framing() -> void:
+	if not is_inside_tree():
+		return  # Torn down (e.g. the player window closing): no viewport to frame against.
 	if _map_size_px == Vector2.ZERO:
 		return
 	var ppcm := Session.player_physical_ppcm
@@ -593,6 +605,8 @@ func apply_preview_framing() -> void:
 ## center, accounting for the view rotation. Clamps the center so the map still
 ## covers the viewport where it is larger than the visible region.
 func apply_player_pan(norm_center: Vector2) -> void:
+	if not is_inside_tree():
+		return  # Torn down (e.g. the player window closing): no viewport to frame against.
 	if _map_size_px == Vector2.ZERO or scale.x <= 0.0:
 		return
 	var theta := _view_rotation_rad()
@@ -713,7 +727,8 @@ func _handle_left_press(global_pos: Vector2) -> void:
 			Session.ping(_current_map_index, (local_pos - _map_origin) / _map_size_px)
 		return
 
-	match active_fog_tool:
+	_stroke_tool = FogToolModel.inverted(active_fog_tool) if Input.is_key_pressed(KEY_ALT) else active_fog_tool
+	match _stroke_tool:
 		FogTool.PAINT_AREA, FogTool.ERASE_AREA:
 			if _map_size_px != Vector2.ZERO:
 				_area_drag_active = true
@@ -762,7 +777,7 @@ func _handle_left_drag(global_pos: Vector2) -> void:
 		_rebuild_grid()
 		return
 
-	match active_fog_tool:
+	match _stroke_tool:
 		FogTool.PAINT_AREA, FogTool.ERASE_AREA:
 			if _area_drag_active:
 				_area_drag_end_cell = _fog_cell_at(local_pos)
@@ -788,7 +803,7 @@ func _handle_left_release() -> void:
 			Session.set_map_alignment(_current_map_index, aligned.map_scale, _map_origin)
 		return
 
-	match active_fog_tool:
+	match _stroke_tool:
 		FogTool.PAINT_AREA, FogTool.ERASE_AREA:
 			if _area_drag_active and _current_map_index >= 0:
 				var tl := Vector2i(
@@ -799,7 +814,7 @@ func _handle_left_release() -> void:
 					max(_area_drag_start_cell.x, _area_drag_end_cell.x),
 					max(_area_drag_start_cell.y, _area_drag_end_cell.y)
 				)
-				var hidden := active_fog_tool == FogTool.PAINT_AREA
+				var hidden := _stroke_tool == FogTool.PAINT_AREA
 				Session.paint_fog_rect(_current_map_index, tl, br, hidden)
 			_area_drag_active = false
 			_area_drag_overlay.queue_redraw()

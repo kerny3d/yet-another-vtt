@@ -4,18 +4,6 @@
 [ext_resource type="PackedScene" path="res://scenes/components/map_view.tscn" id="3"]
 [ext_resource type="PackedScene" path="res://scenes/components/audio_panel.tscn" id="4"]
 
-[sub_resource type="Shortcut" id="ShortcutPaintSingle"]
-events = [Object(InputEventKey,"resource_local_to_scene":false,"resource_name":"","device":-1,"window_id":0,"alt_pressed":false,"shift_pressed":false,"ctrl_pressed":false,"meta_pressed":false,"pressed":false,"keycode":0,"physical_keycode":80,"key_label":0,"unicode":112,"location":0,"echo":false,"script":null)]
-
-[sub_resource type="Shortcut" id="ShortcutEraseSingle"]
-events = [Object(InputEventKey,"resource_local_to_scene":false,"resource_name":"","device":-1,"window_id":0,"alt_pressed":false,"shift_pressed":false,"ctrl_pressed":false,"meta_pressed":false,"pressed":false,"keycode":0,"physical_keycode":69,"key_label":0,"unicode":101,"location":0,"echo":false,"script":null)]
-
-[sub_resource type="Shortcut" id="ShortcutPaintArea"]
-events = [Object(InputEventKey,"resource_local_to_scene":false,"resource_name":"","device":-1,"window_id":0,"alt_pressed":false,"shift_pressed":false,"ctrl_pressed":false,"meta_pressed":false,"pressed":false,"keycode":0,"physical_keycode":65,"key_label":0,"unicode":97,"location":0,"echo":false,"script":null)]
-
-[sub_resource type="Shortcut" id="ShortcutEraseArea"]
-events = [Object(InputEventKey,"resource_local_to_scene":false,"resource_name":"","device":-1,"window_id":0,"alt_pressed":false,"shift_pressed":false,"ctrl_pressed":false,"meta_pressed":false,"pressed":false,"keycode":0,"physical_keycode":82,"key_label":0,"unicode":114,"location":0,"echo":false,"script":null)]
-
 [node name="MasterWindow" type="Control"]
 layout_mode = 3
 anchors_preset = 15
@@ -29,10 +17,26 @@ anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
 
-[node name="MenuBar" type="MenuBar" parent="VBox"]
+[node name="TopBar" type="HBoxContainer" parent="VBox"]
 layout_mode = 2
+custom_minimum_size = Vector2(0, 40)
 
-[node name="FileMenu" type="PopupMenu" parent="VBox/MenuBar"]
+[node name="AppIcon" type="TextureRect" parent="VBox/TopBar"]
+layout_mode = 2
+custom_minimum_size = Vector2(22, 22)
+expand_mode = 1
+stretch_mode = 5
+
+[node name="AppTitle" type="Label" parent="VBox/TopBar"]
+layout_mode = 2
+text = "Godot VTT"
+
+[node name="MenuBar" type="MenuBar" parent="VBox/TopBar"]
+layout_mode = 2
+size_flags_vertical = 4
+flat = true
+
+[node name="FileMenu" type="PopupMenu" parent="VBox/TopBar/MenuBar"]
 title = "File"
 item_count = 8
 item_0/text = "New"
@@ -52,42 +56,78 @@ item_6/id = 7
 item_7/text = "Exit"
 item_7/id = 4
 
-[node name="TopBar" type="HBoxContainer" parent="VBox"]
+[node name="ToolsSeparator" type="VSeparator" parent="VBox/TopBar"]
 layout_mode = 2
-custom_minimum_size = Vector2(0, 36)
 
-[node name="FogPaintButton" type="Button" parent="VBox/TopBar"]
+[node name="ToolGroup" type="PanelContainer" parent="VBox/TopBar"]
 layout_mode = 2
-text = "Paint [P]"
-toggle_mode = true
-shortcut = SubResource("ShortcutPaintSingle")
+size_flags_vertical = 4
+theme_type_variation = &"Segment"
 
-[node name="FogEraseButton" type="Button" parent="VBox/TopBar"]
+[node name="Tools" type="HBoxContainer" parent="VBox/TopBar/ToolGroup"]
 layout_mode = 2
-text = "Erase [E]"
-toggle_mode = true
-shortcut = SubResource("ShortcutEraseSingle")
 
-[node name="FogAreaPaintButton" type="Button" parent="VBox/TopBar"]
+[node name="BrushButton" type="Button" parent="VBox/TopBar/ToolGroup/Tools"]
 layout_mode = 2
-text = "Area Paint [A]"
+theme_type_variation = &"ToolButton"
 toggle_mode = true
-shortcut = SubResource("ShortcutPaintArea")
 
-[node name="FogAreaEraseButton" type="Button" parent="VBox/TopBar"]
+[node name="AreaButton" type="Button" parent="VBox/TopBar/ToolGroup/Tools"]
 layout_mode = 2
-text = "Area Erase [R]"
+theme_type_variation = &"ToolButton"
 toggle_mode = true
-shortcut = SubResource("ShortcutEraseArea")
+
+[node name="ModeGroup" type="PanelContainer" parent="VBox/TopBar"]
+layout_mode = 2
+size_flags_vertical = 4
+theme_type_variation = &"Segment"
+
+[node name="Modes" type="HBoxContainer" parent="VBox/TopBar/ModeGroup"]
+layout_mode = 2
+
+[node name="CoverButton" type="Button" parent="VBox/TopBar/ModeGroup/Modes"]
+layout_mode = 2
+theme_type_variation = &"ToolButton"
+toggle_mode = true
+button_pressed = true
+text = "Copri"
+
+[node name="RevealButton" type="Button" parent="VBox/TopBar/ModeGroup/Modes"]
+layout_mode = 2
+theme_type_variation = &"ToolButton"
+toggle_mode = true
+text = "Rivela"
 
 [node name="PingButton" type="Button" parent="VBox/TopBar"]
 layout_mode = 2
-text = "Ping"
+size_flags_vertical = 4
+theme_type_variation = &"ToolButton"
 toggle_mode = true
+
+[node name="Spacer" type="Control" parent="VBox/TopBar"]
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="SessionLabel" type="Label" parent="VBox/TopBar"]
+layout_mode = 2
+theme_type_variation = &"DimLabel"
+
+[node name="DirtyDot" type="Label" parent="VBox/TopBar"]
+layout_mode = 2
+tooltip_text = "Modifiche non salvate"
+mouse_filter = 0
+text = "●"
+
+[node name="PlayersSeeOption" type="OptionButton" parent="VBox/TopBar"]
+layout_mode = 2
+size_flags_vertical = 4
+tooltip_text = "Mappa mostrata ai giocatori"
 
 [node name="AddMapButton" type="Button" parent="VBox/TopBar"]
 layout_mode = 2
-text = "+ Map"
+size_flags_vertical = 4
+theme_type_variation = &"PrimaryButton"
+text = "Mappa"
 
 [node name="MapFileDialog" type="FileDialog" parent="."]
 access = 2
