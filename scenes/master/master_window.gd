@@ -403,7 +403,9 @@ func _on_map_removed(_index: int) -> void:
 	_rebuild_map_rows()
 
 func _on_master_map_switched(_index: int, map: MapData) -> void:
-	_sync_grid_spinboxes_to_map(map)
+	# null when the last map has just been removed.
+	if map != null:
+		_sync_grid_spinboxes_to_map(map)
 	_update_place_buttons()
 	_rebuild_enemy_list()
 	_rebuild_map_rows()
@@ -1207,14 +1209,14 @@ func _on_save_path_selected(path: String) -> void:
 	_do_save(path)
 
 func _on_open_path_selected(path: String) -> void:
-	Session.load_project(path)
-	if Session.project_path == "":
-		_show_error("Failed to load project. Check the console for details.")
+	var err := Session.load_project(path)
+	if err != "":
+		_show_error("Impossibile aprire '%s'.\n\n%s" % [path.get_file(), err])
 
 func _do_save(path: String) -> void:
-	Session.save_project(path)
-	if Session.is_dirty:
-		_show_error("Failed to save project. Check the console for details.")
+	var err := Session.save_project(path)
+	if err != "":
+		_show_error("Salvataggio non riuscito: il file precedente non e' stato toccato.\n\n%s" % err)
 
 func _confirm_discard_changes(on_confirmed: Callable) -> void:
 	if not Session.is_dirty:

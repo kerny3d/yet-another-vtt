@@ -130,3 +130,15 @@ func test_master_map_is_remembered_on_reopen() -> void:
 	Session.new_project()
 	ProjectFile.load_file(out, Session)
 	check_eq(Session.master_map_index, 1, "il progetto deve riaprirsi sulla mappa che il master stava usando")
+
+func test_c3_saving_over_an_existing_file_replaces_it_cleanly() -> void:
+	# The everyday Ctrl+S: the atomic save must still replace the file, and must
+	# not leave its temporary or backup copy behind.
+	load_fixture()
+	var out := work_path("ctrl_s.yavtt")
+	check_eq(ProjectFile.save(out, Session), "", "il primo salvataggio deve riuscire")
+	Session.maps[0].name = "Rinominata"
+	check_eq(ProjectFile.save(out, Session), "", "salvare sopra il file esistente deve riuscire")
+	check_eq(load_detached(out).maps[0].name, "Rinominata", "il file deve contenere la versione nuova")
+	check(not FileAccess.file_exists(out + ".tmp"), "non deve restare il file .tmp")
+	check(not FileAccess.file_exists(out + ".bak"), "non deve restare il file .bak")
