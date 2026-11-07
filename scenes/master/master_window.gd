@@ -620,6 +620,9 @@ func _set_branch_enabled(node: Node, enabled: bool) -> void:
 
 func _on_project_cleared() -> void:
 	_rebuild_map_rows()
+	# Session.audio_tracks has just been emptied: drop its players and rows,
+	# which otherwise stayed on screen and could still be started.
+	_rebuild_audio()
 	_player_rows.clear()
 	for child in _player_list_vbox.get_children():
 		child.queue_free()
@@ -763,7 +766,7 @@ func _on_add_enemy_pressed() -> void:
 	var enemy := Session.add_enemy(mi, enemy_name, _enemy_color_btn.color,
 		int(_enemy_size_spin.value), _new_enemy_icon)
 	if enemy:
-		Session.move_enemy(enemy, _find_first_free_cell(Session.maps[mi]))
+		Session.move_enemy(enemy, _free_cell_or_corner(mi, enemy.size, enemy))
 	_enemy_name_edit.text = ""
 
 func _rebuild_enemy_list() -> void:
@@ -808,7 +811,7 @@ func _make_enemy_row(enemy: EnemyData, map_index: int) -> Control:
 	var place_btn := Button.new()
 	place_btn.text = "Place"
 	place_btn.pressed.connect(func() -> void:
-		Session.move_enemy(enemy, _find_first_free_cell(Session.maps[map_index])))
+		Session.move_enemy(enemy, _free_cell_or_corner(map_index, enemy.size, enemy)))
 	row.add_child(place_btn)
 
 	var clone_btn := Button.new()
@@ -816,8 +819,8 @@ func _make_enemy_row(enemy: EnemyData, map_index: int) -> Control:
 	clone_btn.pressed.connect(func() -> void:
 		var clone := Session.clone_enemy(map_index, enemy)
 		if clone:
-			var cell := _free_cell_for_size(map_index, clone.size)
-			if cell != Vector2i(-1, -1):
+			var cell: Variant = _free_cell(map_index, clone.size, clone)
+			if cell != null:
 				Session.move_enemy(clone, cell))
 	row.add_child(clone_btn)
 
@@ -885,7 +888,7 @@ func _on_player_name_confirmed() -> void:
 	# Auto-place on current master map.
 	var map := Session.current_map()
 	if map != null:
-		var cell := _find_first_free_cell(map)
+		var cell := _free_cell_or_corner(Session.master_map_index, 1, player)
 		player.positions[map.map_id] = cell
 	Session.add_player(player)
 
@@ -995,7 +998,7 @@ func _on_place_on_map(player: PlayerData) -> void:
 	var map := Session.current_map()
 	if map == null:
 		return
-	var cell := _find_first_free_cell(map)
+	var cell := _free_cell_or_corner(Session.master_map_index, 1, player)
 	Session.move_player(player, map.map_id, cell)
 	_update_place_button_for(player)
 
@@ -1024,43 +1027,28 @@ func _update_place_button_for(player: PlayerData) -> void:
 		return
 	place_btn.visible = not player.positions.has(map.map_id)
 
-## First top-left cell whose N×N footprint fits the map bounds and is not already
-## another enemy's cell (feature 015); Vector2i(-1, -1) if none — caller keeps the
-## source cell (overlap is allowed, this just avoids exact stacking).
-func _free_cell_for_size(map_index: int, size: int) -> Vector2i:
+## Where to put a token automatically on a map: the first spot its whole
+## footprint fits without touching anyone (see TokenPlacement). Returns null
+## when there is no room. Bounds come from the map image as the master view
+## shows it, falling back to a small patch at the origin with no image loaded.
+func _free_cell(map_index: int, size: int, placing: Object = null) -> Variant:
 	if map_index < 0 or map_index >= Session.maps.size():
-		return Vector2i(-1, -1)
+		return null
 	var map := Session.maps[map_index]
-	# Feature 017: the map image defines the placeable cells.
-	var bounds := _master_map_view.map_cell_rect()
-	if bounds.size.x < size or bounds.size.y < size:
-		return Vector2i(-1, -1)
-	var occupied: Dictionary = {}
-	for e in map.enemies:
-		occupied[e.cell] = true
-	for r in range(bounds.position.y, bounds.position.y + bounds.size.y - size + 1):
-		for c in range(bounds.position.x, bounds.position.x + bounds.size.x - size + 1):
-			var cell := Vector2i(c, r)
-			if not occupied.has(cell):
-				return cell
-	return Vector2i(-1, -1)
-
-func _find_first_free_cell(map: MapData) -> Vector2i:
-	var occupied: Dictionary = {}
-	for p in Session.players:
-		if p.positions.has(map.map_id):
-			occupied[p.positions[map.map_id]] = true
-	# Feature 017: search the cells the image covers; fall back to a small patch at
-	# the origin when no map image is loaded yet.
 	var bounds := _master_map_view.map_cell_rect()
 	if bounds.size == Vector2i.ZERO:
 		bounds = Rect2i(Vector2i.ZERO, Vector2i(20, 20))
-	for r in range(bounds.position.y, bounds.position.y + bounds.size.y):
-		for c in range(bounds.position.x, bounds.position.x + bounds.size.x):
-			var cell := Vector2i(c, r)
-			if not occupied.has(cell):
-				return cell
-	return bounds.position
+	return TokenPlacement.first_free_cell(bounds, size,
+		TokenPlacement.occupied_cells(map, Session.players, placing))
+
+## Same, but always answers: with no room left the token goes to the map's
+## first cell rather than nowhere, so it can at least be seen and dragged.
+func _free_cell_or_corner(map_index: int, size: int, placing: Object = null) -> Vector2i:
+	var cell: Variant = _free_cell(map_index, size, placing)
+	if cell != null:
+		return cell
+	var bounds := _master_map_view.map_cell_rect()
+	return bounds.position if bounds.size != Vector2i.ZERO else Vector2i.ZERO
 
 # --- Player window ---
 
@@ -1124,6 +1112,7 @@ func _setup_file_menu() -> void:
 	_file_menu.set_item_accelerator(2, KEY_MASK_CTRL | KEY_S)
 	_file_menu.set_item_accelerator(3, KEY_MASK_CTRL | KEY_S | KEY_MASK_SHIFT)
 	_file_menu.id_pressed.connect(_on_file_menu_id_pressed)
+	_discard_dialog.confirmed.connect(_execute_discard)
 	_save_file_dialog.file_selected.connect(_on_save_path_selected)
 	_open_file_dialog.file_selected.connect(_on_open_path_selected)
 	_uvtt_file_dialog.file_selected.connect(_on_uvtt_path_selected)
@@ -1184,7 +1173,12 @@ func _close_map_forge() -> void:
 	_forge_window = null
 
 func _on_file_new() -> void:
-	_confirm_discard_changes(Session.new_project)
+	_confirm_discard_changes(func() -> void:
+		Session.new_project()
+		# A new project starts with the audio folder's tracks, as the app does at
+		# launch - not with an empty mixer.
+		_load_audio_folder()
+		_rebuild_audio())
 
 func _on_file_open() -> void:
 	_confirm_discard_changes(func() -> void: _open_file_dialog.popup_centered())
@@ -1222,8 +1216,10 @@ func _confirm_discard_changes(on_confirmed: Callable) -> void:
 	if not Session.is_dirty:
 		on_confirmed.call()
 		return
+	# The handler is connected once, in _setup_file_menu. A one-shot connection
+	# made here survived a cancelled dialog, and the next request then failed
+	# with "already connected".
 	_on_discard_confirmed = on_confirmed
-	_discard_dialog.confirmed.connect(_execute_discard, CONNECT_ONE_SHOT)
 	_discard_dialog.popup_centered()
 
 func _execute_discard() -> void:
@@ -1240,10 +1236,7 @@ func _show_message(title: String, message: String) -> void:
 # --- Audio ---
 
 func _setup_audio() -> void:
-	if Session.audio_tracks.is_empty():
-		_ensure_audio_dir()
-		Session.audio_tracks = AudioTrackData.make_from_directory(
-				_working_dir.path_join("audio"))
+	_load_audio_folder()
 	# Connected once here: _rebuild_audio runs on every add, remove and load, and
 	# reconnecting from there hit "already connected" on every call after the first.
 	_audio_panel.track_toggled.connect(_on_track_toggled)
@@ -1254,6 +1247,12 @@ func _setup_audio() -> void:
 		_audio_track_file_dialog.current_dir = _working_dir.path_join("audio")
 		_audio_track_file_dialog.popup_centered())
 	_audio_track_file_dialog.file_selected.connect(_on_audio_track_selected)
+
+func _load_audio_folder() -> void:
+	if Session.audio_tracks.is_empty():
+		_ensure_audio_dir()
+		Session.audio_tracks = AudioTrackData.make_from_directory(
+				_working_dir.path_join("audio"))
 
 func _on_audio_track_selected(path: String) -> void:
 	var track := AudioTrackData.new()
