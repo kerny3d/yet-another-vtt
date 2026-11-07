@@ -72,23 +72,34 @@ func new_project() -> void:
 	player_map_changed.emit(-1, null)
 	project_cleared.emit()
 
-func save_project(path: String) -> void:
+## Save the project. Returns "" on success, otherwise the reason it failed.
+##
+## The reason is returned rather than only logged: callers used to infer success
+## from is_dirty, which an unmodified project never sets - so a save that failed
+## on a project nobody had touched was never reported at all.
+func save_project(path: String) -> String:
 	var err := ProjectFile.save(path, self)
 	if err != "":
 		push_error("Session.save_project: %s" % err)
-		return
+		return err
 	project_path = path
 	is_dirty = false
 	project_saved.emit(path)
+	return ""
 
-func load_project(path: String) -> void:
+## Open a project. Returns "" on success, otherwise the reason it failed, in
+## which case the project that was open stays open. Callers used to infer
+## failure from project_path being empty - which it is not when another project
+## was already open, so a failed open went unreported.
+func load_project(path: String) -> String:
 	var err := ProjectFile.load_file(path, self)
 	if err != "":
 		push_error("Session.load_project: %s" % err)
-		return
+		return err
 	project_path = path
 	is_dirty = false
 	project_loaded.emit()
+	return ""
 
 func mark_dirty() -> void:
 	is_dirty = true
@@ -112,23 +123,37 @@ func remove_map(index: int) -> void:
 	var master_was_on_removed := (master_map_index == index)
 	var master_was_above_removed := (master_map_index > index)
 
+	var removed := maps[index]
 	maps.remove_at(index)
+	# Positions on a map that no longer exists would be carried in every save
+	# from now on, pointing nowhere.
+	for player in players:
+		player.positions.erase(removed.map_id)
 	mark_dirty()
-	map_removed.emit(index)
 
 	if maps.is_empty():
 		master_map_index = -1
-		set_player_map(-1)
-	else:
-		if master_was_on_removed:
-			master_map_index = mini(index, maps.size() - 1)
-		elif master_was_above_removed:
-			master_map_index -= 1
+	elif master_was_on_removed:
+		master_map_index = mini(index, maps.size() - 1)
+	elif master_was_above_removed:
+		master_map_index -= 1
+	if player_was_above_removed:
+		player_map_index -= 1
 
-		if player_was_on_removed:
-			set_player_map(0)
-		elif player_was_above_removed:
-			player_map_index -= 1
+	# Announced only once the indices are right, so listeners that rebuild from
+	# Session see the new state rather than the old one.
+	map_removed.emit(index)
+
+	# Every view holds its map as an index, and indices after the removed one
+	# have just shifted. Re-announce both maps unconditionally: a view whose map
+	# merely moved down one slot would otherwise keep the old index and point at
+	# the wrong map, or at nothing - from which point fog painted by the master
+	# landed nowhere and the players' screen stopped following.
+	master_map_switched.emit(master_map_index, current_map())
+	if player_was_on_removed or maps.is_empty():
+		set_player_map(0 if not maps.is_empty() else -1)
+	elif player_map_index >= 0:
+		player_map_changed.emit(player_map_index, maps[player_map_index])
 
 func switch_master_map(index: int) -> void:
 	if index < 0 or index >= maps.size():

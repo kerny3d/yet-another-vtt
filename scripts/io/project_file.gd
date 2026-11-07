@@ -12,7 +12,42 @@ const TMP_DIR := "user://tmp_project_assets"
 
 # --- Save ---
 
+## Save atomically: the archive is written next to the target and only swapped
+## in once it is complete.
+##
+## Opening the target directly truncated it on the spot, so a save that failed
+## half way - one map image moved off the disk is enough - destroyed the project
+## it was meant to update. Now a failure costs the new save and nothing else.
 static func save(path: String, session: Node) -> String:
+	var tmp := path + ".tmp"
+	var err := _write_archive(tmp, session)
+	if err != "":
+		DirAccess.remove_absolute(tmp)
+		return err
+	return _replace_file(tmp, path)
+
+## Move a finished archive over the target, keeping the old one until the move
+## has succeeded so there is never a moment with neither.
+static func _replace_file(from: String, to: String) -> String:
+	var backup := to + ".bak"
+	var had_previous := FileAccess.file_exists(to)
+	if had_previous:
+		DirAccess.remove_absolute(backup)
+		var keep_err := DirAccess.rename_absolute(to, backup)
+		if keep_err != OK:
+			DirAccess.remove_absolute(from)
+			return "Could not replace '%s': %s" % [to.get_file(), error_string(keep_err)]
+	var move_err := DirAccess.rename_absolute(from, to)
+	if move_err != OK:
+		if had_previous:
+			DirAccess.rename_absolute(backup, to)
+		DirAccess.remove_absolute(from)
+		return "Could not write '%s': %s" % [to.get_file(), error_string(move_err)]
+	if had_previous:
+		DirAccess.remove_absolute(backup)
+	return ""
+
+static func _write_archive(path: String, session: Node) -> String:
 	var packer := ZIPPacker.new()
 	var err := packer.open(path)
 	if err != OK:
@@ -21,6 +56,7 @@ static func save(path: String, session: Node) -> String:
 	var json_dict := {
 		"version": VERSION,
 		"player_map_index": session.player_map_index,
+		"master_map_index": session.master_map_index,
 		"maps": [],
 		"players": [],
 		"audio": [],
@@ -42,8 +78,7 @@ static func save(path: String, session: Node) -> String:
 			"enemies": [],
 		}
 		if map.image_path != "":
-			var basename: String = map.image_path.get_file()
-			var zip_key: String = "maps/" + basename
+			var zip_key := _asset_key("maps", map.map_id, map.image_path)
 			map_entry["image"] = zip_key
 			var write_err := _write_file_to_zip(packer, map.image_path, zip_key)
 			if write_err != "":
@@ -79,8 +114,7 @@ static func save(path: String, session: Node) -> String:
 			"positions": pos_dict,
 		}
 		if player.token_path != "":
-			var basename: String = player.token_path.get_file()
-			var zip_key: String = "tokens/" + basename
+			var zip_key := _asset_key("tokens", player.id, player.token_path)
 			player_entry["token"] = zip_key
 			var write_err := _write_file_to_zip(packer, player.token_path, zip_key)
 			if write_err != "":
@@ -89,7 +123,8 @@ static func save(path: String, session: Node) -> String:
 		json_dict["players"].append(player_entry)
 
 	# --- Audio ---
-	for track in session.audio_tracks:
+	for track_index in session.audio_tracks.size():
+		var track: AudioTrackData = session.audio_tracks[track_index]
 		var audio_entry := {
 			"label": track.label,
 			"file": "",
@@ -97,8 +132,7 @@ static func save(path: String, session: Node) -> String:
 			"is_playing": track.is_playing,
 		}
 		if track.audio_path != "":
-			var basename: String = track.audio_path.get_file()
-			var zip_key: String = "audio/" + basename
+			var zip_key := _asset_key("audio", str(track_index), track.audio_path)
 			audio_entry["file"] = zip_key
 			var write_err := _write_file_to_zip(packer, track.audio_path, zip_key)
 			if write_err != "":
@@ -217,9 +251,11 @@ static func load_file(path: String, session: Node) -> String:
 	if pmi >= 0 and pmi < session.maps.size():
 		session.set_player_map(pmi)
 
-	# Switch master to first map.
+	# Reopen on the map the master was using; projects saved before this was
+	# recorded open on the first one, as they always did.
 	if not session.maps.is_empty():
-		session.switch_master_map(0)
+		var mmi := int(data.get("master_map_index", 0))
+		session.switch_master_map(mmi if mmi >= 0 and mmi < session.maps.size() else 0)
 
 	return ""
 
@@ -236,9 +272,22 @@ static func _write_file_to_zip(packer: ZIPPacker, os_path: String, zip_key: Stri
 	packer.close_file()
 	return ""
 
+## Where an asset lives inside the archive. Keyed by its owner's id, never by
+## its file name alone: two maps whose images were both called "map.jpg" in
+## different folders used to land on the same entry, and on reopening both maps
+## showed whichever image came back first. Archives written before this used
+## the bare file name, and still load, since the key is read back from the JSON.
+static func _asset_key(folder: String, owner_id: String, source_path: String) -> String:
+	var extension := source_path.get_extension().to_lower()
+	var name := owner_id.validate_filename()
+	return "%s/%s.%s" % [folder, name, extension] if extension != "" else "%s/%s" % [folder, name]
+
 static func _extract_asset(reader: ZIPReader, zip_key: String) -> String:
 	var bytes := reader.read_file(zip_key)
-	var local_path := TMP_DIR.path_join(zip_key.get_file())
+	# Keep the archive's folders, so a map and a token sharing a file name in an
+	# older archive do not overwrite each other on the way out either.
+	var local_path := TMP_DIR.path_join(zip_key)
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(local_path.get_base_dir()))
 	var f := FileAccess.open(local_path, FileAccess.WRITE)
 	if f == null:
 		push_warning("ProjectFile: could not extract '%s' to '%s'" % [zip_key, local_path])
