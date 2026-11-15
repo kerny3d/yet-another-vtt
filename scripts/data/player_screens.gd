@@ -17,5 +17,5 @@ static func default_screen(screen_count: int, master_screen: int) -> int:
 
 ## A menu label for a screen, numbered from 1 as Windows numbers them.
 static func label(index: int, size: Vector2i, is_master: bool) -> String:
-	var text := "Schermo %d  (%d×%d)" % [index + 1, size.x, size.y]
+	var text := TranslationServer.translate("Screen %d  (%d×%d)") % [index + 1, size.x, size.y]
 	return text + "  - master" if is_master else text

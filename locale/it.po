@@ -1,0 +1,611 @@
+# Italian translation of Godot VTT (feature 023).
+#
+# The texts in scenes and code are the English originals (msgid); this file
+# gives each one its Italian line (msgstr). tests/test_translations.gd checks
+# that every text the interface shows is here, that nothing here is left over,
+# and that every line keeps its %s / %d placeholders.
+#
+# To add a language: copy this file to <locale>.po, translate the msgstr lines,
+# list it in project.godot under internationalization/locale/translations and
+# name it in LocaleStore.LANGUAGES.
+msgid ""
+msgstr ""
+"Language: it\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8-bit\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+# --- Top bar and File menu ---
+
+msgid "Godot VTT"
+msgstr "Godot VTT"
+
+msgid "File"
+msgstr "File"
+
+msgid "New"
+msgstr "Nuovo"
+
+msgid "Open..."
+msgstr "Apri..."
+
+msgid "Save"
+msgstr "Salva"
+
+msgid "Save As..."
+msgstr "Salva con nome..."
+
+msgid "Map Forge..."
+msgstr "Map Forge..."
+
+msgid "Map Forge"
+msgstr "Map Forge"
+
+msgid "Icon credits..."
+msgstr "Crediti icone..."
+
+msgid "Language"
+msgstr "Lingua"
+
+msgid "Exit"
+msgstr "Esci"
+
+msgid "Cover"
+msgstr "Copri"
+
+msgid "Reveal"
+msgstr "Rivela"
+
+msgid "Brush on the fog\nP covers, E reveals - hold Alt to invert"
+msgstr "Pennello sulla nebbia\nP copre, E rivela - tieni Alt per invertire"
+
+msgid "Area on the fog\nA covers, R reveals - hold Alt to invert"
+msgstr "Area sulla nebbia\nA copre, R rivela - tieni Alt per invertire"
+
+msgid "Ping: point something out to the players"
+msgstr "Ping: indica un punto ai giocatori"
+
+msgid "The tools cover with fog"
+msgstr "Gli strumenti coprono con la nebbia"
+
+msgid "The tools reveal under the fog"
+msgstr "Gli strumenti rivelano sotto la nebbia"
+
+msgid "Unsaved changes"
+msgstr "Modifiche non salvate"
+
+msgid "New project"
+msgstr "Nuovo progetto"
+
+msgid "Not saved yet"
+msgstr "Non ancora salvato"
+
+# --- Dialogs ---
+
+msgid "Choose an icon"
+msgstr "Scegli un'icona"
+
+msgid "Icon credits"
+msgstr "Crediti icone"
+
+msgid "Import a Universal VTT map"
+msgstr "Importa una mappa Universal VTT"
+
+msgid "Rename map"
+msgstr "Rinomina mappa"
+
+msgid "Map name"
+msgstr "Nome della mappa"
+
+msgid "Remove map"
+msgstr "Rimuovi mappa"
+
+msgid "Remove this map from the project? This cannot be undone."
+msgstr "Rimuovere questa mappa dal progetto? L'operazione non si può annullare."
+
+msgid "Remove the map '%s'?"
+msgstr "Rimuovere la mappa '%s'?"
+
+msgid "You have unsaved changes. Discard them?"
+msgstr "Ci sono modifiche non salvate. Vuoi scartarle?"
+
+msgid "Discard"
+msgstr "Scarta"
+
+msgid "Error"
+msgstr "Errore"
+
+msgid "Add player"
+msgstr "Aggiungi giocatore"
+
+msgid "Player name:"
+msgstr "Nome del giocatore:"
+
+msgid "Enter player name"
+msgstr "Scrivi il nome del giocatore"
+
+msgid "Token image (optional):"
+msgstr "Immagine del token (opzionale):"
+
+msgid "(none)"
+msgstr "(nessuna)"
+
+msgid "Browse..."
+msgstr "Sfoglia..."
+
+msgid "Icon (optional):"
+msgstr "Icona (opzionale):"
+
+msgid "Remove player"
+msgstr "Rimuovi giocatore"
+
+msgid "Remove this player from the project? Their token will disappear from all maps."
+msgstr "Rimuovere questo giocatore dal progetto? Il suo token sparirà da tutte le mappe."
+
+msgid "none"
+msgstr "nessuna"
+
+msgid "No icon: colour only"
+msgstr "Nessuna icona: solo il colore"
+
+msgid "Import failed"
+msgstr "Importazione non riuscita"
+
+msgid "Map imported"
+msgstr "Mappa importata"
+
+msgid "Could not open '%s'.\n\n%s"
+msgstr "Impossibile aprire '%s'.\n\n%s"
+
+msgid "Save failed: the previous file was not touched.\n\n%s"
+msgstr "Salvataggio non riuscito: il file precedente non è stato toccato.\n\n%s"
+
+msgid "Could not play '%s'.\n\nSupported formats: %s."
+msgstr "Impossibile riprodurre '%s'.\n\nFormati supportati: %s."
+
+# --- Maps panel ---
+
+msgid "Maps"
+msgstr "Mappe"
+
+msgid "Aligning (Esc to finish)"
+msgstr "Allineamento (Esc per finire)"
+
+msgid "Add a map from an image"
+msgstr "Aggiungi una mappa da un'immagine"
+
+msgid "More ways to add a map"
+msgstr "Altri modi di aggiungere una mappa"
+
+msgid "From image..."
+msgstr "Da immagine..."
+
+msgid "From Universal VTT (.uvtt)..."
+msgstr "Da Universal VTT (.uvtt)..."
+
+msgid "Shown to the players"
+msgstr "Mostrata ai giocatori"
+
+msgid "Show this map to the players"
+msgstr "Mostra questa mappa ai giocatori"
+
+msgid "Open to edit it (double click to rename it)"
+msgstr "Apri per modificarla (doppio clic per rinominarla)"
+
+msgid "Done"
+msgstr "Fine"
+
+msgid "Finish aligning (Esc)"
+msgstr "Termina l'allineamento (Esc)"
+
+msgid "More actions on this map"
+msgstr "Altre azioni su questa mappa"
+
+msgid "Align to the grid"
+msgstr "Allinea alla griglia"
+
+msgid "Rotate 90° (players)"
+msgstr "Ruota di 90° (giocatori)"
+
+msgid "Rename"
+msgstr "Rinomina"
+
+msgid "Remove"
+msgstr "Rimuovi"
+
+msgid "⚠ Could not load: %s"
+msgstr "⚠ Impossibile caricare: %s"
+
+# --- Side panel tabs ---
+
+msgid "Audio"
+msgstr "Audio"
+
+msgid "Grid"
+msgstr "Griglia"
+
+msgid "Players"
+msgstr "Giocatori"
+
+msgid "Calibration"
+msgstr "Calibrazione"
+
+msgid "Enemies"
+msgstr "Nemici"
+
+msgid "Add track"
+msgstr "Aggiungi traccia"
+
+msgid "Image offset X (px)"
+msgstr "Spostamento immagine X (px)"
+
+msgid "Image offset Y (px)"
+msgstr "Spostamento immagine Y (px)"
+
+msgid "Image px per cell"
+msgstr "Px dell'immagine per cella"
+
+msgid "Map type"
+msgstr "Tipo di mappa"
+
+msgid "Combat"
+msgstr "Combattimento"
+
+msgid "Ambient"
+msgstr "Ambientazione"
+
+msgid "Rotation"
+msgstr "Rotazione"
+
+msgid "Screen calibrated"
+msgstr "Schermo calibrato"
+
+msgid "Screen not calibrated"
+msgstr "Schermo non calibrato"
+
+msgid "Screen not calibrated: miniatures may not match"
+msgstr "Schermo non calibrato: le miniature potrebbero non corrispondere"
+
+msgid "Show the reference on the player screen, measure it with a ruler, then set pixels/cm until it reads 10 cm."
+msgstr "Mostra il riferimento sullo schermo dei giocatori, misuralo con un righello, poi regola i pixel/cm finché misura 10 cm."
+
+msgid "Show reference"
+msgstr "Mostra riferimento"
+
+msgid "Pixels / cm"
+msgstr "Pixel / cm"
+
+msgid "Save calibration"
+msgstr "Salva calibrazione"
+
+msgid "Player"
+msgstr "Giocatore"
+
+msgid "Character icon"
+msgstr "Icona del personaggio"
+
+msgid "Token"
+msgstr "Token"
+
+msgid "Place"
+msgstr "Posiziona"
+
+msgid "Enemy name"
+msgstr "Nome del nemico"
+
+msgid "Next enemy's icon"
+msgstr "Icona del prossimo nemico"
+
+msgid "Enemy icon"
+msgstr "Icona del nemico"
+
+msgid "Add"
+msgstr "Aggiungi"
+
+msgid "Dead"
+msgstr "Morto"
+
+msgid "Clone"
+msgstr "Clona"
+
+# --- Player display ---
+
+msgid "Player preview"
+msgstr "Anteprima giocatori"
+
+msgid "Centre on players"
+msgstr "Centra sui giocatori"
+
+msgid "Move the players' view to the centre of the group"
+msgstr "Sposta la vista dei giocatori sul centro del gruppo"
+
+msgid "Player display"
+msgstr "Schermo giocatori"
+
+msgid "Windowed"
+msgstr "In finestra"
+
+msgid "Screen %d  (%d×%d)"
+msgstr "Schermo %d  (%d×%d)"
+
+# --- Project files ---
+
+msgid "Could not replace '%s': %s"
+msgstr "Impossibile sostituire '%s': %s"
+
+msgid "Could not write '%s': %s"
+msgstr "Impossibile scrivere '%s': %s"
+
+msgid "Could not open '%s' for writing: %s"
+msgstr "Impossibile aprire '%s' in scrittura: %s"
+
+msgid "Could not open '%s': %s"
+msgstr "Impossibile aprire '%s': %s"
+
+msgid "Not a valid .yavtt file: missing project.json"
+msgstr "Non è un file .yavtt valido: manca project.json"
+
+msgid "Corrupt project.json: %s"
+msgstr "project.json danneggiato: %s"
+
+msgid "Asset not found: '%s'"
+msgstr "Risorsa non trovata: '%s'"
+
+msgid "ZIP write error for '%s': %s"
+msgstr "Errore di scrittura ZIP per '%s': %s"
+
+# --- Universal VTT import ---
+
+msgid "'%s' does not contain valid JSON."
+msgstr "'%s' non contiene JSON valido."
+
+msgid "'resolution.pixels_per_grid' is missing: without that number there is no knowing how big a cell is."
+msgstr "Manca 'resolution.pixels_per_grid': senza quel numero non si sa quanto misura una cella."
+
+msgid "The file does not contain an embedded image."
+msgstr "Il file non contiene un'immagine incorporata."
+
+msgid "The embedded image is not valid base64."
+msgstr "L'immagine incorporata non è base64 valido."
+
+msgid "The embedded image is not in a recognised format (PNG expected)."
+msgstr "L'immagine incorporata non è in un formato riconosciuto (atteso PNG)."
+
+msgid "Could not write the extracted image to '%s'."
+msgstr "Non sono riuscito a scrivere l'immagine estratta in '%s'."
+
+msgid "Image %d x %d px, %d px per cell (%.0f x %.0f cells)."
+msgstr "Immagine %d x %d px, %d px per cella (%.0f x %.0f celle)."
+
+msgid "Automatically aligned to the global grid."
+msgstr "Allineata automaticamente alla griglia globale."
+
+msgid "%d walls"
+msgstr "%d muri"
+
+msgid "%d doors"
+msgstr "%d porte"
+
+msgid "%d lights"
+msgstr "%d luci"
+
+msgid "Ignored (dynamic visibility not supported): %s."
+msgstr "Ignorati (visibilità dinamica non supportata): %s."
+
+# --- Token icons ---
+
+msgid "The token icons come from game-icons.net and are distributed under the Creative Commons BY 3.0 licence."
+msgstr "Le icone dei token provengono da game-icons.net e sono distribuite con licenza Creative Commons BY 3.0."
+
+msgid "Full licence: %s"
+msgstr "Licenza completa: %s"
+
+msgid "Collection: %s"
+msgstr "Raccolta: %s"
+
+msgid "Fighter"
+msgstr "Guerriero"
+
+msgid "Wizard"
+msgstr "Mago"
+
+msgid "Archer"
+msgstr "Arciere"
+
+msgid "Rogue"
+msgstr "Ladro"
+
+msgid "Cleric"
+msgstr "Chierico"
+
+msgid "Barbarian"
+msgstr "Barbaro"
+
+msgid "Bard"
+msgstr "Bardo"
+
+msgid "Druid"
+msgstr "Druido"
+
+msgid "Paladin"
+msgstr "Paladino"
+
+msgid "Adventurer"
+msgstr "Avventuriero"
+
+msgid "Goblin"
+msgstr "Goblin"
+
+msgid "Orc"
+msgstr "Orco"
+
+msgid "Ogre"
+msgstr "Ogre"
+
+msgid "Troll"
+msgstr "Troll"
+
+msgid "Skeleton"
+msgstr "Scheletro"
+
+msgid "Zombie"
+msgstr "Zombie"
+
+msgid "Mummy"
+msgstr "Mummia"
+
+msgid "Ghost"
+msgstr "Fantasma"
+
+msgid "Demon"
+msgstr "Demone"
+
+msgid "Dragon"
+msgstr "Drago"
+
+msgid "Spider"
+msgstr "Ragno"
+
+msgid "Wolf"
+msgstr "Lupo"
+
+msgid "Werewolf"
+msgstr "Licantropo"
+
+msgid "Bat"
+msgstr "Pipistrello"
+
+msgid "Snake"
+msgstr "Serpente"
+
+msgid "Slime"
+msgstr "Melma"
+
+msgid "Golem"
+msgstr "Golem"
+
+msgid "Minotaur"
+msgstr "Minotauro"
+
+msgid "Lizardman"
+msgstr "Uomo lucertola"
+
+msgid "Giant"
+msgstr "Gigante"
+
+msgid "Bandit"
+msgstr "Bandito"
+
+msgid "Cultist"
+msgstr "Cultista"
+
+msgid "Harpy"
+msgstr "Arpia"
+
+msgid "Centaur"
+msgstr "Centauro"
+
+# --- Map Forge (behind a feature flag) ---
+
+msgid "Element:"
+msgstr "Elemento:"
+
+msgid "Close [Enter]"
+msgstr "Chiudi [Invio]"
+
+msgid "Undo last"
+msgstr "Annulla ultimo"
+
+msgid "Clear"
+msgstr "Pulisci"
+
+msgid "  Brush:"
+msgstr "  Pennello:"
+
+msgid "  New seeds:"
+msgstr "  Seed nuovi:"
+
+msgid "Export PNG"
+msgstr "Esporta PNG"
+
+msgid "Selection:"
+msgstr "Selezione:"
+
+msgid "nothing selected"
+msgstr "niente selezionato"
+
+msgid "  Seed:"
+msgstr "  Seed:"
+
+msgid "  Density:"
+msgstr "  Densità:"
+
+msgid "Delete"
+msgstr "Elimina"
+
+msgid "Export map as PNG"
+msgstr "Esporta mappa come PNG"
+
+msgid "Select / Edit"
+msgstr "Seleziona / Modifica"
+
+msgid "Area: %s"
+msgstr "Area: %s"
+
+msgid "Brush: %s"
+msgstr "Pennello: %s"
+
+msgid "Stroke: %s"
+msgstr "Tratto: %s"
+
+msgid "%s · %d anchors"
+msgstr "%s · %d ancore"
+
+msgid "%s · elements: %d"
+msgstr "%s · elementi: %d"
+
+msgid "Click: select · Drag an anchor: move it · Double click on the edge: add an anchor · Right click on an anchor: remove it · Del: delete"
+msgstr "Click: seleziona · Trascina ancora: sposta · Doppio click sul bordo: aggiungi ancora · Destro su ancora: rimuovi · Canc: elimina"
+
+msgid "Click: add a point · Right click/Enter: close the area (min 3 points) · Esc: cancel"
+msgstr "Click: aggiungi punto · Destro/Invio: chiudi area (min 3 punti) · Esc: annulla"
+
+msgid "Click: add a point · Right click/Enter: finish the stroke (min 2 points) · Esc: cancel"
+msgstr "Click: aggiungi punto · Destro/Invio: chiudi tratto (min 2 punti) · Esc: annulla"
+
+msgid "Drag to paint · the stroke becomes an area with editable anchors · Brush = radius"
+msgstr "Trascina per dipingere · il tratto diventa un'area con ancore modificabili · Pennello = raggio"
+
+msgid "Export failed: %s"
+msgstr "Esportazione fallita: %s"
+
+msgid "Exported: %s (%dx%d)"
+msgstr "Esportata: %s (%dx%d)"
+
+msgid "Forest"
+msgstr "Bosco"
+
+msgid "Grass"
+msgstr "Erba"
+
+msgid "Lake"
+msgstr "Lago"
+
+msgid "Sand"
+msgstr "Sabbia"
+
+msgid "Rocks"
+msgstr "Rocce"
+
+msgid "Mountains"
+msgstr "Montagne"
+
+msgid "River"
+msgstr "Fiume"
+
+msgid "Road"
+msgstr "Strada"
+
+msgid "Trail"
+msgstr "Sentiero"

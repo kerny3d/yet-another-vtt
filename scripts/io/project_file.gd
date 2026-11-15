@@ -36,13 +36,13 @@ static func _replace_file(from: String, to: String) -> String:
 		var keep_err := DirAccess.rename_absolute(to, backup)
 		if keep_err != OK:
 			DirAccess.remove_absolute(from)
-			return "Could not replace '%s': %s" % [to.get_file(), error_string(keep_err)]
+			return TranslationServer.translate("Could not replace '%s': %s") % [to.get_file(), error_string(keep_err)]
 	var move_err := DirAccess.rename_absolute(from, to)
 	if move_err != OK:
 		if had_previous:
 			DirAccess.rename_absolute(backup, to)
 		DirAccess.remove_absolute(from)
-		return "Could not write '%s': %s" % [to.get_file(), error_string(move_err)]
+		return TranslationServer.translate("Could not write '%s': %s") % [to.get_file(), error_string(move_err)]
 	if had_previous:
 		DirAccess.remove_absolute(backup)
 	return ""
@@ -51,7 +51,7 @@ static func _write_archive(path: String, session: Node) -> String:
 	var packer := ZIPPacker.new()
 	var err := packer.open(path)
 	if err != OK:
-		return "Could not open '%s' for writing: %s" % [path, error_string(err)]
+		return TranslationServer.translate("Could not open '%s' for writing: %s") % [path, error_string(err)]
 
 	var json_dict := {
 		"version": VERSION,
@@ -154,12 +154,12 @@ static func load_file(path: String, session: Node) -> String:
 	var reader := ZIPReader.new()
 	var err := reader.open(path)
 	if err != OK:
-		return "Could not open '%s': %s" % [path, error_string(err)]
+		return TranslationServer.translate("Could not open '%s': %s") % [path, error_string(err)]
 
 	# Read project.json.
 	if not reader.file_exists("project.json"):
 		reader.close()
-		return "Not a valid .yavtt file: missing project.json"
+		return TranslationServer.translate("Not a valid .yavtt file: missing project.json")
 
 	var json_bytes := reader.read_file("project.json")
 	var json_str := json_bytes.get_string_from_utf8()
@@ -167,7 +167,7 @@ static func load_file(path: String, session: Node) -> String:
 	var parse_err := json.parse(json_str)
 	if parse_err != OK:
 		reader.close()
-		return "Corrupt project.json: %s" % json.get_error_message()
+		return TranslationServer.translate("Corrupt project.json: %s") % json.get_error_message()
 
 	var data: Dictionary = json.data
 	if data.get("version", "") != VERSION:
@@ -264,10 +264,10 @@ static func load_file(path: String, session: Node) -> String:
 static func _write_file_to_zip(packer: ZIPPacker, os_path: String, zip_key: String) -> String:
 	var bytes := FileAccess.get_file_as_bytes(os_path)
 	if bytes.is_empty() and not FileAccess.file_exists(os_path):
-		return "Asset not found: '%s'" % os_path
+		return TranslationServer.translate("Asset not found: '%s'") % os_path
 	var err := packer.start_file(zip_key)
 	if err != OK:
-		return "ZIP write error for '%s': %s" % [zip_key, error_string(err)]
+		return TranslationServer.translate("ZIP write error for '%s': %s") % [zip_key, error_string(err)]
 	packer.write_file(bytes)
 	packer.close_file()
 	return ""

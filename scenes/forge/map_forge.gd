@@ -99,16 +99,16 @@ func _ready() -> void:
 
 func _populate_tools() -> void:
 	# Selection comes first: it is the tool the master returns to between edits.
-	_terrain_option.add_item("Seleziona / Modifica")
+	_terrain_option.add_item(tr("Select / Edit"))
 	_terrain_option.set_item_metadata(0, {"mode": "select", "key": ""})
 	for key in ForgePalette.regions():
-		_terrain_option.add_item("Area: " + str(ForgePalette.regions()[key]["label"]))
+		_terrain_option.add_item(tr("Area: %s") % _palette_label(ForgePalette.regions(), key))
 		_terrain_option.set_item_metadata(_terrain_option.item_count - 1, {"mode": "area", "key": key})
 	for key in ForgePalette.regions():
-		_terrain_option.add_item("Pennello: " + str(ForgePalette.regions()[key]["label"]))
+		_terrain_option.add_item(tr("Brush: %s") % _palette_label(ForgePalette.regions(), key))
 		_terrain_option.set_item_metadata(_terrain_option.item_count - 1, {"mode": "brush", "key": key})
 	for key in ForgePalette.paths():
-		_terrain_option.add_item("Tratto: " + str(ForgePalette.paths()[key]["label"]))
+		_terrain_option.add_item(tr("Stroke: %s") % _palette_label(ForgePalette.paths(), key))
 		_terrain_option.set_item_metadata(_terrain_option.item_count - 1, {"mode": "path", "key": key})
 	_terrain_option.select(0)
 	_terrain_option.item_selected.connect(func(_i: int) -> void:
@@ -341,9 +341,9 @@ func _sync_selection_controls() -> void:
 	_density_spin.editable = is_area
 	_delete_btn.disabled = not has
 	if not has:
-		_selection_label.text = "niente selezionato"
+		_selection_label.text = tr("nothing selected")
 		return
-	_selection_label.text = "%s · %d ancore" % [_label_of(feature), feature.anchors.size()]
+	_selection_label.text = tr("%s · %d anchors") % [_label_of(feature), feature.anchors.size()]
 	# Writing the widgets back must not look like the master editing them.
 	_syncing = true
 	_area_seed_spin.set_value_no_signal(feature.seed)
@@ -361,8 +361,12 @@ func _on_selection_edited(_value: float) -> void:
 func _label_of(feature: ForgeFeature) -> String:
 	var table: Dictionary = ForgePalette.regions() if feature.mode == "area" else ForgePalette.paths()
 	var cfg: Dictionary = table.get(feature.key, {})
-	var prefix := "Area" if feature.mode == "area" else "Tratto"
-	return "%s: %s" % [prefix, str(cfg.get("label", feature.key))]
+	var label_text := tr(str(cfg.get("label", feature.key)))
+	return tr("Area: %s") % label_text if feature.mode == "area" else tr("Stroke: %s") % label_text
+
+## A palette entry's name, in the interface language (feature 023).
+func _palette_label(table: Dictionary, key: String) -> String:
+	return tr(str(table[key]["label"]))
 
 func _path_width(feature: ForgeFeature) -> float:
 	if feature.mode != "path":
@@ -601,11 +605,11 @@ func _stroke_shape(feature: ForgeFeature, color: Color, width: float) -> void:
 func _refresh_hint() -> void:
 	var help := ""
 	match _tool_mode():
-		"select": help = "Click: seleziona · Trascina ancora: sposta · Doppio click sul bordo: aggiungi ancora · Destro su ancora: rimuovi · Canc: elimina"
-		"area": help = "Click: aggiungi punto · Destro/Invio: chiudi area (min 3 punti) · Esc: annulla"
-		"path": help = "Click: aggiungi punto · Destro/Invio: chiudi tratto (min 2 punti) · Esc: annulla"
-		"brush": help = "Trascina per dipingere · il tratto diventa un'area con ancore modificabili · Pennello = raggio"
-	_hint.text = "%s · elementi: %d" % [help, _features.size()]
+		"select": help = tr("Click: select · Drag an anchor: move it · Double click on the edge: add an anchor · Right click on an anchor: remove it · Del: delete")
+		"area": help = tr("Click: add a point · Right click/Enter: close the area (min 3 points) · Esc: cancel")
+		"path": help = tr("Click: add a point · Right click/Enter: finish the stroke (min 2 points) · Esc: cancel")
+		"brush": help = tr("Drag to paint · the stroke becomes an area with editable anchors · Brush = radius")
+	_hint.text = tr("%s · elements: %d") % [help, _features.size()]
 
 # --- Export ------------------------------------------------------------------
 
@@ -620,6 +624,6 @@ func _export_png(path: String) -> void:
 	_overlay.visible = true
 	var err := image.save_png(path)
 	if err != OK:
-		_hint.text = "Esportazione fallita: %s" % error_string(err)
+		_hint.text = tr("Export failed: %s") % error_string(err)
 	else:
-		_hint.text = "Esportata: %s (%dx%d)" % [path, image.get_width(), image.get_height()]
+		_hint.text = tr("Exported: %s (%dx%d)") % [path, image.get_width(), image.get_height()]

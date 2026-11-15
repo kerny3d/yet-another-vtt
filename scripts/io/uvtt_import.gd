@@ -29,27 +29,27 @@ const ASSET_DIR := "user://tmp_project_assets"
 static func import_file(path: String) -> Dictionary:
 	var file := FileAccess.open(path, FileAccess.READ)
 	if file == null:
-		return _failure("Impossibile aprire '%s': %s" % [
+		return _failure(TranslationServer.translate("Could not open '%s': %s") % [
 			path.get_file(), error_string(FileAccess.get_open_error())])
 	var text := file.get_as_text()
 	file.close()
 
 	var parsed: Variant = JSON.parse_string(text)
 	if typeof(parsed) != TYPE_DICTIONARY:
-		return _failure("'%s' non contiene JSON valido." % path.get_file())
+		return _failure(TranslationServer.translate("'%s' does not contain valid JSON.") % path.get_file())
 	var data: Dictionary = parsed
 
 	var resolution: Dictionary = data.get("resolution", {})
 	var pixels_per_grid := float(resolution.get("pixels_per_grid", 0.0))
 	if pixels_per_grid <= 0.0:
-		return _failure("Manca 'resolution.pixels_per_grid': senza quel numero non si sa quanto misura una cella.")
+		return _failure(TranslationServer.translate("'resolution.pixels_per_grid' is missing: without that number there is no knowing how big a cell is."))
 
 	var encoded := str(data.get("image", ""))
 	if encoded.is_empty():
-		return _failure("Il file non contiene un'immagine incorporata.")
+		return _failure(TranslationServer.translate("The file does not contain an embedded image."))
 	var bytes := Marshalls.base64_to_raw(encoded)
 	if bytes.is_empty():
-		return _failure("L'immagine incorporata non e' base64 valido.")
+		return _failure(TranslationServer.translate("The embedded image is not valid base64."))
 
 	# The spec says PNG, but decode by trying rather than by trusting: a file
 	# that carries a JPEG is still perfectly usable.
@@ -61,12 +61,12 @@ static func import_file(path: String) -> Dictionary:
 		elif probe.load_webp_from_buffer(bytes) == OK:
 			extension = "webp"
 		else:
-			return _failure("L'immagine incorporata non e' in un formato riconosciuto (atteso PNG).")
+			return _failure(TranslationServer.translate("The embedded image is not in a recognised format (PNG expected)."))
 
 	var base_name := path.get_file().get_basename()
 	var image_path := _write_asset(bytes, base_name, extension)
 	if image_path.is_empty():
-		return _failure("Non sono riuscito a scrivere l'immagine estratta in '%s'." % ASSET_DIR)
+		return _failure(TranslationServer.translate("Could not write the extracted image to '%s'.") % ASSET_DIR)
 
 	var map := MapData.new()
 	map.name = base_name
@@ -111,23 +111,23 @@ static func _write_asset(bytes: PackedByteArray, base_name: String, extension: S
 ## counted, and the master is told rather than left to wonder.
 static func _report(data: Dictionary, size: Vector2i, pixels_per_grid: float) -> String:
 	var lines := PackedStringArray()
-	lines.append("Immagine %d x %d px, %d px per cella (%.0f x %.0f celle)." % [
+	lines.append(TranslationServer.translate("Image %d x %d px, %d px per cell (%.0f x %.0f cells).") % [
 		size.x, size.y, int(round(pixels_per_grid)),
 		round(size.x / pixels_per_grid), round(size.y / pixels_per_grid)])
-	lines.append("Allineata automaticamente alla griglia globale.")
+	lines.append(TranslationServer.translate("Automatically aligned to the global grid."))
 
 	var walls := int(_array(data, "line_of_sight").size() + _array(data, "objects_line_of_sight").size())
 	var portals := _array(data, "portals").size()
 	var lights := _array(data, "lights").size()
 	var skipped := PackedStringArray()
 	if walls > 0:
-		skipped.append("%d muri" % walls)
+		skipped.append(TranslationServer.translate("%d walls") % walls)
 	if portals > 0:
-		skipped.append("%d porte" % portals)
+		skipped.append(TranslationServer.translate("%d doors") % portals)
 	if lights > 0:
-		skipped.append("%d luci" % lights)
+		skipped.append(TranslationServer.translate("%d lights") % lights)
 	if not skipped.is_empty():
-		lines.append("Ignorati (visibilita' dinamica non supportata): %s." % ", ".join(skipped))
+		lines.append(TranslationServer.translate("Ignored (dynamic visibility not supported): %s.") % ", ".join(skipped))
 	return "\n".join(lines)
 
 static func _array(data: Dictionary, key: String) -> Array:
