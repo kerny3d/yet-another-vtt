@@ -127,11 +127,18 @@ const CM_PER_COMBAT_CELL := 2.5
 const CM_PER_INCH := 2.54
 const CALIBRATION_REFERENCE_CM := 10.0
 
+## On-screen thickness of the grid lines on the player display (feature 022).
+const PLAYER_GRID_LINE_PX := 2.0
+
 const TOKEN_SCENE := preload("res://scenes/components/token.tscn")
 const PING_SCENE := preload("res://scenes/components/ping_marker.tscn")
 
 func _ready() -> void:
 	_fog.render_mode = fog_render_mode
+	# The projected grid is seen from across a table, often through a projector
+	# that rescales the picture: two pixels survive that where one may not.
+	if fog_render_mode == FogLayer.RenderMode.PLAYER and not is_master_preview:
+		_grid.line_width_px = PLAYER_GRID_LINE_PX
 	_area_drag_overlay.draw.connect(_draw_area_drag)
 
 	if fog_render_mode == FogLayer.RenderMode.MASTER:
