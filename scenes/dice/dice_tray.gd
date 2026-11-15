@@ -103,6 +103,10 @@ func to_table(point_px: Vector2) -> Vector3:
 	var cm := (point_px - size * 0.5) / px_per_cm
 	return Vector3(cm.x, 0.0, cm.y)
 
+## The rendered table, to show the same dice elsewhere (the master's preview).
+func texture() -> ViewportTexture:
+	return _viewport.get_texture()
+
 func is_rolling() -> bool:
 	return _rolling
 

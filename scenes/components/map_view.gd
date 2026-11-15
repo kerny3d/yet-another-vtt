@@ -408,6 +408,38 @@ func _spawn_enemy(enemy: EnemyData) -> void:
 	node.setup_enemy(enemy, int(GRID_CELL_UNIT), _show_enemy_name())
 	node.move_to_cell(enemy.cell, int(GRID_CELL_UNIT), Vector2.ZERO, enemy.size)
 
+## Feature 024: where the miniatures stand on this view, as circles in this
+## viewport's pixels ({center, radius}), for the dice to bounce off. Only what
+## the players can see: an enemy still under the fog would give itself away by
+## dice bouncing off nothing.
+func miniature_circles() -> Array:
+	var out := []
+	if _current_map_index < 0 or _current_map_index >= Session.maps.size():
+		return out
+	var fog := Session.maps[_current_map_index].fog
+	for child in _token_layer.get_children():
+		var t := child as TokenNode
+		if t == null or t.is_queued_for_deletion() or not t.visible:
+			continue
+		var cells := 1
+		if t.is_enemy():
+			cells = t.enemy.size
+			if fog != null and not _any_cell_revealed(fog, t.enemy.cell, cells):
+				continue
+		var xform := t.get_global_transform_with_canvas()
+		out.append({
+			"center": xform.origin,
+			"radius": GRID_CELL_UNIT * cells * 0.42 * xform.x.length(),
+		})
+	return out
+
+static func _any_cell_revealed(fog: FogData, cell: Vector2i, cells: int) -> bool:
+	for dx in cells:
+		for dy in cells:
+			if not fog.is_hidden(cell + Vector2i(dx, dy)):
+				return true
+	return false
+
 func _enemy_token(enemy: EnemyData) -> TokenNode:
 	for child in _token_layer.get_children():
 		var t := child as TokenNode
