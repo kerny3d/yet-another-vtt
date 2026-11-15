@@ -29,35 +29,35 @@ const DIR := "res://assets/forge/"
 static func regions() -> Dictionary:
 	return {
 		"forest": {
-			"label": "Bosco", "tile": "tile_forest.png",
+			"label": "Forest", "tile": "tile_forest.png",
 			"stamps": ["stamp_tree_01.png"], # , "stamp_tree_02.png", "stamp_tree_03.png"],
 			"spacing": 30.0, "scale": [0.55, 0.95],
 			"edge": 26.0, "inset": 14.0, "fringe": 46.0,
 		},
 		"grass": {
-			"label": "Erba", "tile": "tile_grass.png",
+			"label": "Grass", "tile": "tile_grass.png",
 			"stamps": ["stamp_bush.png"],
 			"spacing": 95.0, "scale": [0.4, 0.7],
 			"edge": 22.0, "inset": 0.0, "fringe": 20.0,
 		},
 		"water": {
-			"label": "Lago", "tile": "tile_water.png",
+			"label": "Lake", "tile": "tile_water.png",
 			"stamps": [], "spacing": 0.0, "scale": [1.0, 1.0],
 			"edge": 16.0, "inset": 0.0, "fringe": 0.0,
 		},
 		"sand": {
-			"label": "Sabbia", "tile": "tile_sand.png",
+			"label": "Sand", "tile": "tile_sand.png",
 			"stamps": [], "spacing": 0.0, "scale": [1.0, 1.0],
 			"edge": 20.0, "inset": 0.0, "fringe": 0.0,
 		},
 		"rocks": {
-			"label": "Rocce", "tile": "tile_rock.png",
+			"label": "Rocks", "tile": "tile_rock.png",
 			"stamps": [{"sheet": "rocks_01.png", "cols": 8, "rows": 8}],
 			"spacing": 62.0, "scale": [0.28, 0.55],
 			"edge": 24.0, "inset": 8.0, "fringe": 40.0,
 		},
 		"mountain": {
-			"label": "Montagne", "tile": "tile_highland.png",
+			"label": "Mountains", "tile": "tile_highland.png",
 			"stamps": ["stamp_mountain.png"], "anchor": "base",
 			"spacing": 96.0, "scale": [0.55, 1.0],
 			"edge": 30.0, "inset": 18.0, "fringe": 70.0,
@@ -71,15 +71,15 @@ static func regions() -> Dictionary:
 static func paths() -> Dictionary:
 	return {
 		"river": {
-			"label": "Fiume", "tile": "tile_water.png",
+			"label": "River", "tile": "tile_water.png",
 			"width": 30.0, "taper": true, "wobble": 9.0,
 		},
 		"road": {
-			"label": "Strada", "tile": "tile_dirt.png",
+			"label": "Road", "tile": "tile_dirt.png",
 			"width": 20.0, "taper": false, "wobble": 5.0,
 		},
 		"trail": {
-			"label": "Sentiero", "tile": "tile_sand.png",
+			"label": "Trail", "tile": "tile_sand.png",
 			"width": 10.0, "taper": false, "wobble": 7.0,
 		},
 	}

@@ -19,40 +19,40 @@ const DIR := "res://assets/tokens/"
 ## id -> {label: String, kind: "player"|"enemy", author: String}
 static func entries() -> Dictionary:
 	return {
-		"fighter": {"label": "Guerriero", "kind": "player", "author": "Cathelineau"},
-		"wizard": {"label": "Mago", "kind": "player", "author": "Lorc"},
-		"archer": {"label": "Arciere", "kind": "player", "author": "Delapouite"},
-		"rogue": {"label": "Ladro", "kind": "player", "author": "Lorc"},
-		"cleric": {"label": "Chierico", "kind": "player", "author": "Delapouite"},
-		"barbarian": {"label": "Barbaro", "kind": "player", "author": "Delapouite"},
-		"bard": {"label": "Bardo", "kind": "player", "author": "Lorc"},
-		"druid": {"label": "Druido", "kind": "player", "author": "Delapouite"},
-		"paladin": {"label": "Paladino", "kind": "player", "author": "Delapouite"},
-		"adventurer": {"label": "Avventuriero", "kind": "player", "author": "Delapouite"},
+		"fighter": {"label": "Fighter", "kind": "player", "author": "Cathelineau"},
+		"wizard": {"label": "Wizard", "kind": "player", "author": "Lorc"},
+		"archer": {"label": "Archer", "kind": "player", "author": "Delapouite"},
+		"rogue": {"label": "Rogue", "kind": "player", "author": "Lorc"},
+		"cleric": {"label": "Cleric", "kind": "player", "author": "Delapouite"},
+		"barbarian": {"label": "Barbarian", "kind": "player", "author": "Delapouite"},
+		"bard": {"label": "Bard", "kind": "player", "author": "Lorc"},
+		"druid": {"label": "Druid", "kind": "player", "author": "Delapouite"},
+		"paladin": {"label": "Paladin", "kind": "player", "author": "Delapouite"},
+		"adventurer": {"label": "Adventurer", "kind": "player", "author": "Delapouite"},
 		"goblin": {"label": "Goblin", "kind": "enemy", "author": "Delapouite"},
-		"orc": {"label": "Orco", "kind": "enemy", "author": "Delapouite"},
+		"orc": {"label": "Orc", "kind": "enemy", "author": "Delapouite"},
 		"ogre": {"label": "Ogre", "kind": "enemy", "author": "Delapouite"},
 		"troll": {"label": "Troll", "kind": "enemy", "author": "Skoll"},
-		"skeleton": {"label": "Scheletro", "kind": "enemy", "author": "Lorc"},
+		"skeleton": {"label": "Skeleton", "kind": "enemy", "author": "Lorc"},
 		"zombie": {"label": "Zombie", "kind": "enemy", "author": "Delapouite"},
-		"mummy": {"label": "Mummia", "kind": "enemy", "author": "Delapouite"},
-		"ghost": {"label": "Fantasma", "kind": "enemy", "author": "Lorc"},
-		"demon": {"label": "Demone", "kind": "enemy", "author": "Lorc"},
-		"dragon": {"label": "Drago", "kind": "enemy", "author": "Delapouite"},
-		"spider": {"label": "Ragno", "kind": "enemy", "author": "Carl Olsen"},
-		"wolf": {"label": "Lupo", "kind": "enemy", "author": "Lorc"},
-		"werewolf": {"label": "Licantropo", "kind": "enemy", "author": "Lorc"},
-		"bat": {"label": "Pipistrello", "kind": "enemy", "author": "Delapouite"},
-		"snake": {"label": "Serpente", "kind": "enemy", "author": "Delapouite"},
-		"slime": {"label": "Melma", "kind": "enemy", "author": "Delapouite"},
+		"mummy": {"label": "Mummy", "kind": "enemy", "author": "Delapouite"},
+		"ghost": {"label": "Ghost", "kind": "enemy", "author": "Lorc"},
+		"demon": {"label": "Demon", "kind": "enemy", "author": "Lorc"},
+		"dragon": {"label": "Dragon", "kind": "enemy", "author": "Delapouite"},
+		"spider": {"label": "Spider", "kind": "enemy", "author": "Carl Olsen"},
+		"wolf": {"label": "Wolf", "kind": "enemy", "author": "Lorc"},
+		"werewolf": {"label": "Werewolf", "kind": "enemy", "author": "Lorc"},
+		"bat": {"label": "Bat", "kind": "enemy", "author": "Delapouite"},
+		"snake": {"label": "Snake", "kind": "enemy", "author": "Delapouite"},
+		"slime": {"label": "Slime", "kind": "enemy", "author": "Delapouite"},
 		"golem": {"label": "Golem", "kind": "enemy", "author": "Delapouite"},
-		"minotaur": {"label": "Minotauro", "kind": "enemy", "author": "Lorc"},
-		"lizardman": {"label": "Uomo lucertola", "kind": "enemy", "author": "Lorc"},
-		"giant": {"label": "Gigante", "kind": "enemy", "author": "Delapouite"},
-		"bandit": {"label": "Bandito", "kind": "enemy", "author": "Delapouite"},
-		"cultist": {"label": "Cultista", "kind": "enemy", "author": "Lorc"},
-		"harpy": {"label": "Arpia", "kind": "enemy", "author": "Lorc"},
-		"centaur": {"label": "Centauro", "kind": "enemy", "author": "Delapouite"},
+		"minotaur": {"label": "Minotaur", "kind": "enemy", "author": "Lorc"},
+		"lizardman": {"label": "Lizardman", "kind": "enemy", "author": "Lorc"},
+		"giant": {"label": "Giant", "kind": "enemy", "author": "Delapouite"},
+		"bandit": {"label": "Bandit", "kind": "enemy", "author": "Delapouite"},
+		"cultist": {"label": "Cultist", "kind": "enemy", "author": "Lorc"},
+		"harpy": {"label": "Harpy", "kind": "enemy", "author": "Lorc"},
+		"centaur": {"label": "Centaur", "kind": "enemy", "author": "Delapouite"},
 	}
 
 static func has(id: String) -> bool:
@@ -60,7 +60,7 @@ static func has(id: String) -> bool:
 
 static func label(id: String) -> String:
 	var entry: Dictionary = entries().get(id, {})
-	return str(entry.get("label", id))
+	return TranslationServer.translate(str(entry.get("label", id)))
 
 ## The icon, or null when the id is unknown or its file is missing - a project
 ## naming an icon this build does not ship still opens, just without it.
@@ -81,15 +81,25 @@ static func ids(kind := "") -> PackedStringArray:
 			out.append(id)
 	return out
 
+## The attribution the licence asks for, built from entries() so an icon added
+## there is credited without anyone remembering to.
 static func credits() -> String:
-	return """Le icone dei token provengono da game-icons.net e sono
-distribuite con licenza Creative Commons BY 3.0.
-
-Carl Olsen - Ragno
-Cathelineau - Guerriero
-Delapouite - Arciere, Avventuriero, Bandito, Barbaro, Centauro, Chierico, Drago, Druido, Gigante, Goblin, Golem, Melma, Mummia, Ogre, Orco, Paladino, Pipistrello, Serpente, Zombie
-Lorc - Arpia, Bardo, Cultista, Demone, Fantasma, Ladro, Licantropo, Lupo, Mago, Minotauro, Scheletro, Uomo lucertola
-Skoll - Troll
-
-Licenza completa: https://creativecommons.org/licenses/by/3.0/
-Raccolta: https://game-icons.net"""
+	var by_author := {}
+	for id in entries():
+		var author := str(entries()[id]["author"])
+		if not by_author.has(author):
+			by_author[author] = PackedStringArray()
+		by_author[author].append(label(id))
+	var authors := by_author.keys()
+	authors.sort()
+	var lines := PackedStringArray([
+		TranslationServer.translate("The token icons come from game-icons.net and are distributed under the Creative Commons BY 3.0 licence."),
+		""])
+	for author in authors:
+		var names: PackedStringArray = by_author[author]
+		names.sort()
+		lines.append("%s - %s" % [author, ", ".join(names)])
+	lines.append("")
+	lines.append(TranslationServer.translate("Full licence: %s") % "https://creativecommons.org/licenses/by/3.0/")
+	lines.append(TranslationServer.translate("Collection: %s") % "https://game-icons.net")
+	return "\n".join(lines)

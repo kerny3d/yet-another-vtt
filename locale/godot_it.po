@@ -1,0 +1,169 @@
+# Italian for the texts Godot's own dialogs and menus show at run time - the
+# file dialogs, OK/Cancel, the right-click menu of text fields (feature 023).
+#
+# They are English inside the engine and come through the same translation
+# lookup as ours, so a line here is all it takes. Unlike it.po this file is not
+# checked against the sources: the texts live in the engine. They were listed
+# from Godot 4.6 by walking those dialogs' nodes; a new engine version may
+# rename some, which only leaves that one in English.
+#
+# "Clear" is in it.po (Map Forge uses it too): one language, one line per text.
+msgid ""
+msgstr ""
+"Language: it\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8-bit\n"
+
+# --- Dialogs ---
+
+msgid "OK"
+msgstr "OK"
+
+msgid "Cancel"
+msgstr "Annulla"
+
+msgid "Please Confirm..."
+msgstr "Conferma..."
+
+msgid "Alert!"
+msgstr "Attenzione!"
+
+# --- File dialog ---
+
+msgid "Open a File"
+msgstr "Apri un file"
+
+msgid "Save a File"
+msgstr "Salva un file"
+
+msgid "Open"
+msgstr "Apri"
+
+msgid "Go to previous folder."
+msgstr "Vai alla cartella precedente."
+
+msgid "Go to next folder."
+msgstr "Vai alla cartella successiva."
+
+msgid "Go to parent folder."
+msgstr "Vai alla cartella superiore."
+
+msgid "Path:"
+msgstr "Percorso:"
+
+msgid "Refresh files."
+msgstr "Aggiorna i file."
+
+msgid "(Un)favorite current folder."
+msgstr "Aggiungi/togli la cartella dai preferiti."
+
+msgid "Create a new folder."
+msgstr "Crea una nuova cartella."
+
+msgid "Favorites:"
+msgstr "Preferiti:"
+
+msgid "Recent:"
+msgstr "Recenti:"
+
+msgid "Directories & Files:"
+msgstr "Cartelle e file:"
+
+msgid "Toggle the visibility of hidden files."
+msgstr "Mostra o nascondi i file nascosti."
+
+msgid "View items as a grid of thumbnails."
+msgstr "Mostra gli elementi come griglia di miniature."
+
+msgid "View items as a list."
+msgstr "Mostra gli elementi come elenco."
+
+msgid "Toggle the visibility of the filter for file names."
+msgstr "Mostra o nascondi il filtro sui nomi dei file."
+
+msgid "Sort files"
+msgstr "Ordina i file"
+
+msgid "Sort by Name (Ascending)"
+msgstr "Ordina per nome (crescente)"
+
+msgid "Sort by Name (Descending)"
+msgstr "Ordina per nome (decrescente)"
+
+msgid "Sort by Type (Ascending)"
+msgstr "Ordina per tipo (crescente)"
+
+msgid "Sort by Type (Descending)"
+msgstr "Ordina per tipo (decrescente)"
+
+msgid "Sort by Modified Time (Newest First)"
+msgstr "Ordina per data di modifica (più recenti prima)"
+
+msgid "Sort by Modified Time (Oldest First)"
+msgstr "Ordina per data di modifica (meno recenti prima)"
+
+msgid "Filter:"
+msgstr "Filtro:"
+
+msgid "File:"
+msgstr "File:"
+
+msgid "All Files (*.*)"
+msgstr "Tutti i file (*.*)"
+
+msgid "Delete the selected file?\nDepending on your filesystem configuration, the files will either be moved to the system trash or deleted permanently."
+msgstr "Eliminare il file selezionato?\nA seconda della configurazione del sistema, i file verranno spostati nel cestino oppure eliminati definitivamente."
+
+msgid "Create Folder"
+msgstr "Crea cartella"
+
+msgid "Name:"
+msgstr "Nome:"
+
+msgid "Could not create folder."
+msgstr "Impossibile creare la cartella."
+
+msgid "Invalid extension, or empty filename."
+msgstr "Estensione non valida o nome del file vuoto."
+
+# --- Right-click menu of text fields ---
+
+msgid "Cut"
+msgstr "Taglia"
+
+msgid "Copy"
+msgstr "Copia"
+
+msgid "Paste"
+msgstr "Incolla"
+
+msgid "Select All"
+msgstr "Seleziona tutto"
+
+msgid "Undo"
+msgstr "Annulla"
+
+msgid "Redo"
+msgstr "Ripeti"
+
+msgid "Text Writing Direction"
+msgstr "Direzione del testo"
+
+msgid "Display Control Characters"
+msgstr "Mostra i caratteri di controllo"
+
+msgid "Insert Control Character"
+msgstr "Inserisci carattere di controllo"
+
+msgid "Same as Layout Direction"
+msgstr "Come la direzione del layout"
+
+msgid "Auto-Detect Direction"
+msgstr "Rileva la direzione automaticamente"
+
+msgid "Left-to-Right"
+msgstr "Da sinistra a destra"
+
+msgid "Right-to-Left"
+msgstr "Da destra a sinistra"

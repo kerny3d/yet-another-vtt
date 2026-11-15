@@ -49,6 +49,9 @@ func _ready() -> void:
 
 func _run() -> void:
 	OS.add_logger(_error_log)
+	# Texts are compared in the language they are written in, whatever this
+	# machine's language: a test that needs another one switches and restores.
+	TranslationServer.set_locale(LocaleStore.SOURCE_LOCALE)
 	var filter := ""
 	var args := OS.get_cmdline_user_args()
 	if not args.is_empty():

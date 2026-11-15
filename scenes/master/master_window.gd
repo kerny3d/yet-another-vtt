@@ -141,6 +141,7 @@ var _layout_save_timer: Timer = null
 var _restoring_layout: bool = false
 
 func _ready() -> void:
+	LocaleStore.apply_saved()
 	_working_dir = _resolve_working_dir()
 	_setup_theme()
 	_setup_layout()
@@ -158,6 +159,8 @@ func _ready() -> void:
 	Session.player_map_changed.connect(_on_player_map_changed)
 	_preview_container.gui_input.connect(_on_preview_gui_input)
 	_setup_center_players()
+	_setup_language_menu()
+	_retranslate()
 	get_window().grab_focus()
 	# Intercept window close button; app won't quit until we call get_tree().quit().
 	get_tree().auto_accept_quit = false
@@ -165,6 +168,72 @@ func _ready() -> void:
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_CLOSE_REQUEST:
 		_on_window_close_requested()
+	# Also sent on entering the tree and by apply_saved() in _ready, before the
+	# texts below exist: the language menu is built last, so it marks the end.
+	elif what == NOTIFICATION_TRANSLATION_CHANGED and _language_menu != null:
+		_retranslate()
+
+# --- Language (feature 023) ---
+#
+# Texts set in the scene follow a language switch by themselves. The ones set
+# here in code are set again by _retranslate(), which is the single place that
+# knows them all - so a new text built in code belongs here too, or it keeps
+# the language it was built in.
+
+const MENU_ID_EXIT := 4
+const MENU_ID_LANGUAGE := 8
+var _language_menu: PopupMenu = null
+
+## "File > Language", just above Exit.
+func _setup_language_menu() -> void:
+	_language_menu = PopupMenu.new()
+	_language_menu.name = "LanguageMenu"
+	_language_menu.about_to_popup.connect(func() -> void:
+		_language_menu.clear()
+		var current := TranslationServer.get_locale()
+		for locale in LocaleStore.available():
+			var id := _language_menu.item_count
+			_language_menu.add_radio_check_item(LocaleStore.language_name(locale), id)
+			_language_menu.set_item_metadata(id, locale)
+			_language_menu.set_item_checked(id, current.begins_with(locale)))
+	_language_menu.id_pressed.connect(func(id: int) -> void:
+		LocaleStore.choose(str(_language_menu.get_item_metadata(_language_menu.get_item_index(id)))))
+	# Language names are written in their own language: never translated.
+	_language_menu.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+	var exit_index := _file_menu.get_item_index(MENU_ID_EXIT)
+	_file_menu.remove_item(exit_index)
+	_file_menu.add_submenu_node_item(tr("Language"), _language_menu, MENU_ID_LANGUAGE)
+	_file_menu.add_separator()
+	_file_menu.add_item(tr("Exit"), MENU_ID_EXIT)
+
+func _retranslate() -> void:
+	_brush_btn.tooltip_text = tr("Brush on the fog\nP covers, E reveals - hold Alt to invert")
+	_area_btn.tooltip_text = tr("Area on the fog\nA covers, R reveals - hold Alt to invert")
+	_ping_btn.tooltip_text = tr("Ping: point something out to the players")
+	_cover_btn.tooltip_text = tr("The tools cover with fog")
+	_reveal_btn.tooltip_text = tr("The tools reveal under the fog")
+	# Tabs are named after their nodes, which stay in English.
+	var tab_titles := {
+		^"Audio": tr("Audio"), ^"Grid": tr("Grid"), ^"Players": tr("Players"),
+		^"Calibration": tr("Calibration"), ^"Enemies": tr("Enemies"),
+	}
+	for node_path in tab_titles:
+		var tab := _right_panel_tabs.get_node_or_null(node_path) as Control
+		if tab != null:
+			_right_panel_tabs.set_tab_title(_right_panel_tabs.get_tab_idx_from_control(tab), tab_titles[node_path])
+	var add_menu := _add_map_menu.get_popup()
+	add_menu.set_item_text(add_menu.get_item_index(0), tr("From image..."))
+	add_menu.set_item_text(add_menu.get_item_index(1), tr("From Universal VTT (.uvtt)..."))
+	_map_type_option.set_item_text(_map_type_option.get_item_index(MapData.MapType.COMBAT), tr("Combat"))
+	_map_type_option.set_item_text(_map_type_option.get_item_index(MapData.MapType.AMBIENT), tr("Ambient"))
+	_file_menu.set_item_text(_file_menu.get_item_index(MENU_ID_LANGUAGE), tr("Language"))
+	_file_menu.set_item_text(_file_menu.get_item_index(MENU_ID_EXIT), tr("Exit"))
+	_set_player_menu_title()
+	_update_session_label()
+	_update_calib_status()
+	_rebuild_map_rows()
+	_rebuild_enemy_list()
+	_rebuild_player_rows()
 
 # --- Layout & persistence (feature 016) ---
 
@@ -401,13 +470,8 @@ func _setup_toolbar() -> void:
 	_app_icon.texture = ICON_DICE
 	_app_icon.modulate = _ACCENT
 	_brush_btn.icon = ICON_BRUSH
-	_brush_btn.tooltip_text = "Pennello sulla nebbia\nP copre, E rivela - tieni Alt per invertire"
 	_area_btn.icon = ICON_AREA
-	_area_btn.tooltip_text = "Area sulla nebbia\nA copre, R rivela - tieni Alt per invertire"
 	_ping_btn.icon = ICON_PING
-	_ping_btn.tooltip_text = "Ping: indica un punto ai giocatori"
-	_cover_btn.tooltip_text = "Gli strumenti coprono con la nebbia"
-	_reveal_btn.tooltip_text = "Gli strumenti rivelano sotto la nebbia"
 	_dirty_dot.add_theme_color_override("font_color", Color("e2a33c"))
 
 	_brush_btn.toggled.connect(func(on: bool) -> void:
@@ -472,9 +536,9 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	accept_event()
 
 func _update_session_label() -> void:
-	var name := Session.project_path.get_file().get_basename() if Session.project_path != "" else "Nuovo progetto"
+	var name := Session.project_path.get_file().get_basename() if Session.project_path != "" else tr("New project")
 	_session_label.text = name
-	_session_label.tooltip_text = Session.project_path if Session.project_path != "" else "Non ancora salvato"
+	_session_label.tooltip_text = Session.project_path if Session.project_path != "" else tr("Not saved yet")
 	_dirty_dot.visible = Session.is_dirty
 
 # --- Map management ---
@@ -488,8 +552,8 @@ func _setup_map_management() -> void:
 	# "+" and its arrow read as one split button.
 	_map_header.add_theme_constant_override("separation", 1)
 	var add_menu := _add_map_menu.get_popup()
-	add_menu.add_icon_item(ICON_PLUS, "Da immagine...", 0)
-	add_menu.add_icon_item(ICON_PLUS, "Da Universal VTT (.uvtt)...", 1)
+	add_menu.add_icon_item(ICON_PLUS, tr("From image..."), 0)
+	add_menu.add_icon_item(ICON_PLUS, tr("From Universal VTT (.uvtt)..."), 1)
 	add_menu.id_pressed.connect(func(id: int) -> void:
 		if id == 0:
 			_map_file_dialog.popup_centered()
@@ -510,7 +574,7 @@ func _request_remove_map(index: int) -> void:
 	if index < 0 or index >= Session.maps.size():
 		return
 	_pending_remove_map_index = index
-	_remove_map_dialog.dialog_text = "Rimuovere la mappa '%s'?" % Session.maps[index].name
+	_remove_map_dialog.dialog_text = tr("Remove the map '%s'?") % Session.maps[index].name
 	_remove_map_dialog.popup_centered()
 
 func _on_remove_map_confirmed() -> void:
@@ -570,8 +634,8 @@ func _picker_entry(id: String, current: String) -> Button:
 	btn.toggle_mode = true
 	btn.set_pressed_no_signal(id == current)
 	if id == "":
-		btn.text = "nessuna"
-		btn.tooltip_text = "Nessuna icona: solo il colore"
+		btn.text = tr("none")
+		btn.tooltip_text = tr("No icon: colour only")
 	else:
 		btn.icon = TokenLibrary.texture(id)
 		btn.expand_icon = true
@@ -614,7 +678,7 @@ func _rebuild_map_rows() -> void:
 		child.queue_free()
 	for index in Session.maps.size():
 		_map_rows.add_child(_make_map_row(index, Session.maps[index]))
-	_map_list_label.text = "Allineamento (Esc per finire)" if _align_map_index >= 0 else "Mappe"
+	_map_list_label.text = tr("Aligning (Esc to finish)") if _align_map_index >= 0 else tr("Maps")
 
 ## The row the master is editing is marked by the ROW, not by the name button:
 ## that button is flat, and a flat Button draws no pressed stylebox, so its
@@ -657,7 +721,7 @@ func _make_map_row(index: int, map: MapData) -> PanelContainer:
 	frame.add_child(row)
 
 	var shown := index == Session.player_map_index
-	var eye_btn := _icon_button(ICON_EYE, "Mostrata ai giocatori" if shown else "Mostra questa mappa ai giocatori")
+	var eye_btn := _icon_button(ICON_EYE, tr("Shown to the players") if shown else tr("Show this map to the players"))
 	# Quiet on every row but one: the map on the players' screen gets the only
 	# filled eye, white on the accent. While aligning the row is disabled, which
 	# drops the pressed fill, so its icon keeps the accent colour instead - the
@@ -677,12 +741,13 @@ func _make_map_row(index: int, map: MapData) -> PanelContainer:
 
 	var name_btn := Button.new()
 	name_btn.text = map.name
+	name_btn.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
 	name_btn.flat = true
 	name_btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	name_btn.clip_text = true
 	name_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	name_btn.disabled = locked
-	name_btn.tooltip_text = "Apri per modificarla (doppio clic per rinominarla)"
+	name_btn.tooltip_text = tr("Open to edit it (double click to rename it)")
 	name_btn.pressed.connect(func() -> void: Session.switch_master_map(index))
 	name_btn.gui_input.connect(func(event: InputEvent) -> void:
 		var mb := event as InputEventMouseButton
@@ -694,10 +759,10 @@ func _make_map_row(index: int, map: MapData) -> PanelContainer:
 		# Aligning locks the whole window, and it was started from a menu that
 		# is now locked too - so the way out is put right here, on the row.
 		var done := Button.new()
-		done.text = "Fine"
+		done.text = tr("Done")
 		done.icon = ICON_CHECK
 		done.theme_type_variation = &"PrimaryButton"
-		done.tooltip_text = "Termina l'allineamento (Esc)"
+		done.tooltip_text = tr("Finish aligning (Esc)")
 		done.pressed.connect(func() -> void: _set_align_mode(false, index))
 		row.add_child(done)
 		return frame
@@ -705,14 +770,14 @@ func _make_map_row(index: int, map: MapData) -> PanelContainer:
 	var more := MenuButton.new()
 	more.icon = ICON_DOTS
 	more.theme_type_variation = &"ToolButton"
-	more.tooltip_text = "Altre azioni su questa mappa"
+	more.tooltip_text = tr("More actions on this map")
 	more.disabled = locked
 	var menu := more.get_popup()
-	menu.add_icon_item(ICON_ALIGN, "Allinea alla griglia", MAP_MENU_ALIGN)
-	menu.add_icon_item(ICON_ROTATE, "Ruota di 90° (giocatori)", MAP_MENU_ROTATE)
-	menu.add_icon_item(ICON_RENAME, "Rinomina", MAP_MENU_RENAME)
+	menu.add_icon_item(ICON_ALIGN, tr("Align to the grid"), MAP_MENU_ALIGN)
+	menu.add_icon_item(ICON_ROTATE, tr("Rotate 90° (players)"), MAP_MENU_ROTATE)
+	menu.add_icon_item(ICON_RENAME, tr("Rename"), MAP_MENU_RENAME)
 	menu.add_separator()
-	menu.add_icon_item(ICON_TRASH, "Rimuovi", MAP_MENU_REMOVE)
+	menu.add_icon_item(ICON_TRASH, tr("Remove"), MAP_MENU_REMOVE)
 	menu.set_item_icon_modulate(menu.get_item_index(MAP_MENU_REMOVE), Color("ef8b8b"))
 	menu.id_pressed.connect(func(id: int) -> void: _on_map_menu(index, id))
 	row.add_child(more)
@@ -797,11 +862,7 @@ func _on_project_cleared() -> void:
 
 func _on_project_loaded() -> void:
 	_rebuild_map_rows()
-	_player_rows.clear()
-	for child in _player_list_vbox.get_children():
-		child.queue_free()
-	for player in Session.players:
-		_add_player_row(player)
+	_rebuild_player_rows()
 	_rebuild_audio()
 	if not Session.maps.is_empty():
 		Session.switch_master_map(Session.master_map_index)
@@ -813,8 +874,8 @@ func _setup_grid_spinboxes() -> void:
 	for spin in [_offset_x_spin, _offset_y_spin, _cell_px_spin]:
 		spin.value_changed.connect(func(_v: float) -> void: _on_grid_spinbox_changed())
 	# Map-type selector (feature 008): order matches MapData.MapType enum.
-	_map_type_option.add_item("Combat", MapData.MapType.COMBAT)
-	_map_type_option.add_item("Ambient", MapData.MapType.AMBIENT)
+	_map_type_option.add_item(tr("Combat"), MapData.MapType.COMBAT)
+	_map_type_option.add_item(tr("Ambient"), MapData.MapType.AMBIENT)
 	_map_type_option.item_selected.connect(_on_map_type_selected)
 	# Rotation selector (feature 011): item id = degrees.
 	for degrees in [0, 90, 180, 270]:
@@ -903,10 +964,16 @@ func _on_save_calibration() -> void:
 
 func _on_player_physical_scale_changed(ppcm: float, calibrated: bool) -> void:
 	_calib_ppcm_spin.set_value_no_signal(ppcm)
-	if calibrated:
-		_calib_status_label.text = "Screen calibrated"
+	_screen_calibrated = calibrated
+	_update_calib_status()
+
+var _screen_calibrated := false
+
+func _update_calib_status() -> void:
+	if _screen_calibrated:
+		_calib_status_label.text = tr("Screen calibrated")
 	else:
-		_calib_status_label.text = "Screen not calibrated: miniatures may not match"
+		_calib_status_label.text = tr("Screen not calibrated: miniatures may not match")
 
 # --- Enemies (feature 010) ---
 
@@ -950,10 +1017,11 @@ func _make_enemy_row(enemy: EnemyData, map_index: int) -> Control:
 
 	var name_label := Label.new()
 	name_label.text = enemy.name
+	name_label.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
 	name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(name_label)
 
-	var icon_btn := _icon_slot_button(enemy.icon, "Icona del nemico")
+	var icon_btn := _icon_slot_button(enemy.icon, tr("Enemy icon"))
 	icon_btn.pressed.connect(func() -> void:
 		_open_token_picker(enemy.icon, func(id: String) -> void:
 			Session.set_enemy_icon(enemy, id)))
@@ -969,20 +1037,20 @@ func _make_enemy_row(enemy: EnemyData, map_index: int) -> Control:
 	row.add_child(size_spin)
 
 	var dead_check := CheckButton.new()
-	dead_check.text = "Dead"
+	dead_check.text = tr("Dead")
 	dead_check.button_pressed = enemy.is_dead
 	dead_check.toggled.connect(func(pressed: bool) -> void:
 		Session.set_enemy_dead(enemy, pressed))
 	row.add_child(dead_check)
 
 	var place_btn := Button.new()
-	place_btn.text = "Place"
+	place_btn.text = tr("Place")
 	place_btn.pressed.connect(func() -> void:
 		Session.move_enemy(enemy, _free_cell_or_corner(map_index, enemy.size, enemy)))
 	row.add_child(place_btn)
 
 	var clone_btn := Button.new()
-	clone_btn.text = "Clone"
+	clone_btn.text = tr("Clone")
 	clone_btn.pressed.connect(func() -> void:
 		var clone := Session.clone_enemy(map_index, enemy)
 		if clone:
@@ -992,7 +1060,7 @@ func _make_enemy_row(enemy: EnemyData, map_index: int) -> Control:
 	row.add_child(clone_btn)
 
 	var remove_btn := Button.new()
-	remove_btn.text = "X"
+	remove_btn.text = "✕"
 	remove_btn.pressed.connect(func() -> void:
 		Session.remove_enemy(map_index, enemy))
 	row.add_child(remove_btn)
@@ -1030,16 +1098,16 @@ func _setup_player_panel() -> void:
 		_open_token_picker(_new_player_icon, func(id: String) -> void:
 			_new_player_icon = id
 			_show_icon_on(_player_icon_btn, id)
-			_player_icon_name.text = TokenLibrary.label(id) if id != "" else "(nessuna)"))
+			_player_icon_name.text = TokenLibrary.label(id) if id != "" else tr("(none)")))
 	_remove_player_dialog.confirmed.connect(_on_remove_player_confirmed)
 
 func _on_add_player_pressed() -> void:
 	_player_name_edit.text = ""
-	_player_token_path_label.text = "(none)"
+	_player_token_path_label.text = tr("(none)")
 	_pending_token_path = ""
 	_new_player_icon = ""
 	_show_icon_on(_player_icon_btn, "")
-	_player_icon_name.text = "(nessuna)"
+	_player_icon_name.text = tr("(none)")
 	_player_name_dialog.popup_centered()
 
 func _on_player_token_selected(path: String) -> void:
@@ -1049,7 +1117,7 @@ func _on_player_token_selected(path: String) -> void:
 func _on_player_name_confirmed() -> void:
 	var name_text := _player_name_edit.text.strip_edges()
 	if name_text.is_empty():
-		name_text = "Player"
+		name_text = tr("Player")
 	var player := PlayerData.create(name_text, _pending_token_path)
 	player.icon = _new_player_icon
 	# Auto-place on current master map.
@@ -1069,6 +1137,13 @@ func _on_player_removed_from_session(player: PlayerData) -> void:
 		if row:
 			row.queue_free()
 		_player_rows.erase(player)
+
+func _rebuild_player_rows() -> void:
+	_player_rows.clear()
+	for child in _player_list_vbox.get_children():
+		child.queue_free()
+	for player in Session.players:
+		_add_player_row(player)
 
 func _add_player_row(player: PlayerData) -> void:
 	var row := HBoxContainer.new()
@@ -1103,7 +1178,7 @@ func _add_player_row(player: PlayerData) -> void:
 			name_edit.text = player.player_name
 	)
 
-	var icon_btn := _icon_slot_button(player.icon, "Icona del personaggio")
+	var icon_btn := _icon_slot_button(player.icon, tr("Character icon"))
 	icon_btn.pressed.connect(func() -> void:
 		_open_token_picker(player.icon, func(id: String) -> void:
 			player.icon = id
@@ -1111,11 +1186,11 @@ func _add_player_row(player: PlayerData) -> void:
 			Session.update_player(player)))
 
 	var change_btn := Button.new()
-	change_btn.text = "Token"
+	change_btn.text = tr("Token")
 	change_btn.pressed.connect(func() -> void: _on_change_token(player, thumb))
 
 	var place_btn := Button.new()
-	place_btn.text = "Place"
+	place_btn.text = tr("Place")
 	place_btn.pressed.connect(func() -> void: _on_place_on_map(player))
 
 	var remove_btn := Button.new()
@@ -1287,10 +1362,15 @@ func _setup_player_menu() -> void:
 	_player_menu = PopupMenu.new()
 	_player_menu.name = "PlayerMenu"
 	_menu_bar.add_child(_player_menu)
-	_menu_bar.set_menu_title(_menu_bar.get_menu_count() - 1, "Giocatori")
+	_menu_bar.set_menu_title(_menu_bar.get_menu_count() - 1, tr("Players"))
 	# Filled on every opening: a projector may have been plugged in since.
 	_player_menu.about_to_popup.connect(_fill_player_menu)
 	_player_menu.id_pressed.connect(_on_player_menu)
+
+func _set_player_menu_title() -> void:
+	for i in _menu_bar.get_menu_count():
+		if _menu_bar.get_menu_popup(i) == _player_menu:
+			_menu_bar.set_menu_title(i, tr("Players"))
 
 func _player_window_is_fullscreen() -> bool:
 	return _player_window.mode == Window.MODE_FULLSCREEN \
@@ -1305,7 +1385,7 @@ func _fill_player_menu() -> void:
 			PlayerScreens.label(i, DisplayServer.screen_get_size(i), i == master_screen), i)
 		_player_menu.set_item_checked(_player_menu.get_item_index(i), full and _player_window.current_screen == i)
 	_player_menu.add_separator()
-	_player_menu.add_radio_check_item("In finestra", MENU_ID_PLAYER_WINDOWED)
+	_player_menu.add_radio_check_item(tr("Windowed"), MENU_ID_PLAYER_WINDOWED)
 	_player_menu.set_item_checked(_player_menu.get_item_index(MENU_ID_PLAYER_WINDOWED), not full)
 
 func _on_player_menu(id: int) -> void:
@@ -1370,7 +1450,7 @@ func _on_file_menu_id_pressed(id: int) -> void:
 		1: _on_file_open()
 		2: _on_file_save()
 		3: _on_file_save_as()
-		4: _on_file_exit()
+		MENU_ID_EXIT: _on_file_exit()
 		5: _on_open_map_forge()
 		7: _on_file_credits()
 
@@ -1391,12 +1471,13 @@ func _on_uvtt_path_selected(path: String) -> void:
 	var result := UvttImport.import_file(path)
 	var error := str(result["error"])
 	if error != "":
-		_show_message("Importazione non riuscita", error)
+		_show_message(tr("Import failed"), error)
 		return
 	var map: MapData = result["map"]
 	Session.add_map(map)
 	Session.switch_master_map(Session.maps.size() - 1)
-	_show_message("Mappa importata", "%s\n\n%s" % [map.name, str(result["report"])])
+	var report := str(result["report"])
+	_show_message(tr("Map imported"), "%s\n\n%s" % [map.name, report])
 
 ## Feature 018: open the map drawing tool in its own window. It is a standalone
 ## tool - it shares no state with the session and hands back nothing but an
@@ -1408,7 +1489,7 @@ func _on_open_map_forge() -> void:
 		_forge_window.grab_focus()
 		return
 	_forge_window = Window.new()
-	_forge_window.title = "Map Forge"
+	_forge_window.title = tr("Map Forge")
 	_forge_window.size = Vector2i(1680, 1240)
 	_forge_window.close_requested.connect(_close_map_forge)
 	_forge_window.add_child(MAP_FORGE_SCENE.instantiate())
@@ -1453,12 +1534,12 @@ func _on_save_path_selected(path: String) -> void:
 func _on_open_path_selected(path: String) -> void:
 	var err := Session.load_project(path)
 	if err != "":
-		_show_error("Impossibile aprire '%s'.\n\n%s" % [path.get_file(), err])
+		_show_error(tr("Could not open '%s'.\n\n%s") % [path.get_file(), err])
 
 func _do_save(path: String) -> void:
 	var err := Session.save_project(path)
 	if err != "":
-		_show_error("Salvataggio non riuscito: il file precedente non e' stato toccato.\n\n%s" % err)
+		_show_error(tr("Save failed: the previous file was not touched.\n\n%s") % err)
 
 func _confirm_discard_changes(on_confirmed: Callable) -> void:
 	if not Session.is_dirty:
@@ -1474,7 +1555,7 @@ func _execute_discard() -> void:
 	_on_discard_confirmed.call()
 
 func _show_error(message: String) -> void:
-	_show_message("Errore", message)
+	_show_message(tr("Error"), message)
 
 func _show_message(title: String, message: String) -> void:
 	_error_dialog.title = title
@@ -1564,7 +1645,7 @@ func _on_track_toggled(track: AudioTrackData) -> void:
 		# shows "playing" is exactly the report this was written to fix.
 		track.is_playing = false
 		_audio_panel.setup(Session.audio_tracks)
-		_show_message("Audio", "Impossibile riprodurre '%s'.\n\nFormati supportati: %s." % [
+		_show_message(tr("Audio"), tr("Could not play '%s'.\n\nSupported formats: %s.") % [
 			track.audio_path.get_file() if track.audio_path != "" else track.label,
 			", ".join(AudioTrackData.SUPPORTED_AUDIO_EXTS).to_upper()])
 

@@ -105,7 +105,6 @@ const PLAYER_FRAME_DIM := Color(0, 0, 0, 0.45)
 const PLAYER_FRAME_WIDTH_PX := 2.0
 ## How close to the outline, in screen pixels, a press grabs the frame.
 const PLAYER_FRAME_GRAB_PX := 8.0
-const PLAYER_FRAME_TAB_TEXT := "Giocatori"
 const PLAYER_FRAME_TAB_FONT := 13
 const PLAYER_FRAME_TAB_PAD := Vector2(8, 3)
 
@@ -132,6 +131,11 @@ const PLAYER_GRID_LINE_PX := 2.0
 
 const TOKEN_SCENE := preload("res://scenes/components/token.tscn")
 const PING_SCENE := preload("res://scenes/components/ping_marker.tscn")
+
+func _notification(what: int) -> void:
+	# The players' frame carries a word (feature 023).
+	if what == NOTIFICATION_TRANSLATION_CHANGED and _player_frame_overlay != null:
+		_player_frame_overlay.queue_redraw()
 
 func _ready() -> void:
 	_fog.render_mode = fog_render_mode
@@ -234,7 +238,7 @@ func _load_map(map: MapData) -> void:
 		else:
 			var error_label := Label.new()
 			error_label.name = "LoadError"
-			error_label.text = "⚠ Could not load: %s" % map.image_path.get_file()
+			error_label.text = tr("⚠ Could not load: %s") % map.image_path.get_file()
 			add_child(error_label)
 
 	apply_alignment(map)
@@ -943,7 +947,7 @@ func _drag_player_frame_to(center: Vector2) -> void:
 ## The tab's rectangle in grid space, sitting on the frame's top-left corner.
 func _player_frame_tab_rect() -> Rect2:
 	var font := ThemeDB.fallback_font
-	var text_size := font.get_string_size(PLAYER_FRAME_TAB_TEXT, HORIZONTAL_ALIGNMENT_LEFT, -1, PLAYER_FRAME_TAB_FONT)
+	var text_size := font.get_string_size(tr("Players"), HORIZONTAL_ALIGNMENT_LEFT, -1, PLAYER_FRAME_TAB_FONT)
 	var size_px := Vector2(text_size.x, font.get_height(PLAYER_FRAME_TAB_FONT)) + PLAYER_FRAME_TAB_PAD * 2.0
 	var tab_size := size_px / scale.x
 	return Rect2(_player_frame.position - Vector2(0, tab_size.y), tab_size)
@@ -977,5 +981,5 @@ func _draw_player_frame() -> void:
 	var font := ThemeDB.fallback_font
 	o.draw_set_transform(tab.position, 0.0, Vector2.ONE / scale.x)
 	o.draw_string(font, Vector2(PLAYER_FRAME_TAB_PAD.x, PLAYER_FRAME_TAB_PAD.y + font.get_ascent(PLAYER_FRAME_TAB_FONT)),
-		PLAYER_FRAME_TAB_TEXT, HORIZONTAL_ALIGNMENT_LEFT, -1, PLAYER_FRAME_TAB_FONT, Color.WHITE)
+		tr("Players"), HORIZONTAL_ALIGNMENT_LEFT, -1, PLAYER_FRAME_TAB_FONT, Color.WHITE)
 	o.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)

@@ -49,7 +49,7 @@ item_3/text = "Save As..."
 item_3/id = 3
 item_4/text = "Map Forge..."
 item_4/id = 5
-item_5/text = "Crediti icone..."
+item_5/text = "Icon credits..."
 item_5/id = 7
 item_6/text = "Exit"
 item_6/id = 4
@@ -88,13 +88,13 @@ layout_mode = 2
 theme_type_variation = &"ToolButton"
 toggle_mode = true
 button_pressed = true
-text = "Copri"
+text = "Cover"
 
 [node name="RevealButton" type="Button" parent="VBox/TopBar/ModeGroup/Modes"]
 layout_mode = 2
 theme_type_variation = &"ToolButton"
 toggle_mode = true
-text = "Rivela"
+text = "Reveal"
 
 [node name="PingButton" type="Button" parent="VBox/TopBar"]
 layout_mode = 2
@@ -107,12 +107,13 @@ layout_mode = 2
 size_flags_horizontal = 3
 
 [node name="SessionLabel" type="Label" parent="VBox/TopBar"]
+auto_translate_mode = 2
 layout_mode = 2
 theme_type_variation = &"DimLabel"
 
 [node name="DirtyDot" type="Label" parent="VBox/TopBar"]
 layout_mode = 2
-tooltip_text = "Modifiche non salvate"
+tooltip_text = "Unsaved changes"
 mouse_filter = 0
 text = "●"
 
@@ -132,7 +133,7 @@ filters = PackedStringArray("*.yavtt")
 file_mode = 0
 
 [node name="TokenPickerDialog" type="AcceptDialog" parent="."]
-title = "Scegli un'icona"
+title = "Choose an icon"
 
 [node name="PickerScroll" type="ScrollContainer" parent="TokenPickerDialog"]
 custom_minimum_size = Vector2(560, 420)
@@ -142,31 +143,31 @@ columns = 6
 size_flags_horizontal = 3
 
 [node name="CreditsDialog" type="AcceptDialog" parent="."]
-title = "Crediti icone"
+title = "Icon credits"
 
 [node name="CreditsText" type="Label" parent="CreditsDialog"]
 custom_minimum_size = Vector2(520, 0)
 autowrap_mode = 3
 
 [node name="UvttFileDialog" type="FileDialog" parent="."]
-title = "Importa una mappa Universal VTT"
+title = "Import a Universal VTT map"
 access = 2
 filters = PackedStringArray("*.uvtt,*.dd2vtt,*.df2vtt ; Universal VTT")
 file_mode = 0
 
 [node name="TabRenameDialog" type="AcceptDialog" parent="."]
-title = "Rename Tab"
+title = "Rename map"
 
 [node name="TabRenameEdit" type="LineEdit" parent="TabRenameDialog"]
 placeholder_text = "Map name"
 
 [node name="RemoveMapDialog" type="ConfirmationDialog" parent="."]
-title = "Remove Map"
+title = "Remove map"
 dialog_text = "Remove this map from the project? This cannot be undone."
 ok_button_text = "Remove"
 
 [node name="DiscardDialog" type="ConfirmationDialog" parent="."]
-title = "Unsaved Changes"
+title = "Unsaved changes"
 dialog_text = "You have unsaved changes. Discard them?"
 ok_button_text = "Discard"
 
@@ -174,7 +175,7 @@ ok_button_text = "Discard"
 title = "Error"
 
 [node name="PlayerNameDialog" type="AcceptDialog" parent="."]
-title = "Add Player"
+title = "Add player"
 size = Vector2i(320, 160)
 
 [node name="PlayerAddVBox" type="VBoxContainer" parent="PlayerNameDialog"]
@@ -182,7 +183,7 @@ layout_mode = 2
 
 [node name="NameLabel" type="Label" parent="PlayerNameDialog/PlayerAddVBox"]
 layout_mode = 2
-text = "Player Name:"
+text = "Player name:"
 
 [node name="PlayerNameEdit" type="LineEdit" parent="PlayerNameDialog/PlayerAddVBox"]
 layout_mode = 2
@@ -190,7 +191,7 @@ placeholder_text = "Enter player name"
 
 [node name="TokenLabel" type="Label" parent="PlayerNameDialog/PlayerAddVBox"]
 layout_mode = 2
-text = "Token Image (optional):"
+text = "Token image (optional):"
 
 [node name="PlayerTokenRow" type="HBoxContainer" parent="PlayerNameDialog/PlayerAddVBox"]
 layout_mode = 2
@@ -206,7 +207,7 @@ text = "Browse..."
 
 [node name="PlayerIconLabel" type="Label" parent="PlayerNameDialog/PlayerAddVBox"]
 layout_mode = 2
-text = "Icona (opzionale):"
+text = "Icon (optional):"
 
 [node name="PlayerIconRow" type="HBoxContainer" parent="PlayerNameDialog/PlayerAddVBox"]
 layout_mode = 2
@@ -214,7 +215,7 @@ layout_mode = 2
 [node name="PlayerIconName" type="Label" parent="PlayerNameDialog/PlayerAddVBox/PlayerIconRow"]
 layout_mode = 2
 size_flags_horizontal = 3
-text = "(nessuna)"
+text = "(none)"
 
 [node name="PlayerIconButton" type="Button" parent="PlayerNameDialog/PlayerAddVBox/PlayerIconRow"]
 layout_mode = 2
@@ -227,7 +228,7 @@ filters = PackedStringArray("*.png,*.jpg,*.jpeg,*.webp")
 file_mode = 0
 
 [node name="RemovePlayerDialog" type="ConfirmationDialog" parent="."]
-title = "Remove Player"
+title = "Remove player"
 dialog_text = "Remove this player from the project? Their token will disappear from all maps."
 ok_button_text = "Remove"
 
@@ -250,18 +251,18 @@ layout_mode = 2
 [node name="MapListLabel" type="Label" parent="VBox/Workspace/LeftPanel/MapHeader"]
 layout_mode = 2
 size_flags_horizontal = 3
-text = "Mappe"
+text = "Maps"
 
 [node name="AddMapButton" type="Button" parent="VBox/Workspace/LeftPanel/MapHeader"]
 layout_mode = 2
 theme_type_variation = &"PrimaryButton"
-tooltip_text = "Aggiungi una mappa da un'immagine"
+tooltip_text = "Add a map from an image"
 
 [node name="AddMapMenu" type="MenuButton" parent="VBox/Workspace/LeftPanel/MapHeader"]
 layout_mode = 2
 theme_type_variation = &"PrimaryMenuButton"
 flat = false
-tooltip_text = "Altri modi di aggiungere una mappa"
+tooltip_text = "More ways to add a map"
 
 [node name="MapScroll" type="ScrollContainer" parent="VBox/Workspace/LeftPanel"]
 layout_mode = 2
@@ -305,7 +306,7 @@ size_flags_vertical = 3
 
 [node name="AddTrackButton" type="Button" parent="VBox/Workspace/InnerSplit/SidePanel/RightPanelTabs/Audio"]
 layout_mode = 2
-text = "Add Track"
+text = "Add track"
 
 [node name="Grid" type="VBoxContainer" parent="VBox/Workspace/InnerSplit/SidePanel/RightPanelTabs"]
 layout_mode = 2
@@ -377,7 +378,7 @@ size_flags_horizontal = 3
 
 [node name="AddPlayerButton" type="Button" parent="VBox/Workspace/InnerSplit/SidePanel/RightPanelTabs/Players"]
 layout_mode = 2
-text = "Add Player"
+text = "Add player"
 
 [node name="Calibration" type="VBoxContainer" parent="VBox/Workspace/InnerSplit/SidePanel/RightPanelTabs"]
 layout_mode = 2
@@ -441,7 +442,7 @@ prefix = "×"
 layout_mode = 2
 custom_minimum_size = Vector2(34, 0)
 text = "?"
-tooltip_text = "Icona del prossimo nemico"
+tooltip_text = "Next enemy's icon"
 
 [node name="AddEnemyButton" type="Button" parent="VBox/Workspace/InnerSplit/SidePanel/RightPanelTabs/Enemies/AddEnemyRow"]
 layout_mode = 2
@@ -457,7 +458,7 @@ size_flags_horizontal = 3
 
 [node name="PlayerPreviewLabel" type="Label" parent="VBox/Workspace/InnerSplit/SidePanel"]
 layout_mode = 2
-text = "Player Preview"
+text = "Player preview"
 
 [node name="PlayerResolutionLabel" type="Label" parent="VBox/Workspace/InnerSplit/SidePanel"]
 layout_mode = 2
@@ -482,9 +483,9 @@ is_master_preview = true
 
 [node name="CenterPlayersButton" type="Button" parent="VBox/Workspace/InnerSplit/SidePanel"]
 layout_mode = 2
-tooltip_text = "Sposta la vista dei giocatori sul centro del gruppo"
-text = "Centra sui giocatori"
+tooltip_text = "Move the players' view to the centre of the group"
+text = "Centre on players"
 
 [node name="PlayerWindow" type="Window" parent="."]
-title = "Player Display"
+title = "Player display"
 size = Vector2i(1280, 800)
