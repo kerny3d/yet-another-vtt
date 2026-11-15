@@ -1223,23 +1223,96 @@ func _setup_player_window() -> void:
 	_player_window_content = PLAYER_WINDOW_SCENE.instantiate() as PlayerWindowContent
 	_player_window.add_child(_player_window_content)
 
-	var screen_count := DisplayServer.get_screen_count()
-	if screen_count > 1:
-		_player_window.current_screen = 1
-		_player_window.mode = Window.MODE_FULLSCREEN
+	_setup_player_menu()
+	var screen := PlayerScreens.default_screen(DisplayServer.get_screen_count(), get_window().current_screen)
+	if screen >= 0:
+		_set_player_fullscreen(screen)
 	else:
-		var screen_size := DisplayServer.screen_get_size(0)
-		_player_window.size = Vector2i(screen_size.x / 2, screen_size.y / 2)
-		_player_window.position = Vector2i(screen_size.x / 2, screen_size.y / 2)
+		_set_player_windowed(0)
 
-	_player_window.close_requested.connect(func() -> void:
-		_player_window.current_screen = 0
-		_player_window.mode = Window.MODE_WINDOWED
-		_player_window.show()
-		_update_player_screen_metrics())
+	# A full-screen window has no close button, but Alt+F4 still reaches it: the
+	# players' screen must never vanish, so it comes back as a window instead.
+	_player_window.close_requested.connect(func() -> void: _set_player_windowed(0))
 	_player_window.size_changed.connect(_update_player_screen_metrics)
+	_player_window.window_input.connect(_on_player_window_input)
 	_player_window.show()
 	_update_player_screen_metrics()
+
+## Feature 022: the usual way to set up is to drag the window onto the projector
+## and then make it full screen there - with F11, as in browsers, or a double
+## click, which works without finding a keyboard. Either again goes back to a
+## window on the same screen.
+func _on_player_window_input(event: InputEvent) -> void:
+	var toggle := false
+	if event is InputEventKey:
+		var key := event as InputEventKey
+		toggle = key.pressed and not key.echo and key.keycode == KEY_F11
+	elif event is InputEventMouseButton:
+		var mb := event as InputEventMouseButton
+		toggle = mb.pressed and mb.double_click and mb.button_index == MOUSE_BUTTON_LEFT
+	if not toggle:
+		return
+	_player_window.set_input_as_handled()
+	var screen := _player_window.current_screen
+	if _player_window_is_fullscreen():
+		_set_player_windowed(screen)
+	else:
+		_set_player_fullscreen(screen)
+
+## Feature 022: borderless full screen on `screen`, over the Windows taskbar.
+## Leaving full screen first is what lets the window move to another monitor.
+func _set_player_fullscreen(screen: int) -> void:
+	_player_window.mode = Window.MODE_WINDOWED
+	_player_window.current_screen = screen
+	_player_window.mode = Window.MODE_FULLSCREEN
+	_player_window.show()
+	_update_player_screen_metrics()
+
+## An ordinary window, half the size of `screen`, in its bottom-right quarter.
+func _set_player_windowed(screen: int) -> void:
+	_player_window.mode = Window.MODE_WINDOWED
+	var origin := DisplayServer.screen_get_position(screen)
+	var screen_size := DisplayServer.screen_get_size(screen)
+	_player_window.size = screen_size / 2
+	_player_window.position = origin + screen_size / 2
+	_player_window.show()
+	_update_player_screen_metrics()
+
+# --- "Giocatori" menu (feature 022) ---
+
+const MENU_ID_PLAYER_WINDOWED := 1000
+var _player_menu: PopupMenu = null
+
+func _setup_player_menu() -> void:
+	_player_menu = PopupMenu.new()
+	_player_menu.name = "PlayerMenu"
+	_menu_bar.add_child(_player_menu)
+	_menu_bar.set_menu_title(_menu_bar.get_menu_count() - 1, "Giocatori")
+	# Filled on every opening: a projector may have been plugged in since.
+	_player_menu.about_to_popup.connect(_fill_player_menu)
+	_player_menu.id_pressed.connect(_on_player_menu)
+
+func _player_window_is_fullscreen() -> bool:
+	return _player_window.mode == Window.MODE_FULLSCREEN \
+		or _player_window.mode == Window.MODE_EXCLUSIVE_FULLSCREEN
+
+func _fill_player_menu() -> void:
+	_player_menu.clear()
+	var full := _player_window_is_fullscreen()
+	var master_screen := get_window().current_screen
+	for i in DisplayServer.get_screen_count():
+		_player_menu.add_radio_check_item(
+			PlayerScreens.label(i, DisplayServer.screen_get_size(i), i == master_screen), i)
+		_player_menu.set_item_checked(_player_menu.get_item_index(i), full and _player_window.current_screen == i)
+	_player_menu.add_separator()
+	_player_menu.add_radio_check_item("In finestra", MENU_ID_PLAYER_WINDOWED)
+	_player_menu.set_item_checked(_player_menu.get_item_index(MENU_ID_PLAYER_WINDOWED), not full)
+
+func _on_player_menu(id: int) -> void:
+	if id == MENU_ID_PLAYER_WINDOWED:
+		_set_player_windowed(_player_window.current_screen)
+	elif id >= 0 and id < DisplayServer.get_screen_count():
+		_set_player_fullscreen(id)
 
 ## Recompute the physical scale (pixels-per-cm) for the screen currently hosting
 ## the player window: use a saved calibration if present, otherwise an estimate
