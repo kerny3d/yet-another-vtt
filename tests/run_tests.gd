@@ -111,10 +111,11 @@ func _run() -> void:
 func _run_one(case: VttTestCase, method_name: String) -> bool:
 	var state := {"done": false}
 	_drive(case, method_name, state)
-	var waited := 0.0
-	while not state["done"] and waited < TIMEOUT_S:
+	# Wall-clock time: a test may speed the engine up (Engine.time_scale), and
+	# a timeout counted in game time would then fire after a fraction of it.
+	var start := Time.get_ticks_msec()
+	while not state["done"] and Time.get_ticks_msec() - start < TIMEOUT_S * 1000.0:
 		await get_tree().process_frame
-		waited += get_process_delta_time()
 	await case.after_each()
 	return state["done"]
 
