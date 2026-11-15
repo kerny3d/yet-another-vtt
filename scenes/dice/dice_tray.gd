@@ -23,7 +23,11 @@ const GRAVITY_CM := 980.0
 ## die's width inside the screen, so every die stays whole on it.
 const WALL_INSET_CM := 1.8
 const WALL_HEIGHT_CM := 60.0
-const OBSTACLE_HEIGHT_CM := 4.0
+## As tall as the walls: a die thrown in an arc or bouncing off another one
+## sailed over a 4 cm cylinder, and a miniature cannot be jumped.
+const OBSTACLE_HEIGHT_CM := WALL_HEIGHT_CM
+## Room a die needs around its centre when it starts.
+const DIE_CLEARANCE_CM := 1.8
 ## Still means slower than this, for this many physics frames in a row.
 const STILL_SPEED_CM := 1.0
 const STILL_SPIN := 0.6
@@ -137,6 +141,8 @@ func throw(kinds: PackedStringArray) -> void:
 			1: start = Vector3(offset, 0.0, half.y)
 			2: start = Vector3(-half.x, 0.0, offset)
 			3: start = Vector3(half.x, 0.0, offset)
+		if _blocked(start):
+			start = _free_edge_point(half)
 		start.y = rng.randf_range(3.0, 7.0)
 		_world.add_child(die)
 		die.global_transform = Transform3D(Basis(_random_rotation()), start)
@@ -150,6 +156,30 @@ func throw(kinds: PackedStringArray) -> void:
 		_nudges.append(0)
 	_rolling = true
 	_elapsed = 0.0
+
+## Is this point of the table inside a miniature's cylinder, or so close that
+## a die put there would overlap it?
+func _blocked(point: Vector3) -> bool:
+	for body in _obstacles:
+		var radius := ((body.get_child(0) as CollisionShape3D).shape as CylinderShape3D).radius
+		if Vector2(point.x - body.position.x, point.z - body.position.z).length() < radius + DIE_CLEARANCE_CM:
+			return true
+	return false
+
+## A starting point on any edge that no miniature stands on. A die started
+## inside a cylinder as tall as the walls would be shot out of it.
+func _free_edge_point(half: Vector2) -> Vector3:
+	for attempt in 60:
+		var point: Vector3
+		match rng.randi_range(0, 3):
+			0: point = Vector3(rng.randf_range(-half.x, half.x), 0.0, -half.y)
+			1: point = Vector3(rng.randf_range(-half.x, half.x), 0.0, half.y)
+			2: point = Vector3(-half.x, 0.0, rng.randf_range(-half.y, half.y))
+			_: point = Vector3(half.x, 0.0, rng.randf_range(-half.y, half.y))
+		if not _blocked(point):
+			return point
+	# Miniatures all along the edges: start over the middle of the table.
+	return Vector3.ZERO
 
 ## Take every die off the table.
 func clear() -> void:
