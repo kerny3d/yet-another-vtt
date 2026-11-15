@@ -609,3 +609,56 @@ msgstr "Strada"
 
 msgid "Trail"
 msgstr "Sentiero"
+
+# --- Dice (feature 024) ---
+
+msgid "Dice"
+msgstr "Dadi"
+
+msgid "Add a %s"
+msgstr "Aggiungi un %s"
+
+msgid "e.g. 2d6+3"
+msgstr "es. 2d6+3"
+
+msgid "Secret roll"
+msgstr "Tiro segreto"
+
+msgid "Only you see the dice and the result"
+msgstr "Solo tu vedi i dadi e il risultato"
+
+msgid "Roll"
+msgstr "Lancia"
+
+msgid "Hide the dice"
+msgstr "Nascondi i dadi"
+
+msgid "Take the dice off the players' screen"
+msgstr "Toglie i dadi dallo schermo dei giocatori"
+
+msgid "Secret rolls"
+msgstr "Tiri segreti"
+
+msgid "History"
+msgstr "Storico"
+
+msgid "Secret"
+msgstr "Segreto"
+
+msgid "Public"
+msgstr "Pubblico"
+
+msgid "Write which dice to roll, e.g. 2d6+3."
+msgstr "Scrivi quali dadi tirare, per esempio 2d6+3."
+
+msgid "Could not read '%s'."
+msgstr "Non riesco a leggere '%s'."
+
+msgid "There is no %s: the dice are %s."
+msgstr "Il %s non esiste: i dadi sono %s."
+
+msgid "Dice can only be added, not subtracted."
+msgstr "I dadi si possono solo sommare, non sottrarre."
+
+msgid "At most %d dice at a time."
+msgstr "Al massimo %d dadi alla volta."

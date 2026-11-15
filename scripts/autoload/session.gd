@@ -34,6 +34,11 @@ signal player_physical_scale_changed(ppcm: float, calibrated: bool)
 signal calibration_reference_toggled(visible: bool)
 signal calibration_reference_scale_changed(ppcm: float)
 signal project_saved(path: String)
+## Feature 024: a public dice roll, thrown on the players' screen; the dice
+## taken off it; and the roll once the dice lie still, with its faces filled in.
+signal dice_thrown(roll: DiceRoll)
+signal dice_cleared()
+signal dice_settled(roll: DiceRoll)
 ## The unsaved-changes state flipped (feature 022: the toolbar's dot).
 signal dirty_changed(dirty: bool)
 signal project_loaded()
@@ -417,3 +422,18 @@ func _unique_enemy_name(map_index: int, base_name: String) -> String:
 	while existing.has("%s %d" % [base_name, n]):
 		n += 1
 	return "%s %d" % [base_name, n]
+
+# --- Dice (feature 024) ---
+#
+# Only public rolls pass through here: the players' screen throws them and
+# reports back. A secret roll never leaves the master's window. Rolls are not
+# part of the project and do not make it dirty.
+
+func throw_public_dice(roll: DiceRoll) -> void:
+	dice_thrown.emit(roll)
+
+func clear_public_dice() -> void:
+	dice_cleared.emit()
+
+func report_dice(roll: DiceRoll) -> void:
+	dice_settled.emit(roll)

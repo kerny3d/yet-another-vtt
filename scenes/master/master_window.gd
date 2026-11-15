@@ -144,6 +144,8 @@ func _ready() -> void:
 	LocaleStore.apply_saved()
 	_working_dir = _resolve_working_dir()
 	_setup_theme()
+	# Before the layout: it restores the active tab, which may be this one.
+	_setup_dice_panel()
 	_setup_layout()
 	_setup_toolbar()
 	_setup_map_management()
@@ -153,6 +155,7 @@ func _ready() -> void:
 	_setup_file_menu()
 	_setup_player_panel()
 	_setup_player_window()
+	_setup_dice_preview()
 	_setup_audio()
 	_setup_session_signals()
 	_tab_rename_dialog.confirmed.connect(_on_tab_rename_confirmed)
@@ -206,6 +209,25 @@ func _setup_language_menu() -> void:
 	_file_menu.add_separator()
 	_file_menu.add_item(tr("Exit"), MENU_ID_EXIT)
 
+# --- Dice (feature 024) ---
+
+func _setup_dice_panel() -> void:
+	var panel := DicePanel.new()
+	panel.name = "Dice"
+	_right_panel_tabs.add_child(panel)
+
+## The public dice roll on the players' screen; the preview shows the same
+## picture on top of its copy of the map, so the master sees them land.
+func _setup_dice_preview() -> void:
+	var overlay := TextureRect.new()
+	overlay.name = "DicePreview"
+	overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	overlay.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	overlay.stretch_mode = TextureRect.STRETCH_SCALE
+	overlay.texture = _player_window_content.dice_tray().texture()
+	# Same box as the preview: the aspect container lays out every child alike.
+	_preview_aspect.add_child(overlay)
+
 func _retranslate() -> void:
 	_brush_btn.tooltip_text = tr("Brush on the fog\nP covers, E reveals - hold Alt to invert")
 	_area_btn.tooltip_text = tr("Area on the fog\nA covers, R reveals - hold Alt to invert")
@@ -215,7 +237,7 @@ func _retranslate() -> void:
 	# Tabs are named after their nodes, which stay in English.
 	var tab_titles := {
 		^"Audio": tr("Audio"), ^"Grid": tr("Grid"), ^"Players": tr("Players"),
-		^"Calibration": tr("Calibration"), ^"Enemies": tr("Enemies"),
+		^"Calibration": tr("Calibration"), ^"Enemies": tr("Enemies"), ^"Dice": tr("Dice"),
 	}
 	for node_path in tab_titles:
 		var tab := _right_panel_tabs.get_node_or_null(node_path) as Control
