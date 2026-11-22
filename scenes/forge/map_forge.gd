@@ -83,6 +83,15 @@ var _drag_anchor := -1
 var _cursor := Vector2.ZERO
 var _cursor_on := false
 
+## The look every map is rendered with (feature 026). The board is drawn in
+## drawing coordinates (CANVAS_SIZE) but rendered at the style's resolution:
+## the board node is scaled up inside the viewport and the viewport shown
+## scaled down, so what the master sees is exactly what gets saved.
+var _style := ForgeStyle.current()
+var _render_scale := 1.0
+var _materials := {}
+var _edge_noise: Texture2D = null
+
 var _noise := FastNoiseLite.new()
 var _rng := RandomNumberGenerator.new()
 var _syncing := false
@@ -95,7 +104,14 @@ func _ready() -> void:
 	_holder.size = _holder.custom_minimum_size
 	_canvas_container.position = margin
 	_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_viewport.size = CANVAS_SIZE
+	_render_scale = _style.px_per_cell / float(ForgeDocument.DEFAULT_PX_PER_CELL)
+	_viewport.size = Vector2i((Vector2(CANVAS_SIZE) * _render_scale).round())
+	_board.scale = Vector2(_render_scale, _render_scale)
+	_canvas_container.stretch = false
+	_canvas_container.size = Vector2(_viewport.size)
+	_canvas_container.scale = Vector2.ONE / _render_scale
+	_edge_noise = _make_edge_noise()
+	_add_grade()
 	_viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	_noise.noise_type = FastNoiseLite.TYPE_SIMPLEX
 	_noise.frequency = NOISE_FREQUENCY
@@ -476,11 +492,87 @@ func _rebuild() -> void:
 func _make_ground() -> Polygon2D:
 	var poly := Polygon2D.new()
 	poly.polygon = PackedVector2Array([
-		Vector2.ZERO, Vector2(CANVAS_SIZE.x, 0),
-		Vector2(CANVAS_SIZE), Vector2(0, CANVAS_SIZE.y)])
-	poly.texture = ForgePalette.texture("tile_grass.png")
-	poly.texture_repeat = CanvasItem.TEXTURE_REPEAT_ENABLED
+		Vector2(-8, -8), Vector2(CANVAS_SIZE.x + 8, -8),
+		Vector2(CANVAS_SIZE) + Vector2(8, 8), Vector2(-8, CANVAS_SIZE.y + 8)])
+	poly.material = _terrain_material(_style.ground)
 	return poly
+
+# --- The style (feature 026) ---------------------------------------------------
+
+## One shader material per terrain, shared by every shape of that terrain.
+func _terrain_material(key: String, stroke := false) -> ShaderMaterial:
+	var cache_key := key + ("|stroke" if stroke else "")
+	if _materials.has(cache_key):
+		return _materials[cache_key]
+	var look := _style.look(key)
+	var mat := ShaderMaterial.new()
+	mat.shader = preload("res://scenes/forge/forge_terrain.gdshader")
+	mat.set_shader_parameter("albedo_tex", load(str(look["albedo"])))
+	mat.set_shader_parameter("normal_tex", load(str(look["normal"])))
+	var variation := str(look.get("variation", ""))
+	if variation != "":
+		mat.set_shader_parameter("variation_tex", load(variation))
+	mat.set_shader_parameter("variation_amount", float(look.get("variation_amount", 0.0)) if variation != "" else 0.0)
+	mat.set_shader_parameter("variation_patch", float(look.get("variation_patch", 900.0)))
+	mat.set_shader_parameter("noise_tex", _edge_noise)
+	mat.set_shader_parameter("tex_scale", float(look["scale"]))
+	mat.set_shader_parameter("tint", look["tint"])
+	mat.set_shader_parameter("relief", float(look["relief"]))
+	mat.set_shader_parameter("light_dir", _style.light_direction())
+	mat.set_shader_parameter("ragged", float(look["ragged"]))
+	mat.set_shader_parameter("across_stroke", stroke)
+	_materials[cache_key] = mat
+	return mat
+
+## Seamless map-space noise for ragged blends and variation patches.
+func _make_edge_noise() -> Texture2D:
+	var fnl := FastNoiseLite.new()
+	fnl.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+	fnl.fractal_octaves = 3
+	fnl.frequency = 0.012
+	fnl.seed = 2026
+	var image := fnl.get_seamless_image(512, 512)
+	image.generate_mipmaps()
+	return ImageTexture.create_from_image(image)
+
+## The colour grade, over the whole board and under nothing.
+func _add_grade() -> void:
+	var rect := ColorRect.new()
+	rect.size = Vector2(_viewport.size)
+	rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var mat := ShaderMaterial.new()
+	mat.shader = preload("res://scenes/forge/forge_grade.gdshader")
+	for param in _style.grade:
+		mat.set_shader_parameter(param, float(_style.grade[param]))
+	rect.material = mat
+	_viewport.add_child(rect)
+
+## A terrain laid over a ring: solid inside, blending out across its border.
+func _lay_terrain(ring: PackedVector2Array, key: String) -> void:
+	var look := _style.look(key)
+	var feather := float(look["feather"]) / _render_scale
+	# The fill stops just past the band's inner edge, where the band is opaque,
+	# so the two meet without a seam.
+	for filled in ForgeGeometry.offset_closed(ring, -feather * 0.5 + 1.0):
+		var poly := Polygon2D.new()
+		poly.polygon = filled
+		poly.material = _terrain_material(key)
+		_board.add_child(poly)
+	var strip := ForgeGeometry.feather_strip(ring, feather)
+	if (strip["indices"] as PackedInt32Array).is_empty():
+		return
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = strip["points"]
+	arrays[Mesh.ARRAY_COLOR] = strip["colors"]
+	arrays[Mesh.ARRAY_INDEX] = strip["indices"]
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays, [], {},
+		Mesh.ARRAY_FLAG_USE_2D_VERTICES)
+	var band := MeshInstance2D.new()
+	band.mesh = mesh
+	band.material = _terrain_material(key)
+	_board.add_child(band)
 
 func _build_area(feature: ForgeFeature) -> void:
 	var cfg: Dictionary = ForgePalette.regions().get(feature.key, {})
@@ -499,16 +591,19 @@ func _build_area(feature: ForgeFeature) -> void:
 	if rings.is_empty():
 		return
 
-	# The ground fill retreats a little inside the scatter, so stamps overhang it
-	# and the boundary reads as a treeline rather than a painted border.
+	# Some terrains are ringed by another first: wet sand around a lake.
+	var look := _style.look(feature.key)
+	var shore := str(look.get("shore", ""))
+	if shore != "":
+		var reach := float(look.get("shore_width", 0.0)) / _render_scale
+		for ring in rings:
+			for wide in ForgeGeometry.offset_closed(ring, reach):
+				_lay_terrain(wide, shore)
 	for ring in rings:
-		for filled in ForgeGeometry.offset_closed(ring, -float(cfg["inset"])):
-			var poly := Polygon2D.new()
-			poly.polygon = filled
-			poly.texture = ForgePalette.texture(str(cfg["tile"]))
-			poly.texture_repeat = CanvasItem.TEXTURE_REPEAT_ENABLED
-			_board.add_child(poly)
+		_lay_terrain(ring, feature.key)
 
+	if not bool(look.get("props", true)):
+		return
 	var variants: Array = ForgePalette.stamp_variants(cfg["stamps"])
 	if variants.is_empty():
 		return
@@ -585,9 +680,11 @@ func _build_path(feature: ForgeFeature) -> void:
 	var line := Line2D.new()
 	line.points = stroke
 	line.width = float(cfg["width"])
+	# The texture only makes the line carry UVs (across the stroke is UV.y);
+	# the style's shader paints it, in map space.
 	line.texture = ForgePalette.texture(str(cfg["tile"]))
-	line.texture_mode = Line2D.LINE_TEXTURE_TILE
-	line.texture_repeat = CanvasItem.TEXTURE_REPEAT_ENABLED
+	line.texture_mode = Line2D.LINE_TEXTURE_STRETCH
+	line.material = _terrain_material(feature.key, true)
 	line.joint_mode = Line2D.LINE_JOINT_ROUND
 	line.begin_cap_mode = Line2D.LINE_CAP_ROUND
 	line.end_cap_mode = Line2D.LINE_CAP_ROUND

@@ -176,13 +176,17 @@ func remove_map(index: int) -> void:
 		player_map_changed.emit(player_map_index, maps[player_map_index])
 
 ## Feature 025: a Map Forge map edited and rendered again. Only the drawing and
-## its image change: fog, enemies, tokens and alignment stay where they are.
-func update_forge_map(index: int, document: ForgeDocument, image_path: String) -> void:
+## its image change: fog, enemies and tokens stay where they are, and the map
+## stays on the grid at whatever resolution the style rendered it (feature 026).
+func update_forge_map(index: int, document: ForgeDocument, image_path: String,
+		image_width := 0) -> void:
 	if index < 0 or index >= maps.size():
 		push_error("Session.update_forge_map: index %d out of range" % index)
 		return
 	maps[index].forge = document
 	maps[index].image_path = image_path
+	# The style may render finer than last time: the map stays on the grid.
+	maps[index].map_scale = document.map_scale(image_width)
 	mark_dirty()
 	map_image_changed.emit(index)
 

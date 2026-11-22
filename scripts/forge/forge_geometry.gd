@@ -71,6 +71,38 @@ static func offset_closed(points: PackedVector2Array, delta: float) -> Array[Pac
 			result.append(ring)
 	return result
 
+## A soft band along a closed outline (feature 026): opaque on the inside edge,
+## transparent on the outside one, `width` px across and centred on the line.
+##
+## Laid over an area filled up to the band's inner edge, it is what turns a cut
+## border into a blend; the terrain shader breaks the fade up with noise so the
+## blend is ragged rather than a blur. Returns {points, colors, indices}, ready
+## for an ArrayMesh: two vertices per outline point, inner then outer.
+static func feather_strip(ring: PackedVector2Array, width: float) -> Dictionary:
+	var points := PackedVector2Array()
+	var colors := PackedColorArray()
+	var indices := PackedInt32Array()
+	var n := ring.size()
+	if n < 3 or width <= 0.0:
+		return {"points": points, "colors": colors, "indices": indices}
+	var outward := -1.0 if _is_clockwise(ring) else 1.0
+	var half := width * 0.5
+	for i in n:
+		var prev := ring[(i - 1 + n) % n]
+		var next := ring[(i + 1) % n]
+		var tangent := (next - prev).normalized()
+		var normal := Vector2(tangent.y, -tangent.x) * outward
+		points.append(ring[i] - normal * half)
+		colors.append(Color(1, 1, 1, 1))
+		points.append(ring[i] + normal * half)
+		colors.append(Color(1, 1, 1, 0))
+	for i in n:
+		var j := (i + 1) % n
+		var a := i * 2
+		var c := j * 2
+		indices.append_array([a, a + 1, c + 1, a, c + 1, c])
+	return {"points": points, "colors": colors, "indices": indices}
+
 ## One scattered stamp: where it goes and how big it is.
 class Placement:
 	var position: Vector2

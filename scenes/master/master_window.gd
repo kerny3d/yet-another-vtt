@@ -1570,9 +1570,9 @@ func _save_forge_map() -> void:
 		_show_error(tr("Could not write '%s': %s") % [path.get_file(), error_string(err)])
 		return
 	if index >= 0:
-		Session.update_forge_map(index, document, path)
+		Session.update_forge_map(index, document, path, image.get_width())
 	else:
-		var map := ForgeMaps.make_map(document, path, tr("Drawn map %d") % (_forge_map_count() + 1))
+		var map := ForgeMaps.make_map(document, path, tr("Drawn map %d") % (_forge_map_count() + 1), image.get_width())
 		Session.add_map(map)
 		index = Session.maps.size() - 1
 		_forge_map_id = map.map_id
