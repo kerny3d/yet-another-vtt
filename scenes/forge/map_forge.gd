@@ -91,8 +91,14 @@ var _style := ForgeStyle.current()
 var _render_scale := 1.0
 var _materials := {}
 var _edge_noise: Texture2D = null
-## Every stroke of the map as [points, half width], for props to keep off.
+## Every stroke of the map as [points, half width, key], for props to keep off
+## and for bridges to find where roads cross rivers.
 var _clear_paths: Array = []
+## Outlines of the areas drawn after the one being built: its props keep out.
+var _covering: Array = []
+## Trees, rocks, reeds: over every terrain, so no ground drawn later slices a
+## crown in half. Added to the board last.
+var _props_layer: Node2D = null
 
 var _noise := FastNoiseLite.new()
 var _rng := RandomNumberGenerator.new()
@@ -487,9 +493,17 @@ func _rebuild() -> void:
 			if not cfg.is_empty() and feature.anchors.size() >= 2:
 				_noise.seed = feature.seed
 				_clear_paths.append([ForgeGeometry.wobble_polyline(
-					feature.outline(), _noise, float(cfg["wobble"])), float(cfg["width"]) * 0.5])
+					feature.outline(), _noise, float(cfg["wobble"])), float(cfg["width"]) * 0.5,
+					feature.key])
+	_covering.clear()
 	_strew_clutter()
-	for feature in _features:
+	_props_layer = Node2D.new()
+	for index in _features.size():
+		var feature: ForgeFeature = _features[index]
+		_covering.clear()
+		for later in range(index + 1, _features.size()):
+			if _features[later].mode == "area" and _features[later].anchors.size() >= 3:
+				_covering.append(_features[later].outline())
 		# Each object carries its own seed, so re-rolling one wood leaves every
 		# other shape on the board exactly as it was.
 		_noise.seed = feature.seed
@@ -498,6 +512,8 @@ func _rebuild() -> void:
 			_build_area(feature)
 		else:
 			_build_path(feature)
+	_build_bridges()
+	_board.add_child(_props_layer)
 	_refresh_hint()
 	_overlay.queue_redraw()
 
@@ -512,7 +528,8 @@ func _strew_clutter() -> void:
 		Vector2(CANVAS_SIZE), Vector2(0, CANVAS_SIZE.y)])
 	var places := ForgeGeometry.scatter(field, float(_style.clutter["spacing"]), 0.0,
 		_style.clutter["scale"], files.size(), _noise, _rng)
-	_add_props(files, places, float(_style.clutter["height"]))
+	# Under everything drawn later: a lake or a road covers its stones.
+	_add_props(files, places, float(_style.clutter["height"]), Color.WHITE, _board)
 
 func _make_ground() -> Polygon2D:
 	var poly := Polygon2D.new()
@@ -722,13 +739,16 @@ func _build_area(feature: ForgeFeature) -> void:
 ##
 ## One MultiMesh per picture: thousands of trees in a handful of draw calls.
 ## Pictures are drawn at the map's resolution, one pixel for one pixel at scale 1.
-func _add_props(files: Array, places: Array, height: float, tint := Color.WHITE) -> void:
+func _add_props(files: Array, places: Array, height: float, tint := Color.WHITE,
+		layer: Node = null) -> void:
+	if layer == null:
+		layer = _props_layer
 	var by_picture := {}
 	for place in places:
 		by_picture.get_or_add(place.stamp, []).append(place)
 	var shadows := CanvasGroup.new()
 	shadows.self_modulate = Color(1.0, 1.0, 1.0, _style.shadow_opacity)
-	_board.add_child(shadows)
+	layer.add_child(shadows)
 	var shadow_material := ShaderMaterial.new()
 	shadow_material.shader = preload("res://scenes/forge/forge_shadow.gdshader")
 	shadow_material.set_shader_parameter("blur", _style.shadow_blur)
@@ -740,7 +760,7 @@ func _add_props(files: Array, places: Array, height: float, tint := Color.WHITE)
 		var size := texture.get_size() / _render_scale
 		# Props keep off roads and rivers, but a crown may overhang them a bit.
 		var list: Array = by_picture[index].filter(func(place) -> bool:
-			return ForgeGeometry.clear_of(place.position, _clear_paths, size.x * 0.2 * place.scale))
+			return ForgeGeometry.outside_all(place.position, _covering) 				and ForgeGeometry.clear_of(place.position, _clear_paths, size.x * 0.2 * place.scale))
 		if list.is_empty():
 			continue
 		var mesh := _quad_mesh(size)
@@ -781,7 +801,66 @@ func _add_props(files: Array, places: Array, height: float, tint := Color.WHITE)
 		node.texture = texture
 		node.self_modulate = tint
 		node.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
-		_board.add_child(node)
+		layer.add_child(node)
+
+## A plank bridge wherever a road or a trail crosses a river, reaching from
+## bank to bank: as long as the river is wide there, plus its banks.
+func _build_bridges() -> void:
+	var river := _style.look("river")
+	var banks := float(river.get("shore_width", 0.0)) / _render_scale
+	var reach := float(_style.bridge["reach"]) / _render_scale
+	var river_width := float(ForgePalette.paths()["river"]["width"])
+	for road in _clear_paths:
+		if road[2] == "river":
+			continue
+		for water in _clear_paths:
+			if water[2] != "river":
+				continue
+			for crossing in ForgeGeometry.crossings(road[0], water[0]):
+				# The river is a trickle at its source (see _stroke_line's taper).
+				var wide := river_width * lerpf(0.18, 1.0, float(crossing["along"]))
+				_lay_bridge(crossing["point"], crossing["direction"],
+					wide + 2.0 * (banks + reach), float(road[1]) * 2.0 + 4.0)
+
+func _lay_bridge(at: Vector2, direction: Vector2, length: float, width: float) -> void:
+	var across := Vector2(-direction.y, direction.x)
+	var corners := PackedVector2Array([
+		at - direction * length * 0.5 - across * width * 0.5,
+		at + direction * length * 0.5 - across * width * 0.5,
+		at + direction * length * 0.5 + across * width * 0.5,
+		at - direction * length * 0.5 + across * width * 0.5])
+	var shadow := Polygon2D.new()
+	var thrown := _style.shadow_offset(float(_style.bridge["height"])) / _render_scale
+	var moved := PackedVector2Array()
+	for corner in corners:
+		moved.append(corner + thrown)
+	shadow.polygon = moved
+	shadow.color = Color(0.0, 0.0, 0.0, _style.shadow_opacity)
+	_props_layer.add_child(shadow)
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = corners
+	arrays[Mesh.ARRAY_TEX_UV] = PackedVector2Array([Vector2(0, 0), Vector2(1, 0), Vector2(1, 1), Vector2(0, 1)])
+	arrays[Mesh.ARRAY_INDEX] = PackedInt32Array([0, 1, 2, 0, 2, 3])
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays, [], {},
+		Mesh.ARRAY_FLAG_USE_2D_VERTICES)
+	var mat := ShaderMaterial.new()
+	mat.shader = preload("res://scenes/forge/forge_bridge.gdshader")
+	mat.set_shader_parameter("noise_tex", _edge_noise)
+	mat.set_shader_parameter("wood", _style.bridge["wood"])
+	mat.set_shader_parameter("length_px", length * _render_scale)
+	mat.set_shader_parameter("width_px", width * _render_scale)
+	mat.set_shader_parameter("plank", float(_style.bridge["plank"]))
+	# A side beam facing the sun is brighter, the other darker.
+	var sun := _style.light_direction()
+	var toward := Vector2(sun.x, sun.y).normalized()
+	mat.set_shader_parameter("beam_light", Vector2(
+		1.0 + 0.4 * (-across).dot(toward), 1.0 + 0.4 * across.dot(toward)))
+	var deck := MeshInstance2D.new()
+	deck.mesh = mesh
+	deck.material = mat
+	_props_layer.add_child(deck)
 
 ## Centred quad with explicit UVs (QuadMesh's orientation in 2D is easy to get
 ## wrong, and a flipped stamp is a confusing thing to debug).

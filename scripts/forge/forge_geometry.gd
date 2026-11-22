@@ -246,6 +246,33 @@ static func along_edge(ring: PackedVector2Array, spacing: float, inside: float,
 		walked += length
 	return out
 
+## Where stroke `a` crosses stroke `b` (a road over a river): each crossing
+## as {point, direction (of a, unit), along (0-1, how far down b)}.
+static func crossings(a: PackedVector2Array, b: PackedVector2Array) -> Array:
+	var out := []
+	var total := 0.0
+	for j in range(b.size() - 1):
+		total += b[j].distance_to(b[j + 1])
+	if total <= 0.0:
+		return out
+	for i in range(a.size() - 1):
+		var walked := 0.0
+		for j in range(b.size() - 1):
+			var hit = Geometry2D.segment_intersects_segment(a[i], a[i + 1], b[j], b[j + 1])
+			if hit != null:
+				out.append({"point": hit, "direction": (a[i + 1] - a[i]).normalized(),
+					"along": (walked + b[j].distance_to(hit)) / total})
+			walked += b[j].distance_to(b[j + 1])
+	return out
+
+## Whether `point` lies outside every outline: a prop under an area drawn
+## later would be painted over, so it is not placed at all.
+static func outside_all(point: Vector2, outlines: Array) -> bool:
+	for outline in outlines:
+		if Geometry2D.is_point_in_polygon(point, outline):
+			return false
+	return true
+
 ## Whether a prop at `point` keeps out of every stroke: each stroke is
 ## [points, half width], and the prop wants `clearance` more than that (its own
 ## reach). Trees stand back from a road instead of growing on it.
