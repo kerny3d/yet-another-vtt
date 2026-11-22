@@ -12,7 +12,8 @@ const SECTION := "layout"
 
 ## Load the saved layout as a dictionary; empty if absent/unreadable. Keys present
 ## only when they were saved: left_split:int, inner_split:int, active_tab:int,
-## window_size:Vector2i, window_position:Vector2i, window_maximized:bool.
+## window_size:Vector2i, window_position:Vector2i, window_maximized:bool, and
+## Map Forge's side panels (feature 027): forge_left_split:int, forge_inner_split:int.
 static func load_layout() -> Dictionary:
 	var config := ConfigFile.new()
 	var err := config.load(CONFIG_PATH)
@@ -22,7 +23,8 @@ static func load_layout() -> Dictionary:
 		push_warning("UILayoutStore: could not read '%s': %s" % [CONFIG_PATH, error_string(err)])
 		return {}
 	var result := {}
-	for key in ["left_split", "inner_split", "active_tab", "window_size", "window_position", "window_maximized"]:
+	for key in ["left_split", "inner_split", "active_tab", "window_size", "window_position",
+			"window_maximized", "forge_left_split", "forge_inner_split"]:
 		if config.has_section_key(SECTION, key):
 			result[key] = config.get_value(SECTION, key)
 	return result

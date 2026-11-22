@@ -111,7 +111,7 @@ func test_a_clearing_drawn_over_a_wood_clears_its_trees() -> void:
 		{"mode": "area", "key": "forest", "seed": 1, "density": 1.0,
 			"anchors": [[-40, -40], [1440, -40], [1440, 1040], [-40, 1040]]},
 		{"mode": "area", "key": "sand", "seed": 2, "density": 1.0, "anchors": clearing}]}))
-	var board: Node2D = forge.get_node("VBox/CanvasScroll/CanvasHolder/CanvasContainer/Canvas/Board")
+	var board: Node2D = forge.find_child("Board", true, false)
 	var outline := PackedVector2Array([Vector2(500, 300), Vector2(900, 300), Vector2(900, 700), Vector2(500, 700)])
 	check(not ForgeGeometry.outside_all(Vector2(700, 500), [outline]), "nella radura niente alberi")
 	check(ForgeGeometry.outside_all(Vector2(300, 500), [outline]), "fuori si'")
