@@ -48,6 +48,10 @@ the right. Areas are painted with a brush into a ForgeMask (a grid of cells:
 strokes add, right button / Shift erases) and Enter turns it into one area per
 blob; strokes are drawn freehand and reduced to a few anchors; the polygon tool
 clicks corners. Areas have no holes: a clearing is another area drawn on top.
+A grid (one square per cell, as on the table) can be shown over the board as
+an editing aid; the map's size in cells (5-50 per side) is a property of the
+drawing, shown when nothing is selected - elements stay anchored to the
+top-left corner when it changes.
 Every change goes through a small public API (set_tool, paint, confirm,
 move_element...) used by both the widgets and the tests, and is undoable
 (snapshots of the document).

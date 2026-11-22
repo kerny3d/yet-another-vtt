@@ -237,3 +237,39 @@ func test_map_forge_wears_the_app_theme() -> void:
 	var forge := _blank()
 	check(forge.theme != null, "lo stesso tema dell'app")
 	check(forge.theme.has_stylebox("panel", "Segment"), "con le sue varianti (gruppi di strumenti)")
+
+# --- Grid and map size ---------------------------------------------------------
+
+func test_the_grid_is_shown_and_can_be_hidden() -> void:
+	var forge := _blank()
+	check(forge.grid_visible(), "la griglia si vede: un quadretto per casella")
+	forge.set_grid_visible(false)
+	check(not forge.grid_visible(), "e si spegne")
+	forge.set_grid_visible(true)
+
+func test_a_drawing_keeps_its_size() -> void:
+	var forge := preload("res://scenes/forge/map_forge.tscn").instantiate() as MapForge
+	host.add_child(forge)
+	_views.append(forge)
+	forge.open_document(ForgeDocument.from_dict({"format": 1, "size_cells": [20, 15], "features": []}))
+	check_eq(forge.map_size(), Vector2i(20, 15), "si apre della sua misura")
+	check_eq(forge.document().size_cells, Vector2i(20, 15), "e la conserva salvando")
+	var canvas := forge.find_child("Canvas", true, false) as SubViewport
+	check_eq(canvas.size, Vector2i(2000, 1500), "renderizzata a 100 px per casella")
+
+func test_the_map_can_be_resized() -> void:
+	var forge := _open([{"mode": "area", "key": "forest", "seed": 1, "anchors": SQUARE}])
+	forge.set_map_size(Vector2i(36, 24))
+	check_eq(forge.document().size_cells, Vector2i(36, 24), "piu' grande")
+	check_eq((forge.find_child("Canvas", true, false) as SubViewport).size, Vector2i(3600, 2400), "e la tela con lei")
+	check_eq(forge.elements()[0].anchors[0], Vector2(100, 100), "gli elementi restano dove sono")
+	forge.set_map_size(Vector2i(2, 500))
+	check_eq(forge.map_size(), Vector2i(ForgeDocument.MIN_CELLS, ForgeDocument.MAX_CELLS), "entro i limiti")
+	forge.undo()
+	forge.undo()
+	check_eq(forge.map_size(), Vector2i(28, 20), "Annulla torna alla misura di prima")
+
+func test_a_resized_map_sits_on_the_grid() -> void:
+	var doc := ForgeDocument.from_dict({"format": 1, "size_cells": [20, 15], "features": []})
+	var map := ForgeMaps.make_map(doc, "user://x.png", "Piccola", 2000)
+	check_eq(map.map_scale, MapData.GRID_CELL_UNIT / 100.0, "una casella della mappa e' una casella della griglia")

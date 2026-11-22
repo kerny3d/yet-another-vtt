@@ -12,6 +12,11 @@ const FORMAT := 1
 ## The board as Map Forge has always drawn it: 28 x 20 cells of 50 px.
 const DEFAULT_SIZE_CELLS := Vector2i(28, 20)
 const DEFAULT_PX_PER_CELL := 50
+## How small and how large a map can be, in cells per side (feature 027). The
+## upper bound keeps the rendered image (100 px per cell) and its relief within
+## what a graphics card handles comfortably.
+const MIN_CELLS := 5
+const MAX_CELLS := 50
 
 var size_cells := DEFAULT_SIZE_CELLS
 var px_per_cell := DEFAULT_PX_PER_CELL
@@ -45,7 +50,8 @@ static func from_dict(data: Dictionary) -> ForgeDocument:
 	var doc := ForgeDocument.new()
 	var size: Array = data.get("size_cells", [])
 	if size.size() == 2:
-		doc.size_cells = Vector2i(maxi(1, int(size[0])), maxi(1, int(size[1])))
+		doc.size_cells = Vector2i(clampi(int(size[0]), MIN_CELLS, MAX_CELLS),
+			clampi(int(size[1]), MIN_CELLS, MAX_CELLS))
 	doc.px_per_cell = maxi(1, int(data.get("px_per_cell", DEFAULT_PX_PER_CELL)))
 	for entry in data.get("features", []):
 		if not entry is Dictionary:
