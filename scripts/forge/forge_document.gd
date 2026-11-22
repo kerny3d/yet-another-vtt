@@ -1,0 +1,66 @@
+class_name ForgeDocument
+extends RefCounted
+## A map drawn in Map Forge, as content (feature 025): the editable features
+## and the size of the board - never the pixels.
+##
+## A project keeps this next to the rendered image of the map. The image is
+## what the VTT shows; the document is what Map Forge reopens to edit, and what
+## will be rendered again whenever the style changes, so every map drawn with
+## Map Forge follows one style instead of freezing whichever one it was drawn in.
+
+const FORMAT := 1
+## The board as Map Forge has always drawn it: 28 x 20 cells of 50 px.
+const DEFAULT_SIZE_CELLS := Vector2i(28, 20)
+const DEFAULT_PX_PER_CELL := 50
+
+var size_cells := DEFAULT_SIZE_CELLS
+var px_per_cell := DEFAULT_PX_PER_CELL
+var features: Array[ForgeFeature] = []
+
+## The board in pixels.
+func canvas_size() -> Vector2i:
+	return size_cells * px_per_cell
+
+## A copy that shares nothing with this one: Map Forge edits its own, and the
+## project's stays as it was until the master saves.
+func duplicate_document() -> ForgeDocument:
+	return ForgeDocument.from_dict(to_dict())
+
+func to_dict() -> Dictionary:
+	var list := []
+	for f in features:
+		var anchors := []
+		for p in f.anchors:
+			anchors.append([p.x, p.y])
+		list.append({"mode": f.mode, "key": f.key, "seed": f.seed, "density": f.density, "anchors": anchors})
+	return {
+		"format": FORMAT,
+		"size_cells": [size_cells.x, size_cells.y],
+		"px_per_cell": px_per_cell,
+		"features": list,
+	}
+
+static func from_dict(data: Dictionary) -> ForgeDocument:
+	var doc := ForgeDocument.new()
+	var size: Array = data.get("size_cells", [])
+	if size.size() == 2:
+		doc.size_cells = Vector2i(maxi(1, int(size[0])), maxi(1, int(size[1])))
+	doc.px_per_cell = maxi(1, int(data.get("px_per_cell", DEFAULT_PX_PER_CELL)))
+	for entry in data.get("features", []):
+		if not entry is Dictionary:
+			continue
+		var anchors := PackedVector2Array()
+		for pair in entry.get("anchors", []):
+			if pair is Array and pair.size() == 2:
+				anchors.append(Vector2(float(pair[0]), float(pair[1])))
+		var f := ForgeFeature.make(str(entry.get("mode", "area")), str(entry.get("key", "")),
+			anchors, int(entry.get("seed", 1)))
+		f.density = float(entry.get("density", 1.0))
+		if anchors.size() >= f.min_anchors():
+			doc.features.append(f)
+	return doc
+
+## How a map drawn on this board sits under the global grid: one board cell is
+## one grid cell, from the top-left corner. No aligning by hand, ever.
+func map_scale() -> float:
+	return MapData.GRID_CELL_UNIT / px_per_cell

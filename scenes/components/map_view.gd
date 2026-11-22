@@ -161,6 +161,7 @@ func _ready() -> void:
 	Session.enemy_updated.connect(_on_enemy_updated)
 	Session.fog_rect_changed.connect(_on_fog_rect_changed)
 	Session.map_alignment_changed.connect(_on_map_alignment_changed)
+	Session.map_image_changed.connect(_on_map_image_changed)
 	if fog_render_mode == FogLayer.RenderMode.PLAYER:
 		Session.player_zoom_changed.connect(_on_player_zoom_changed)
 		Session.player_pan_changed.connect(_on_player_pan_changed)
@@ -503,6 +504,21 @@ func map_cell_rect() -> Rect2i:
 ## Feature 017: some map's alignment changed - re-place the image if it is the one
 ## we are showing, and reframe on player-facing views, whose framing depends on
 ## the extent that just changed.
+## Feature 025: a Map Forge map was redrawn. Only the picture changes - the view
+## keeps its pan and zoom, so the master is not thrown back to a corner.
+func _on_map_image_changed(map_index: int) -> void:
+	if map_index != _current_map_index:
+		return
+	var map := _current_map()
+	if map == null:
+		return
+	var tex := _load_texture(map.image_path)
+	if tex != null:
+		_map_sprite.texture = tex
+		_image_size_px = Vector2(tex.get_width(), tex.get_height())
+		_map_sprite.offset = _image_size_px * 0.5
+	_on_map_alignment_changed(map_index)
+
 func _on_map_alignment_changed(map_index: int) -> void:
 	if map_index != _current_map_index:
 		return

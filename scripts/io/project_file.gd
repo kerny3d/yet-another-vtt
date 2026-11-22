@@ -84,6 +84,8 @@ static func _write_archive(path: String, session: Node) -> String:
 			if write_err != "":
 				packer.close()
 				return write_err
+		if map.forge != null:
+			map_entry["forge"] = map.forge.to_dict()
 		for cell in map.fog.all_hidden_cells():
 			map_entry["fog"].append([cell.x, cell.y])
 		for enemy in map.enemies:
@@ -192,6 +194,8 @@ static func load_file(path: String, session: Node) -> String:
 			var extract_path := _extract_asset(reader, image_key)
 			if extract_path != "":
 				map.image_path = extract_path
+		if map_data.get("forge") is Dictionary:
+			map.forge = ForgeDocument.from_dict(map_data["forge"])
 		for pair in map_data.get("fog", []):
 			map.fog.set_cell(Vector2i(int(pair[0]), int(pair[1])), true)
 		for enemy_dict in map_data.get("enemies", []):

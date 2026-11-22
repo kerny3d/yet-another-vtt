@@ -10,6 +10,11 @@ class_name MapForge
 ## drawing, so the whole tool is Polygon2D / Line2D / MultiMesh composited into a
 ## SubViewport, which doubles as the thing we save to disk.
 ##
+## Since feature 025 a drawing becomes a map of the project directly: "Add to
+## project" hands the master window the document and a rendered image, and a
+## map drawn here reopens here to be edited ("Update map"). The PNG export
+## stays, for maps meant to leave the app.
+##
 ## THE DOCUMENT is a list of ForgeFeature in drawing order, and every one of them
 ## stays editable for as long as it exists. Clicking corners and painting
 ## freehand are two ways of producing the same thing - a ring of anchors - so how
@@ -42,6 +47,7 @@ const PAINT_STEP := 6.0
 @onready var _radius_spin: SpinBox = $VBox/Toolbar/RadiusSpin
 @onready var _seed_spin: SpinBox = $VBox/Toolbar/SeedSpin
 @onready var _export_btn: Button = $VBox/Toolbar/ExportButton
+@onready var _save_btn: Button = $VBox/Toolbar/SaveButton
 @onready var _selection_label: Label = $VBox/SelectionBar/SelectionLabel
 @onready var _area_seed_spin: SpinBox = $VBox/SelectionBar/AreaSeedSpin
 @onready var _density_spin: SpinBox = $VBox/SelectionBar/DensitySpin
@@ -49,7 +55,19 @@ const PAINT_STEP := 6.0
 @onready var _hint: Label = $VBox/HintLabel
 @onready var _export_dialog: FileDialog = $ExportDialog
 
+## The master pressed "Add to project" / "Update map" (feature 025). Whoever
+## owns this window takes document() and render_image() from here.
+signal save_requested
+
 var _features: Array[ForgeFeature] = []
+## True once the drawing belongs to a map of the project: saving updates it.
+var editing_map := false :
+	set(value):
+		editing_map = value
+		if _save_btn != null:
+			_retranslate_save_button()
+## The document as last saved, to tell whether there is anything to lose.
+var _saved_snapshot := ""
 var _selected_index := -1
 
 ## Outline being clicked out with the area/path tool, not yet committed.
@@ -91,11 +109,58 @@ func _ready() -> void:
 	_clear_btn.pressed.connect(_clear)
 	_export_btn.pressed.connect(func() -> void: _export_dialog.popup_centered_ratio(0.6))
 	_export_dialog.file_selected.connect(_export_png)
+	_save_btn.pressed.connect(func() -> void: save_requested.emit())
+	_retranslate_save_button()
 	_area_seed_spin.value_changed.connect(_on_selection_edited)
 	_density_spin.value_changed.connect(_on_selection_edited)
 	_delete_btn.pressed.connect(_delete_selected)
 	_select(-1)
 	_rebuild()
+	_saved_snapshot = _snapshot()
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_TRANSLATION_CHANGED and _save_btn != null:
+		_retranslate_save_button()
+
+func _retranslate_save_button() -> void:
+	_save_btn.text = tr("Update map") if editing_map else tr("Add to project")
+
+# --- The drawing as a map of the project (feature 025) -------------------------
+
+## Start editing this drawing (a copy: nothing reaches the project until saved).
+func open_document(document: ForgeDocument) -> void:
+	_features = document.features.duplicate()
+	_draft = PackedVector2Array()
+	_select(-1)
+	_rebuild()
+	_saved_snapshot = _snapshot()
+
+## The drawing as it is now, detached from the board.
+func document() -> ForgeDocument:
+	var doc := ForgeDocument.new()
+	doc.features = _features.duplicate()
+	return doc.duplicate_document()
+
+func is_modified() -> bool:
+	return _snapshot() != _saved_snapshot
+
+## Called once the project holds what is on the board.
+func mark_saved(message: String) -> void:
+	_saved_snapshot = _snapshot()
+	_hint.text = message
+
+func _snapshot() -> String:
+	var doc := ForgeDocument.new()
+	doc.features = _features
+	return JSON.stringify(doc.to_dict())
+
+## The map exactly as exported, without the editing aids.
+func render_image() -> Image:
+	_overlay.visible = false
+	await RenderingServer.frame_post_draw
+	var image := _viewport.get_texture().get_image()
+	_overlay.visible = true
+	return image
 
 func _populate_tools() -> void:
 	# Selection comes first: it is the tool the master returns to between edits.

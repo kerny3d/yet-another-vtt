@@ -662,3 +662,23 @@ msgstr "I dadi si possono solo sommare, non sottrarre."
 
 msgid "At most %d dice at a time."
 msgstr "Al massimo %d dadi alla volta."
+
+# --- Map Forge maps in the project (feature 025) ---
+
+msgid "Add to project"
+msgstr "Aggiungi al progetto"
+
+msgid "Update map"
+msgstr "Aggiorna mappa"
+
+msgid "Edit in Map Forge"
+msgstr "Modifica in Map Forge"
+
+msgid "Drawn map %d"
+msgstr "Mappa disegnata %d"
+
+msgid "Saved in the project as '%s'."
+msgstr "Salvata nel progetto come '%s'."
+
+msgid "The drawing has changes that are not in the project. Close it anyway?"
+msgstr "Il disegno ha modifiche non ancora nel progetto. Chiuderlo comunque?"
