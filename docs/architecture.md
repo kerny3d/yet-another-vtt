@@ -19,6 +19,9 @@ physical miniatures on it). Godot 4.6, GDScript.
   and its images - including how each map was framed in the master's view and
   what the players' screen showed (028). Framing is never "unsaved changes": on
   closing with nothing else to save it is written quietly.
+  A project with a file saves itself every minute when changed (029, File >
+  Auto-save, per computer), and the app starts on the project last opened or
+  saved (SessionPrefs).
 - **Tokens**: players (circles) and enemies (N x N squares). Automatic placement
   aims at the centre of the master's view (TokenPlacement.nearest_free_cell).
   Enemies can be hidden: faded on the master's view, absent for the players.
