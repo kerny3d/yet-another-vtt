@@ -29,6 +29,12 @@ physical miniatures on it). Godot 4.6, GDScript.
   texts translated through tr() (locale/it.po, Italian by default).
 - **Feature flags** (scripts/feature_flags.gd): work in progress ships off.
 
+- **Time of day and fires** (031): every map has a time of day (day, dawn,
+  dusk, night - TimeOfDay), chosen in the master's top bar and saved with the
+  map. A LightLayer right over the picture tints it (multiplied darkness, lighter
+  in the master's own view), adds a warm glow round each fire and draws its
+  flame live; tokens, grid and fog stay untouched. The sun never moves.
+
 ## Map Forge: drawing maps
 
 Behind the `map_forge` flag. A separate window where the master draws a map; it
@@ -76,6 +82,10 @@ move_element...) used by both the widgets and the tests, and is undoable
   the style's light (tools/style/bake_props.gd, ForgeProps), never rotated.
   Areas drawn later clear the props under them; props keep off strokes.
 - Colour grade.
+- **Fires** (031): campfires and wall torches are "light" elements, one point
+  each (a torch also has a direction). The image holds only their baked prop;
+  ForgeDocument.lights() hands their points to the LightLayer, which draws the
+  flames live in Map Forge and at the table.
 
 Reference maps (tools/style/*.json, rendered by tools/style/render_reference.gd)
 are the fixed point for judging every visual change.
