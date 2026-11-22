@@ -11,9 +11,9 @@ maps, fog or token placement:
 	godot --headless --path . res://tests/run_tests.tscn -- <name filter>
 
 Exit code 0 means everything passed. Tests live in `tests/test_*.gd` and
-extend `VttTestCase`; they work on a copy of `test/test01.yavtt` in user://
-and must never write to the original, which is also used for manual
-play-testing.
+extend `VttTestCase`; they work on a copy of `tests/fixtures/sample.yavtt` in
+user:// and must never write to the original. The fixture is built from the
+project's own material by `tools/make_fixture.gd` (no third-party content).
 
 ## Feature flags
 

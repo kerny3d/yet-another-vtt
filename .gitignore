@@ -10,3 +10,8 @@ export_presets.cfg
 /maps/
 /tokens/
 /audio/
+
+# Local, never published
+/test/
+/override.cfg
+.claude/settings.local.json

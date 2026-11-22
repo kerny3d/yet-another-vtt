@@ -1,7 +1,7 @@
 extends VttTestCase
 ## Projects saved by older versions must keep opening.
 ##
-## test/test01.yavtt used to cover this by being old itself; once it is saved
+## The first play-testing project used to cover this by being old itself; once saved
 ## in the current format it no longer can. This builds a small archive the way
 ## the app wrote them before the 2026-11 fixes - assets named after their file
 ## name, no master_map_index - so that path stays tested on its own.
