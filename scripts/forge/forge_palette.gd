@@ -80,7 +80,7 @@ static func paths() -> Dictionary:
 		},
 		"trail": {
 			"label": "Trail", "tile": "tile_sand.png",
-			"width": 10.0, "taper": false, "wobble": 7.0,
+			"width": 14.0, "taper": false, "wobble": 7.0,
 		},
 	}
 

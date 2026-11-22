@@ -10,13 +10,15 @@ class_name ForgeMaps
 const IMAGE_DIR := "user://forge_maps"
 
 ## A new map for a drawing: aligned to the grid by construction, a combat map.
-static func make_map(document: ForgeDocument, image_path: String, map_name: String) -> MapData:
+## `image_width`: the rendered image's width, 0 for the board's own resolution.
+static func make_map(document: ForgeDocument, image_path: String, map_name: String,
+		image_width := 0) -> MapData:
 	var map := MapData.new()
 	map.name = map_name
 	map.map_type = MapData.MapType.COMBAT
 	map.image_path = image_path
 	map.forge = document
-	map.map_scale = document.map_scale()
+	map.map_scale = document.map_scale(image_width)
 	map.map_offset = Vector2.ZERO
 	return map
 

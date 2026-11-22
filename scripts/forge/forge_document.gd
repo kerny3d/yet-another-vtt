@@ -62,5 +62,9 @@ static func from_dict(data: Dictionary) -> ForgeDocument:
 
 ## How a map drawn on this board sits under the global grid: one board cell is
 ## one grid cell, from the top-left corner. No aligning by hand, ever.
-func map_scale() -> float:
+## `image_width` is the rendered image's width when it is not drawn at the
+## board's own resolution (the style renders finer, feature 026).
+func map_scale(image_width := 0) -> float:
+	if image_width > 0:
+		return MapData.GRID_CELL_UNIT * size_cells.x / float(image_width)
 	return MapData.GRID_CELL_UNIT / px_per_cell
