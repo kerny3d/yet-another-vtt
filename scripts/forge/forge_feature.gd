@@ -26,6 +26,11 @@ var anchors := PackedVector2Array()
 var seed: int = 1
 ## Multiplies how tightly stamps are packed. 1.0 is the terrain's own default.
 var density: float = 1.0
+## What the master calls it in the element list (feature 027): "Forest 2",
+## "Old Wood". Not unique, just a label.
+var name: String = ""
+## Hidden elements stay in the drawing but are neither drawn nor exported.
+var visible: bool = true
 
 static func make(p_mode: String, p_key: String, p_anchors: PackedVector2Array,
 		p_seed: int) -> ForgeFeature:
