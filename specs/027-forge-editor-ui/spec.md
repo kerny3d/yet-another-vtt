@@ -181,6 +181,9 @@ size.
 - Erasing a painted area so it splits in two: each part becomes its own element
   (when editing an existing area, the part containing the largest share keeps the
   element; the others become new elements of the same terrain, named after it).
+- Erasing a hole in the middle of a painting: an area has no holes, so the hole is
+  not kept; the hint says to draw a clearing (another area) over it instead, which
+  the drawing order already supports.
 - Erasing all of a selected area while editing it: on Enter the element is deleted
   (undoable).
 - Painting outside the map edge: allowed, as today (shapes may extend past the edge
@@ -279,8 +282,8 @@ size.
 
 ### Measurable Outcomes
 
-- **SC-001**: A master can paint a forest of any shape, including holes bitten out
-  of it, and confirm it in under 15 seconds, without clicking any corner.
+- **SC-001**: A master can paint a forest of any shape, including bites taken out of
+  its edge, and confirm it in under 15 seconds, without clicking any corner.
 - **SC-002**: Every element on a map can be found and selected from the list in one
   click, including elements entirely covered by others.
 - **SC-003**: Changing an element's terrain, seed, name, visibility or drawing order
@@ -302,6 +305,8 @@ size.
 - Freehand strokes are simplified to their essential points with a tolerance of a
   few pixels; the exact tolerance is an implementation choice.
 - When an edited area splits in two on erase, the biggest part keeps the element.
+- Areas have no holes; a hole is made by drawing another area over it (a clearing),
+  as drawing order already allows. Decided during implementation.
 - The swatch preview of a terrain is a small render of the terrain's real texture
   in the current style; for strokes, of the stroke's texture.
 - Seed and density editing exist today in a selection bar; they move to the

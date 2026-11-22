@@ -519,9 +519,11 @@ func _rebuild() -> void:
 	_props_layer = Node2D.new()
 	for index in _features.size():
 		var feature: ForgeFeature = _features[index]
+		if not feature.visible:
+			continue
 		_covering.clear()
 		for later in range(index + 1, _features.size()):
-			if _features[later].mode == "area" and _features[later].anchors.size() >= 3:
+			if _features[later].mode == "area" and _features[later].visible 					and _features[later].anchors.size() >= 3:
 				_covering.append(_features[later].outline())
 		# Each object carries its own seed, so re-rolling one wood leaves every
 		# other shape on the board exactly as it was.

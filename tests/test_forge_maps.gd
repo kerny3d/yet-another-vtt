@@ -8,9 +8,13 @@ func _sample_document() -> ForgeDocument:
 	var forest := ForgeFeature.make("area", "forest",
 		PackedVector2Array([Vector2(100, 100), Vector2(400, 120), Vector2(300, 380)]), 42)
 	forest.density = 1.5
+	forest.name = "Bosco Vecchio"
 	doc.features.append(forest)
-	doc.features.append(ForgeFeature.make("path", "river",
-		PackedVector2Array([Vector2(0, 500), Vector2(700, 450), Vector2(1400, 520)]), 7))
+	var river := ForgeFeature.make("path", "river",
+		PackedVector2Array([Vector2(0, 500), Vector2(700, 450), Vector2(1400, 520)]), 7)
+	river.name = "Fiume"
+	river.visible = false
+	doc.features.append(river)
 	return doc
 
 func _same_features(a: ForgeDocument, b: ForgeDocument) -> bool:

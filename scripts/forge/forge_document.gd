@@ -32,7 +32,8 @@ func to_dict() -> Dictionary:
 		var anchors := []
 		for p in f.anchors:
 			anchors.append([p.x, p.y])
-		list.append({"mode": f.mode, "key": f.key, "seed": f.seed, "density": f.density, "anchors": anchors})
+		list.append({"mode": f.mode, "key": f.key, "seed": f.seed, "density": f.density,
+			"name": f.name, "visible": f.visible, "anchors": anchors})
 	return {
 		"format": FORMAT,
 		"size_cells": [size_cells.x, size_cells.y],
@@ -56,9 +57,31 @@ static func from_dict(data: Dictionary) -> ForgeDocument:
 		var f := ForgeFeature.make(str(entry.get("mode", "area")), str(entry.get("key", "")),
 			anchors, int(entry.get("seed", 1)))
 		f.density = float(entry.get("density", 1.0))
+		f.visible = bool(entry.get("visible", true))
 		if anchors.size() >= f.min_anchors():
+			# Drawings older than names (feature 027) get the default ones.
+			f.name = str(entry.get("name", ""))
+			if f.name.strip_edges() == "":
+				f.name = doc.next_name(f.key)
 			doc.features.append(f)
 	return doc
+
+## The translated name of a terrain or stroke type: "Forest", "River".
+static func type_label(key: String) -> String:
+	var entry: Dictionary = ForgePalette.regions().get(key, ForgePalette.paths().get(key, {}))
+	return TranslationServer.translate(str(entry.get("label", key)))
+
+## The default name for a new element of type `key`: its label and the first
+## number no element of the drawing uses yet.
+func next_name(key: String) -> String:
+	var label := type_label(key)
+	var used := {}
+	for f in features:
+		used[f.name] = true
+	var n := 1
+	while used.has("%s %d" % [label, n]):
+		n += 1
+	return "%s %d" % [label, n]
 
 ## How a map drawn on this board sits under the global grid: one board cell is
 ## one grid cell, from the top-left corner. No aligning by hand, ever.
