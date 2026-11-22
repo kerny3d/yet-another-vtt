@@ -444,6 +444,12 @@ custom_minimum_size = Vector2(34, 0)
 text = "?"
 tooltip_text = "Next enemy's icon"
 
+[node name="EnemyHiddenButton" type="Button" parent="VBox/Workspace/InnerSplit/SidePanel/RightPanelTabs/Enemies/AddEnemyRow"]
+layout_mode = 2
+theme_type_variation = &"ToolButton"
+toggle_mode = true
+tooltip_text = "Add it hidden from the players"
+
 [node name="AddEnemyButton" type="Button" parent="VBox/Workspace/InnerSplit/SidePanel/RightPanelTabs/Enemies/AddEnemyRow"]
 layout_mode = 2
 text = "Add"

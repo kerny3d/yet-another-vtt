@@ -31,6 +31,10 @@ var id: String = ""
 ## Square size in grid cells (feature 014): the enemy occupies an N×N block whose
 ## top-left cell is `cell`. Default 1 (single cell); legacy enemies load as 1.
 @export var size: int = 1
+## Hidden from the players (feature 028): the master sees it, faded, and can
+## move it; the players' screen behaves as if it were not there until the
+## master shows it - an ambush prepared in advance.
+@export var hidden: bool = false
 
 func _init() -> void:
 	id = "%d_%d" % [Time.get_ticks_msec(), randi()]

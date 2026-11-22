@@ -736,3 +736,14 @@ msgstr "Altezza della mappa, in caselle"
 msgid "cells"
 msgstr "caselle"
 
+# --- Table comforts (feature 028) ---
+
+msgid "Add it hidden from the players"
+msgstr "Aggiungilo nascosto ai giocatori"
+
+msgid "Hidden from the players: click to show it"
+msgstr "Nascosto ai giocatori: clicca per mostrarlo"
+
+msgid "Hide from the players"
+msgstr "Nascondi ai giocatori"
+

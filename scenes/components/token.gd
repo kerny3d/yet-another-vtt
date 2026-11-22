@@ -209,6 +209,11 @@ func _draw_enemy() -> void:
 	var rect := Rect2(-half, -half, side, side)
 	draw_rect(rect, _enemy_fill(enemy))
 	draw_rect(rect, Color(0, 0, 0, 0.5), false, ENEMY_BORDER_PX)
+	if enemy.hidden:
+		# Feature 028: a dashed white edge reads as "not really there".
+		var corners := [Vector2(-half, -half), Vector2(half, -half), Vector2(half, half), Vector2(-half, half)]
+		for i in 4:
+			draw_dashed_line(corners[i], corners[(i + 1) % 4], Color(1, 1, 1, 0.95), ENEMY_BORDER_PX + 1.0, 8.0)
 	if enemy.is_dead:
 		var x_color := Color(0.1, 0.0, 0.0)
 		draw_line(Vector2(-half, -half), Vector2(half, half), x_color, DEAD_X_THICKNESS)
