@@ -15,3 +15,9 @@ the OpenGL normal map (`_nor_gl`) are kept.
 | `grass_ground` | Poly Haven | https://polyhaven.com/a/grass_ground |
 | `grass_path_2` | Poly Haven | https://polyhaven.com/a/grass_path_2 |
 | `grass004` | ambientCG | https://ambientcg.com/view?id=Grass004 (Color, NormalGL) |
+
+## Import settings
+
+The `.import` files of this folder are versioned on purpose (the project ignores
+`*.import` elsewhere): the style needs mipmaps and VRAM compression on these
+textures, which seen from far away would otherwise shimmer and fill memory.
