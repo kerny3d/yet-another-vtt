@@ -1,0 +1,87 @@
+# Architecture and direction
+
+The one living design document of the project: how the app is built today, where
+it is going, and why. Updated at every step; a feature's short spec (specs/NNN-*)
+says what one feature must do, this says how it fits.
+
+## The app today
+
+A virtual tabletop for a game master at a physical table: a **master window**
+(preparation and control) and a **player window** (a TV or table screen,
+physical miniatures on it). Godot 4.6, GDScript.
+
+- **Session** (scripts/autoload/session.gd) is the single source of truth: maps,
+  players, enemies, fog. Views only listen to its signals.
+- **MapView** (scenes/components/map_view.gd) draws a map for the master, the
+  players or the master's preview. The grid is global and physically calibrated
+  (2.5 cm per cell); a map is aligned under it (map_scale, offset).
+- **Project file** `.yavtt` (scripts/io/project_file.gd): a ZIP with the session
+  and its images.
+- **Interface**: code-built dark compact theme, Tabler icons, English source
+  texts translated through tr() (locale/it.po, Italian by default).
+- **Feature flags** (scripts/feature_flags.gd): work in progress ships off.
+
+## Map Forge: drawing maps
+
+Behind the `map_forge` flag. A separate window where the master draws a map; it
+becomes a map of the project (the drawing is kept with it and can be reopened).
+
+### Three layers, kept apart
+
+1. **The document** (ForgeDocument → ForgeFeature): WHAT is where. A list of
+   elements in drawing order - areas (forest, lake, hills…) and strokes (road,
+   river, trail) - each a few editable anchor points, a seed, a density. Vector,
+   small, editable forever. No grid of cells.
+2. **The style** (ForgeStyle): what things LOOK like - photo textures, water,
+   props, light, colour grade. Every map is rendered through the current style,
+   so changing the style changes every map at its next render.
+3. **The render** (scenes/forge/map_forge.gd): rebuilds the whole board from 1+2
+   at every edit (~45 ms) in a SubViewport at 100 px per cell; the same code path
+   produces what is seen and what is saved.
+
+### Rendering, in order
+
+- Ground and strewn stones; areas and strokes in drawing order, each a fill plus
+  a feathered, noise-ragged border, textures laid in map space.
+- **Relief**: a float height map computed from the document (rise / rise_spread /
+  rugged per terrain): contour steps + blur. Terrain shaders light their slopes
+  from it; a shadow pass walks towards the sun and darkens what a rise hides.
+- **Props** (trees, bushes, boulders, reeds, bridges) in a layer over every
+  terrain, each with its shadow away from the sun. Props are baked offline from
+  the style's light (tools/style/bake_props.gd, ForgeProps), never rotated.
+  Areas drawn later clear the props under them; props keep off strokes.
+- Colour grade.
+
+Reference maps (tools/style/*.json, rendered by tools/style/render_reference.gd)
+are the fixed point for judging every visual change.
+
+### Decisions
+
+- No downloads beyond the CC0 terrain photos: props are generated.
+- One sun (north-west) for everything, so the picture is coherent.
+- Height is one map, not per-feature tricks: every effect reads the same relief.
+- Not a 3D scene: from straight above only light and shadow show depth, and 3D
+  would need models. A 2.5D height map gives the same at a fraction of the cost.
+
+## Direction
+
+In order; each step builds on the previous one.
+
+1. **Map Forge editor** (027): brush painting confirmed with Enter, entity list,
+   properties panel, the app's look.
+2. **Biomes**: variants of the style (temperate, autumn, snow, arid, swamp)
+   chosen per map; props are variants of the same generators.
+3. **Dungeons**: tools for rooms, corridors, walls, doors; walls as high relief
+   (their shadows come for free); a dungeon style.
+4. **World → environments → dungeons**: a large-scale world map (height,
+   climate, biomes, rivers, places); an environment is a window on the world
+   generated as an ordinary ForgeDocument (still editable); a dungeon is entered
+   from a point of an environment. Everything deterministic from seeds, so only
+   what the master edits needs saving.
+
+## How we work
+
+- A short spec for features with interface or behaviour to agree on; no plan or
+  task documents. This file holds the big picture.
+- A failing test first (tests/test_*.gd); reference renders for visual work.
+- One branch per feature, fast-forwarded to master, then deleted.
