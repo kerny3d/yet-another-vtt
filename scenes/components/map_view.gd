@@ -41,6 +41,9 @@ const HIDDEN_ENEMY_ALPHA := 0.45
 @onready var _area_drag_overlay: Node2D = $AreaDragOverlay
 @onready var _ping_layer: Node2D = $PingLayer
 
+## The hour's light and the fires (feature 031), right over the picture.
+var _lighting := LightLayer.new()
+
 var active_fog_tool: FogTool = FogTool.NONE
 ## The fog action of the stroke in progress: active_fog_tool, or its opposite
 ## when Alt was held as the stroke began (feature 022). Fixed for the whole
@@ -147,6 +150,9 @@ func _ready() -> void:
 	if fog_render_mode == FogLayer.RenderMode.PLAYER and not is_master_preview:
 		_grid.line_width_px = PLAYER_GRID_LINE_PX
 	_area_drag_overlay.draw.connect(_draw_area_drag)
+	add_child(_lighting)
+	move_child(_lighting, _map_sprite.get_index() + 1)
+	Session.map_time_changed.connect(_on_map_time_changed)
 
 	if fog_render_mode == FogLayer.RenderMode.MASTER:
 		Session.master_map_switched.connect(_on_map_switched)
@@ -209,6 +215,8 @@ func _is_combat_map() -> bool:
 	return map != null and int(map.map_type) == MapData.MapType.COMBAT
 
 func _clear_map() -> void:
+	_lighting.clear()
+	_lighting.set_area(Rect2())
 	_map_sprite.texture = null
 	_image_size_px = Vector2.ZERO
 	_map_size_px = Vector2.ZERO
@@ -524,11 +532,31 @@ func apply_alignment(map: MapData) -> void:
 	_map_sprite.position = map.map_offset
 	_map_origin = map.map_offset
 	_map_size_px = _image_size_px * map.map_scale
+	_refresh_lighting(map)
 	_fog.queue_redraw()
 	_rebuild_grid()
 	_rebuild_players()
 	_rebuild_enemies()
 	_update_player_frame()
+
+## Feature 031: the time of day over the picture, and the fires of a map drawn
+## in Map Forge, placed where its cells fall under the grid. The master's own
+## view shows the night lighter, to keep working in it.
+func lighting() -> LightLayer:
+	return _lighting
+
+func _refresh_lighting(map: MapData) -> void:
+	_lighting.set_area(Rect2(_map_origin, _map_size_px))
+	var strength := TimeOfDay.MASTER_STRENGTH if _records_master_view() else 1.0
+	_lighting.set_time(map.time_of_day, strength)
+	if map.forge != null and _map_size_px.x > 0.0:
+		_lighting.set_lights(map.forge.lights(), _map_size_px.x / map.forge.size_cells.x, _map_origin)
+	else:
+		_lighting.clear()
+
+func _on_map_time_changed(map_index: int, _time_of_day: String) -> void:
+	if map_index == _current_map_index and _current_map() != null:
+		_refresh_lighting(_current_map())
 
 ## The cells the map image actually covers, used to bound token placement.
 ## Only whole cells count, so a token can never be dropped half off the picture.

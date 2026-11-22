@@ -104,6 +104,7 @@ static func snapshot(session: Node) -> Dictionary:
 		maps.append({
 			"id": map.map_id, "name": map.name, "type": int(map.map_type),
 			"rotation": map.rotation_degrees,
+			"time_of_day": map.time_of_day,
 			"scale": snappedf(map.map_scale, 0.0001),
 			"offset": [snappedf(map.map_offset.x, 0.001), snappedf(map.map_offset.y, 0.001)],
 			"fog": fog, "enemies": enemies,

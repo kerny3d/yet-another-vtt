@@ -61,6 +61,12 @@ theme_type_variation = &"ToolButton"
 toggle_mode = true
 tooltip_text = "Stroke: draw a road, river or trail, Enter to confirm (S)"
 
+[node name="PlaceTool" type="Button" parent="VBox/TopBar/ToolGroup/Tools"]
+layout_mode = 2
+theme_type_variation = &"ToolButton"
+toggle_mode = true
+tooltip_text = "Place: put a fire on the map with a click (L)"
+
 [node name="PaletteGroup" type="PanelContainer" parent="VBox/TopBar"]
 layout_mode = 2
 theme_type_variation = &"Segment"
@@ -273,6 +279,21 @@ max_value = 99999.0
 layout_mode = 2
 theme_type_variation = &"ToolButton"
 tooltip_text = "Roll a new seed"
+
+[node name="AngleLabel" type="Label" parent="VBox/Workspace/InnerSplit/RightPanel/Properties"]
+layout_mode = 2
+theme_type_variation = &"DimLabel"
+text = "Direction"
+
+[node name="AngleSpin" type="SpinBox" parent="VBox/Workspace/InnerSplit/RightPanel/Properties"]
+layout_mode = 2
+size_flags_horizontal = 3
+tooltip_text = "Which way it faces: a torch hangs on the wall behind it"
+max_value = 315.0
+step = 45.0
+allow_greater = true
+allow_lesser = true
+suffix = "°"
 
 [node name="ExportDialog" type="FileDialog" parent="."]
 title = "Export map as PNG"

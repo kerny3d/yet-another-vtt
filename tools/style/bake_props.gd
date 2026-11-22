@@ -29,6 +29,9 @@ const KINDS := {
 	"bush_dry": {"count": 4, "size": 160, "seed": 4300},
 	"tree_swamp": {"count": 6, "size": 320, "seed": 1200},
 	"reeds_dry": {"count": 4, "size": 128, "seed": 5100},
+	# Fires (feature 031).
+	"campfire": {"count": 1, "size": 128, "seed": 7000},
+	"torch": {"count": 1, "size": 96, "seed": 7100},
 }
 
 func _init() -> void:
@@ -57,6 +60,8 @@ func _init() -> void:
 				"bush_dry": image = ForgeProps.bake_bush(seed, size, light, "dry")
 				"tree_swamp": image = ForgeProps.bake_tree(seed, size, light, "swamp")
 				"reeds_dry": image = ForgeProps.bake_reeds(seed, size, light, true)
+				"campfire": image = ForgeProps.bake_campfire(seed, size, light)
+				"torch": image = ForgeProps.bake_torch(seed, size, light)
 				_: image = ForgeProps.bake_boulder(seed, size, light)
 			var file := OUT + "%s_%02d.png" % [kind, i + 1]
 			image.save_png(ProjectSettings.globalize_path(file))

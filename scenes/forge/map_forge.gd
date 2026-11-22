@@ -51,8 +51,9 @@ const ICON_EYE_OFF := preload("res://assets/ui/forge/eye-off.svg")
 const ICON_TRASH := preload("res://assets/ui/tabler/trash.svg")
 const ICON_REROLL := preload("res://assets/ui/tabler/dice-5.svg")
 const ICON_GRID := preload("res://assets/ui/tabler/grid-dots.svg")
+const ICON_PLACE := preload("res://assets/ui/forge/flame.svg")
 
-const TOOLS := ["select", "brush", "polygon", "stroke"]
+const TOOLS := ["select", "brush", "polygon", "stroke", "place"]
 
 @onready var _holder: Control = %CanvasHolder
 @onready var _canvas_container: SubViewportContainer = %CanvasContainer
@@ -64,6 +65,7 @@ const TOOLS := ["select", "brush", "polygon", "stroke"]
 	"brush": $VBox/TopBar/ToolGroup/Tools/BrushTool,
 	"polygon": $VBox/TopBar/ToolGroup/Tools/PolygonTool,
 	"stroke": $VBox/TopBar/ToolGroup/Tools/StrokeTool,
+	"place": $VBox/TopBar/ToolGroup/Tools/PlaceTool,
 }
 @onready var _palette: HBoxContainer = $VBox/TopBar/PaletteGroup/Palette
 @onready var _size_spin: SpinBox = $VBox/TopBar/SizeSpin
@@ -85,6 +87,11 @@ const TOOLS := ["select", "brush", "polygon", "stroke"]
 @onready var _density_spin: SpinBox = $VBox/Workspace/InnerSplit/RightPanel/Properties/DensitySpin
 @onready var _seed_spin: SpinBox = $VBox/Workspace/InnerSplit/RightPanel/Properties/SeedRow/SeedSpin
 @onready var _reroll_btn: Button = $VBox/Workspace/InnerSplit/RightPanel/Properties/SeedRow/RerollButton
+@onready var _density_label: Label = $VBox/Workspace/InnerSplit/RightPanel/Properties/DensityLabel
+@onready var _seed_label: Label = $VBox/Workspace/InnerSplit/RightPanel/Properties/SeedLabel
+@onready var _seed_row: HBoxContainer = $VBox/Workspace/InnerSplit/RightPanel/Properties/SeedRow
+@onready var _angle_label: Label = $VBox/Workspace/InnerSplit/RightPanel/Properties/AngleLabel
+@onready var _angle_spin: SpinBox = $VBox/Workspace/InnerSplit/RightPanel/Properties/AngleSpin
 @onready var _hint: Label = $VBox/Workspace/InnerSplit/Center/HintLabel
 @onready var _export_dialog: FileDialog = $ExportDialog
 
@@ -117,6 +124,10 @@ var _tool := "brush"
 ## The terrain the brush and the polygon paint, and the stroke type.
 var _area_key := "forest"
 var _stroke_key := "road"
+## What the place tool puts down (feature 031).
+var _light_key := "campfire"
+## The fires' flames, live over the board (feature 031): never in the image.
+var _lighting := LightLayer.new()
 
 ## The painting in progress (brush), null when there is none; the element it
 ## repaints (-1 for new areas) and the terrain it is for.
@@ -188,6 +199,13 @@ func _ready() -> void:
 
 	_build_tool_bar()
 	_build_palette()
+	# Drawn over the editing aids (a child draws over its parent): the flames
+	# are small and the handles stay reachable.
+	_lighting.position = Vector2(CANVAS_MARGIN, CANVAS_MARGIN)
+	_overlay.add_child(_lighting)
+	_angle_spin.value_changed.connect(func(v: float) -> void:
+		if not _syncing:
+			set_element_angle(_selected_index, int(v)))
 	_overlay.gui_input.connect(_on_canvas_input)
 	_overlay.draw.connect(_draw_overlay)
 	_overlay.mouse_exited.connect(_on_canvas_exited)
@@ -354,6 +372,9 @@ func set_terrain(key: String) -> void:
 	elif ForgePalette.paths().has(key):
 		_stroke_key = key
 		set_tool("stroke")
+	elif ForgePalette.lights().has(key):
+		_light_key = key
+		set_tool("place")
 	else:
 		return
 	select_element(-1)
@@ -386,6 +407,20 @@ func draw_stroke(points: PackedVector2Array) -> void:
 	_freehand = points
 	_refresh_hint()
 	_overlay.queue_redraw()
+
+## Put a fire of the chosen kind at `point` (feature 031): one click, done.
+func place_light(point: Vector2) -> void:
+	confirm()
+	_remember()
+	var feature := ForgeFeature.make("light", _light_key, PackedVector2Array([point]), randi_range(1, 99999))
+	feature.name = _free_name(_light_key)
+	_features.append(feature)
+	_selected_index = _features.size() - 1
+	_changed()
+
+## The flames over the board, as the table will show them.
+func lighting() -> LightLayer:
+	return _lighting
 
 ## A corner of the polygon in progress.
 func add_corner(point: Vector2) -> void:
@@ -487,11 +522,30 @@ func set_element_type(index: int, key: String) -> void:
 	if index < 0 or index >= _features.size():
 		return
 	var feature := _features[index]
-	var table := ForgePalette.regions() if feature.mode == "area" else ForgePalette.paths()
+	var table := _types_for(feature)
 	if not table.has(key) or feature.key == key:
 		return
 	_remember()
 	feature.key = key
+	_changed()
+
+## The kinds an element can be turned into: areas into areas, and so on.
+static func _types_for(feature: ForgeFeature) -> Dictionary:
+	match feature.mode:
+		"area": return ForgePalette.regions()
+		"light": return ForgePalette.lights()
+	return ForgePalette.paths()
+
+## Turn a light (feature 031), in 45-degree steps round the full circle.
+func set_element_angle(index: int, degrees: int) -> void:
+	if index < 0 or index >= _features.size() or _features[index].mode != "light":
+		return
+	var angle := posmod(int(round(degrees / 45.0)) * 45, 360)
+	if _features[index].angle == angle:
+		_refresh_properties()
+		return
+	_remember()
+	_features[index].angle = angle
 	_changed()
 
 func set_element_density(index: int, density: float) -> void:
@@ -734,6 +788,9 @@ func _on_canvas_input(event: InputEvent) -> void:
 		"brush": _brush_button(mb, at)
 		"polygon": _polygon_button(mb, at)
 		"stroke": _stroke_button(mb, at)
+		"place":
+			if mb.pressed and mb.button_index == MOUSE_BUTTON_LEFT:
+				place_light(at)
 	_overlay.queue_redraw()
 
 func _on_mouse_moved(at: Vector2) -> void:
@@ -836,6 +893,8 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		set_tool("polygon")
 	elif ke.keycode == KEY_S and not ke.ctrl_pressed:
 		set_tool("stroke")
+	elif ke.keycode == KEY_L and not ke.ctrl_pressed:
+		set_tool("place")
 	else:
 		handled = false
 	if handled:
@@ -858,6 +917,11 @@ func _press_select(at: Vector2) -> void:
 	for i in range(_features.size() - 1, -1, -1):
 		if _features[i].visible and _features[i].contains(at, _path_width(_features[i])):
 			select_element(i)
+			# A fire is only its point: picking it up is already grabbing it.
+			if _features[i].mode == "light":
+				_remember()
+				_drag_anchor = 0
+				_drag_moved = false
 			return
 	select_element(-1)
 
@@ -900,7 +964,8 @@ func _path_width(feature: ForgeFeature) -> float:
 # --- Tool bar and palette ------------------------------------------------------
 
 func _build_tool_bar() -> void:
-	var icons := {"select": ICON_SELECT, "brush": ICON_BRUSH, "polygon": ICON_POLYGON, "stroke": ICON_STROKE}
+	var icons := {"select": ICON_SELECT, "brush": ICON_BRUSH, "polygon": ICON_POLYGON,
+		"stroke": ICON_STROKE, "place": ICON_PLACE}
 	for key in _tool_buttons:
 		var button: Button = _tool_buttons[key]
 		button.icon = icons[key]
@@ -919,7 +984,7 @@ func _build_palette() -> void:
 		child.queue_free()
 	_swatches.clear()
 	var first := true
-	for table in [ForgePalette.regions(), ForgePalette.paths()]:
+	for table in [ForgePalette.regions(), ForgePalette.paths(), ForgePalette.lights()]:
 		if not first:
 			_palette.add_child(VSeparator.new())
 		first = false
@@ -939,11 +1004,17 @@ func _build_palette() -> void:
 
 func _sync_swatches() -> void:
 	for key in _swatches:
-		var current := _stroke_key if ForgePalette.paths().has(key) else _area_key
+		var current := _area_key
+		if ForgePalette.paths().has(key):
+			current = _stroke_key
+		elif ForgePalette.lights().has(key):
+			current = _light_key
 		(_swatches[key] as Button).set_pressed_no_signal(key == current)
 
 ## A small picture of a terrain or stroke type, from the style's own texture.
 func swatch_texture(key: String) -> Texture2D:
+	if ForgePalette.lights().has(key):
+		return load(ForgeStyle.PROPS_DIR + str(ForgePalette.lights()[key]["prop"]))
 	var look := _style.look(key)
 	if bool(look.get("water", false)):
 		var gradient := Gradient.new()
@@ -1101,7 +1172,7 @@ func _refresh_properties() -> void:
 		return
 	_syncing = true
 	_type_option.clear()
-	var table := ForgePalette.regions() if feature.mode == "area" else ForgePalette.paths()
+	var table := _types_for(feature)
 	for key in table:
 		_type_option.add_icon_item(swatch_texture(key), ForgeDocument.type_label(key))
 		_type_option.set_item_metadata(_type_option.item_count - 1, key)
@@ -1110,6 +1181,13 @@ func _refresh_properties() -> void:
 	_density_spin.value = feature.density
 	_density_spin.editable = feature.mode == "area"
 	_seed_spin.value = feature.seed
+	# A fire has no density nor randomness, but a direction.
+	var light := feature.mode == "light"
+	for node in [_density_label, _density_spin, _seed_label, _seed_row]:
+		node.visible = not light
+	_angle_label.visible = light
+	_angle_spin.visible = light
+	_angle_spin.value = feature.angle
 	_syncing = false
 
 func _on_type_chosen(item: int) -> void:
@@ -1181,12 +1259,14 @@ func _rebuild() -> void:
 		# other shape on the board exactly as it was.
 		_noise.seed = feature.seed
 		_rng.seed = feature.seed
-		if feature.mode == "area":
-			_build_area(feature)
-		else:
-			_build_path(feature)
+		match feature.mode:
+			"area": _build_area(feature)
+			"light": _build_light(feature)
+			_: _build_path(feature)
 	_build_bridges()
 	_board.add_child(_props_layer)
+	_lighting.set_area(Rect2(Vector2.ZERO, Vector2(_canvas_size)))
+	_lighting.set_lights(_as_document().lights(), float(ForgeDocument.DEFAULT_PX_PER_CELL), Vector2.ZERO)
 	_refresh_hint()
 	_overlay.queue_redraw()
 
@@ -1549,6 +1629,22 @@ func _add_props(files: Array, places: Array, height: float, tint := Color.WHITE,
 		node.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 		layer.add_child(node)
 
+## A fire's picture (feature 031): stones and logs, or the torch on its
+## bracket, turned to face its way. The flame is not drawn here but live over
+## the board, so it never ends up frozen in the map's image.
+func _build_light(feature: ForgeFeature) -> void:
+	var cfg: Dictionary = ForgePalette.lights().get(feature.key, {})
+	var file := ForgeStyle.PROPS_DIR + str(cfg.get("prop", ""))
+	if cfg.is_empty() or feature.anchors.is_empty() or not ResourceLoader.exists(file):
+		return
+	var sprite := Sprite2D.new()
+	sprite.texture = load(file)
+	sprite.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	sprite.position = feature.anchors[0]
+	sprite.rotation = deg_to_rad(feature.angle)
+	sprite.scale = Vector2.ONE / _render_scale
+	_props_layer.add_child(sprite)
+
 ## A plank bridge wherever a road or a trail crosses a river, reaching from
 ## bank to bank: as long as the river is wide there, plus its banks.
 func _build_bridges() -> void:
@@ -1766,6 +1862,10 @@ func _draw_margin() -> void:
 	_overlay.draw_rect(Rect2(Vector2.ZERO, map_size), Color(1, 1, 1, 0.5), false, 2.0)
 
 func _stroke_shape(feature: ForgeFeature, color: Color, width: float) -> void:
+	if feature.mode == "light":
+		if not feature.anchors.is_empty():
+			_overlay.draw_arc(feature.anchors[0], ForgeFeature.LIGHT_PICK, 0.0, TAU, 32, color, width)
+		return
 	var shape := feature.outline()
 	if shape.size() < 2:
 		return
@@ -1789,6 +1889,8 @@ func _refresh_hint() -> void:
 				help = tr("Paint an area, right button or Shift to erase, then Enter · Ctrl + wheel: brush size")
 		"polygon":
 			help = tr("Click the corners · Enter or click the first corner: close · Esc: cancel")
+		"place":
+			help = tr("Click to place the fire · Choose campfire or torch in the palette · Turn a torch in its properties")
 		"stroke":
 			if _freehand.is_empty():
 				help = tr("Draw the stroke in one go, then Enter · Esc: cancel")

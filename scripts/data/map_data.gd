@@ -62,6 +62,8 @@ var forge: ForgeDocument = null
 ## and the point of the map (in grid space) at the centre of the view. A zoom
 ## of 0 means never framed: the view opens as it always did.
 var master_zoom: float = 0.0
+## The time of day the map is shown at (feature 031): one of TimeOfDay.NAMES.
+var time_of_day: String = "day"
 var master_center: Vector2 = Vector2.ZERO
 ## Stable identifier assigned at creation time. Never changes on rename.
 var map_id: String = ""

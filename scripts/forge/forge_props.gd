@@ -331,6 +331,130 @@ static func bake_dead_tree(seed: int, size: int, light: Vector3) -> Image:
 	_stamp(c, size * 0.05, size * 0.36, bark * 0.85, size, height, alpha, albedo)
 	return _shade(size, height, alpha, albedo, hollow, light, 0.32)
 
+## A campfire (feature 031): a ring of stones round a bed of ash, a few logs
+## laid in a star with their inner ends burnt black, embers glowing in the
+## middle. The flame itself is not here: it is drawn live over the picture.
+static func bake_campfire(seed: int, size: int, light: Vector3) -> Image:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed
+	var n := size * size
+	var height := PackedFloat32Array()
+	height.resize(n)
+	var alpha := PackedFloat32Array()
+	alpha.resize(n)
+	var albedo := PackedColorArray()
+	albedo.resize(n)
+	var hollow := PackedFloat32Array()
+	hollow.resize(n)
+	hollow.fill(1.0)
+	var c := Vector2(size, size) * 0.5
+	# The bed of ash and earth, almost flat, with darker charcoal in it.
+	var bed := size * 0.33
+	for y in size:
+		for x in size:
+			var p := Vector2(x + 0.5, y + 0.5)
+			var d := p.distance_to(c)
+			if d > bed + 1.0:
+				continue
+			var i := y * size + x
+			var grain := _worley(p, size * 0.03, seed + 3)
+			var soot := smoothstep(bed, bed * 0.2, d)
+			var ash := Color(0.5, 0.48, 0.45).lerp(Color(0.16, 0.14, 0.13), soot * 0.85)
+			albedo[i] = ash * (0.85 + grain.z * 0.3)
+			height[i] = 0.6 + _bump(grain.x) * 0.5
+			alpha[i] = clampf(bed + 0.5 - d, 0.0, 1.0)
+			hollow[i] = lerpf(0.8, 1.0, _bump(grain.x))
+	# The logs: a star of three to five, raised towards the middle where they
+	# lean on each other, bark outside, charcoal at the burnt ends.
+	var logs := rng.randi_range(3, 5)
+	var turn := rng.randf() * TAU
+	for k in logs:
+		var dir := Vector2.from_angle(turn + TAU * k / logs + rng.randf_range(-0.25, 0.25))
+		var length := size * rng.randf_range(0.26, 0.32)
+		var width := size * rng.randf_range(0.04, 0.05)
+		var bark := Color(0.4, 0.29, 0.19) * rng.randf_range(0.85, 1.1)
+		var steps := int(length / 0.7)
+		for step in steps:
+			var t := float(step) / steps
+			var at := c + dir * lerpf(size * 0.04, length, t)
+			var burnt := smoothstep(0.55, 0.1, t)
+			_stamp(at, width, lerpf(size * 0.09, size * 0.03, t),
+				bark.lerp(Color(0.09, 0.08, 0.07), burnt), size, height, alpha, albedo)
+	# The ring of stones.
+	var stones := rng.randi_range(9, 12)
+	var start := rng.randf() * TAU
+	for k in stones:
+		var at := c + Vector2.from_angle(start + TAU * (k + rng.randf_range(-0.2, 0.2)) / stones) 			* size * rng.randf_range(0.36, 0.4)
+		var r := size * rng.randf_range(0.045, 0.065)
+		var stone := Color(0.55, 0.53, 0.5) * rng.randf_range(0.8, 1.05)
+		stone = stone.lerp(Color(0.25, 0.23, 0.22), 0.25)
+		# Each stone a few sunk lumps: flat and irregular, not a ball.
+		for lump in 3:
+			_stamp(at + _jitter(rng, r * 0.45), r * rng.randf_range(0.7, 1.0), -r * 0.4,
+				stone * rng.randf_range(0.92, 1.06), size, height, alpha, albedo)
+	for i in n:
+		height[i] = maxf(height[i], 0.0)
+	var image := _shade(size, height, alpha, albedo, hollow, light, 0.3)
+	# Embers glow whatever the sun does: painted over the lit picture.
+	var embers := size * 0.13
+	for y in size:
+		for x in size:
+			var p := Vector2(x + 0.5, y + 0.5)
+			var d := p.distance_to(c)
+			if d > embers:
+				continue
+			var spot := _worley(p, size * 0.035, seed + 7)
+			var glow := smoothstep(embers, embers * 0.3, d) * smoothstep(0.35, 0.05, spot.x) * (0.5 + spot.z * 0.5)
+			var was := image.get_pixel(x, y)
+			image.set_pixel(x, y, Color(was.lerp(Color(1.0, 0.45, 0.12), glow), was.a))
+	return image
+
+## A torch on a wall (feature 031), for a wall to the north (top of the picture):
+## an iron bracket on the wall, the shaft leaning out from it, the pitch-soaked
+## head at its tip. The flame is drawn live over the head.
+static func bake_torch(seed: int, size: int, light: Vector3) -> Image:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed
+	var n := size * size
+	var height := PackedFloat32Array()
+	height.resize(n)
+	var alpha := PackedFloat32Array()
+	alpha.resize(n)
+	var albedo := PackedColorArray()
+	albedo.resize(n)
+	var hollow := PackedFloat32Array()
+	hollow.fill(1.0)
+	hollow.resize(n)
+	hollow.fill(1.0)
+	var iron := Color(0.24, 0.23, 0.22)
+	var cx := size * 0.5
+	# The plate on the wall.
+	for y in range(int(size * 0.08), int(size * 0.17)):
+		for x in range(int(size * 0.4), int(size * 0.6)):
+			var i := y * size + x
+			albedo[i] = iron * (0.9 + rng.randf() * 0.15)
+			height[i] = size * 0.03
+			alpha[i] = 1.0
+	# The arm out to the ring that holds the shaft.
+	for step in 24:
+		var t := step / 23.0
+		_stamp(Vector2(cx, lerpf(size * 0.15, size * 0.4, t)), size * 0.02, size * 0.05, iron,
+			size, height, alpha, albedo)
+	# The shaft, rising as it leans out from the wall.
+	var wood := Color(0.45, 0.32, 0.2)
+	var steps := 40
+	for step in steps:
+		var t := float(step) / (steps - 1)
+		_stamp(Vector2(cx, lerpf(size * 0.24, size * 0.62, t)), size * 0.035,
+			lerpf(size * 0.05, size * 0.14, t), wood * (0.92 + rng.randf() * 0.1), size, height, alpha, albedo)
+	# The ring round the shaft.
+	_stamp(Vector2(cx, size * 0.4), size * 0.05, size * 0.09, iron * 1.2, size, height, alpha, albedo)
+	# The head: rags and pitch, charred.
+	for k in 7:
+		_stamp(Vector2(cx, size * 0.68) + _jitter(rng, size * 0.025), size * rng.randf_range(0.045, 0.06),
+			size * 0.15, Color(0.12, 0.1, 0.08) * rng.randf_range(0.8, 1.3), size, height, alpha, albedo)
+	return _shade(size, height, alpha, albedo, hollow, light, 0.32)
+
 ## A round blob of height into a picture: a branch segment, a blade of reed.
 static func _stamp(at: Vector2, r: float, h: float, colour: Color, size: int,
 		height: PackedFloat32Array, alpha: PackedFloat32Array, albedo: PackedColorArray) -> void:

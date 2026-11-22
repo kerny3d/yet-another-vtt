@@ -16,6 +16,8 @@ signal map_removed(index: int)
 signal master_map_switched(index: int, map: MapData)
 signal map_rotation_changed(map_index: int, degrees: int)
 signal map_alignment_changed(map_index: int)
+## A map's time of day changed (feature 031).
+signal map_time_changed(map_index: int, time_of_day: String)
 ## The map's image was replaced (feature 025: a Map Forge map redrawn).
 signal map_image_changed(map_index: int)
 signal ping_placed(map_index: int, norm_pos: Vector2)
@@ -291,6 +293,17 @@ func set_map_rotation(map_index: int, degrees: int) -> void:
 	maps[map_index].rotation_degrees = normalized
 	mark_dirty()
 	map_rotation_changed.emit(map_index, normalized)
+
+## Set a map's time of day (feature 031): one of TimeOfDay.NAMES. The sun does
+## not move; every view tints the picture and lights its fires to match.
+func set_time_of_day(map_index: int, time_of_day: String) -> void:
+	if map_index < 0 or map_index >= maps.size() or not TimeOfDay.is_valid(time_of_day):
+		return
+	if maps[map_index].time_of_day == time_of_day:
+		return
+	maps[map_index].time_of_day = time_of_day
+	mark_dirty()
+	map_time_changed.emit(map_index, time_of_day)
 
 ## Set how a map's image sits under the GLOBAL grid (feature 017): scale is grid
 ## units per image pixel, offset is the image's top-left corner in grid space.

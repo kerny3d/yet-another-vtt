@@ -73,6 +73,7 @@ static func _write_archive(path: String, session: Node) -> String:
 			"name": map.name,
 			"map_type": map.map_type,
 			"rotation": map.rotation_degrees,
+			"time_of_day": map.time_of_day,
 			"image": "",
 			"align": {
 				"scale": map.map_scale,
@@ -198,6 +199,8 @@ static func load_file(path: String, session: Node) -> String:
 		map.name = map_data.get("name", "Unnamed")
 		map.map_type = int(map_data.get("map_type", MapData.MapType.COMBAT))
 		map.rotation_degrees = int(map_data.get("rotation", 0))
+		var hour := str(map_data.get("time_of_day", "day"))
+		map.time_of_day = hour if TimeOfDay.is_valid(hour) else "day"
 		_read_alignment(map, map_data)
 		var image_key: String = map_data.get("image", "")
 		if image_key != "" and reader.file_exists(image_key):

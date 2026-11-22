@@ -43,5 +43,30 @@ static func paths() -> Dictionary:
 		},
 	}
 
+## Fires placed with a click (feature 031). The map image holds only the prop
+## (stones and logs, the torch on its bracket); flame and light are drawn live
+## on top, at the table and in Map Forge.
+##   prop:     the baked picture under ForgeStyle.PROPS_DIR, centred on the point
+##   radius:   how far the light reaches at night, in cells
+##   color:    the light's colour
+##   flame:    the flame's size, in cells
+##   flame_at: where the flame burns from the point, in cells, for a fire
+##             turned to 0 degrees (a torch on a wall to the north)
+static func lights() -> Dictionary:
+	return {
+		"campfire": {
+			"label": "Campfire", "prop": "campfire_01.png", "radius": 4.5,
+			"color": Color(1.0, 0.58, 0.26), "flame": 0.62, "flame_at": Vector2.ZERO,
+		},
+		"torch": {
+			"label": "Wall torch", "prop": "torch_01.png", "radius": 3.2,
+			"color": Color(1.0, 0.64, 0.3), "flame": 0.34, "flame_at": Vector2(0.0, 0.17),
+		},
+	}
+
 static func texture(file_name: String) -> Texture2D:
 	return load(DIR + file_name) as Texture2D
+
+## The fires' names, spelled out so the translation check finds them.
+static func light_labels() -> Array[String]:
+	return [TranslationServer.translate("Campfire"), TranslationServer.translate("Wall torch")]
