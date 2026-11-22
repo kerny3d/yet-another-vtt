@@ -730,6 +730,7 @@ const MAP_MENU_ALIGN := 0
 const MAP_MENU_ROTATE := 1
 const MAP_MENU_RENAME := 2
 const MAP_MENU_REMOVE := 3
+const MAP_MENU_FORGE := 4
 
 ## One map's row: [eye] name [menu]. The eye comes first and is always there,
 ## because which map the players see is the thing most often changed mid-game;
@@ -798,6 +799,8 @@ func _make_map_row(index: int, map: MapData) -> PanelContainer:
 	menu.add_icon_item(ICON_ALIGN, tr("Align to the grid"), MAP_MENU_ALIGN)
 	menu.add_icon_item(ICON_ROTATE, tr("Rotate 90° (players)"), MAP_MENU_ROTATE)
 	menu.add_icon_item(ICON_RENAME, tr("Rename"), MAP_MENU_RENAME)
+	if map.forge != null and FeatureFlags.map_forge():
+		menu.add_icon_item(ICON_BRUSH, tr("Edit in Map Forge"), MAP_MENU_FORGE)
 	menu.add_separator()
 	menu.add_icon_item(ICON_TRASH, tr("Remove"), MAP_MENU_REMOVE)
 	menu.set_item_icon_modulate(menu.get_item_index(MAP_MENU_REMOVE), Color("ef8b8b"))
@@ -819,6 +822,8 @@ func _on_map_menu(index: int, id: int) -> void:
 			_on_tab_rename_requested(index, Session.maps[index].name)
 		MAP_MENU_REMOVE:
 			_request_remove_map(index)
+		MAP_MENU_FORGE:
+			_on_open_map_forge(Session.maps[index].map_id)
 
 func _icon_button(icon: Texture2D, tooltip: String) -> Button:
 	var btn := Button.new()
@@ -1501,27 +1506,103 @@ func _on_uvtt_path_selected(path: String) -> void:
 	var report := str(result["report"])
 	_show_message(tr("Map imported"), "%s\n\n%s" % [map.name, report])
 
-## Feature 018: open the map drawing tool in its own window. It is a standalone
-## tool - it shares no state with the session and hands back nothing but an
-## exported PNG, which the master then adds to a project like any other map.
-func _on_open_map_forge() -> void:
+## Feature 018: open the map drawing tool in its own window - on a new drawing,
+## or (feature 025) on the drawing of the map with this id. Maps are followed by
+## id, not index: removing another map while the window is open shifts indices.
+func _on_open_map_forge(map_id := "") -> void:
 	if not FeatureFlags.map_forge():
 		return
 	if _forge_window != null and is_instance_valid(_forge_window):
+		# One drawing at a time: switching under unsaved work would lose it.
 		_forge_window.grab_focus()
 		return
+	_forge = MAP_FORGE_SCENE.instantiate() as MapForge
+	_forge_map_id = ""
 	_forge_window = Window.new()
-	_forge_window.title = tr("Map Forge")
 	_forge_window.size = Vector2i(1680, 1240)
-	_forge_window.close_requested.connect(_close_map_forge)
-	_forge_window.add_child(MAP_FORGE_SCENE.instantiate())
+	_forge_window.close_requested.connect(_request_close_map_forge)
+	_forge_window.add_child(_forge)
+	_forge_discard_dialog = ConfirmationDialog.new()
+	_forge_window.add_child(_forge_discard_dialog)
+	_forge_discard_dialog.confirmed.connect(_close_map_forge)
 	add_child(_forge_window)
+	var index := _map_index_by_id(map_id)
+	if index >= 0 and Session.maps[index].forge != null:
+		_forge.open_document(Session.maps[index].forge.duplicate_document())
+		_forge_map_id = map_id
+		_forge.editing_map = true
+	_forge.save_requested.connect(_save_forge_map)
+	_update_forge_title()
 	_forge_window.popup_centered()
+
+var _forge: MapForge = null
+var _forge_map_id := ""
+var _forge_discard_dialog: ConfirmationDialog = null
+
+func _map_index_by_id(map_id: String) -> int:
+	if map_id == "":
+		return -1
+	for i in Session.maps.size():
+		if Session.maps[i].map_id == map_id:
+			return i
+	return -1
+
+func _update_forge_title() -> void:
+	if _forge_window == null or not is_instance_valid(_forge_window):
+		return
+	var index := _map_index_by_id(_forge_map_id)
+	_forge_window.title = tr("Map Forge") if index < 0 else "%s - %s" % [tr("Map Forge"), Session.maps[index].name]
+
+## "Add to project" / "Update map": the drawing and a fresh image of it become
+## the map. A map that was removed meanwhile comes back as a new one rather than
+## the work being lost.
+func _save_forge_map() -> void:
+	var forge := _forge
+	var image: Image = await forge.render_image()
+	if forge != _forge:
+		return  # Window closed while rendering.
+	var document := forge.document()
+	var index := _map_index_by_id(_forge_map_id)
+	var owner_id := _forge_map_id if index >= 0 else "%d" % Time.get_ticks_msec()
+	var path := ForgeMaps.new_image_path(owner_id)
+	var err := image.save_png(path)
+	if err != OK:
+		_show_error(tr("Could not write '%s': %s") % [path.get_file(), error_string(err)])
+		return
+	if index >= 0:
+		Session.update_forge_map(index, document, path)
+	else:
+		var map := ForgeMaps.make_map(document, path, tr("Drawn map %d") % (_forge_map_count() + 1))
+		Session.add_map(map)
+		index = Session.maps.size() - 1
+		_forge_map_id = map.map_id
+		forge.editing_map = true
+	Session.switch_master_map(index)
+	_update_forge_title()
+	forge.mark_saved(tr("Saved in the project as '%s'.") % Session.maps[index].name)
+
+func _forge_map_count() -> int:
+	var count := 0
+	for map in Session.maps:
+		if map.forge != null:
+			count += 1
+	return count
+
+func _request_close_map_forge() -> void:
+	if _forge != null and _forge.is_modified():
+		_forge_discard_dialog.title = tr("Unsaved changes")
+		_forge_discard_dialog.dialog_text = tr("The drawing has changes that are not in the project. Close it anyway?")
+		_forge_discard_dialog.ok_button_text = tr("Discard")
+		_forge_discard_dialog.popup_centered()
+		return
+	_close_map_forge()
 
 func _close_map_forge() -> void:
 	if _forge_window != null and is_instance_valid(_forge_window):
 		_forge_window.queue_free()
 	_forge_window = null
+	_forge = null
+	_forge_map_id = ""
 
 func _on_file_new() -> void:
 	_confirm_discard_changes(func() -> void:

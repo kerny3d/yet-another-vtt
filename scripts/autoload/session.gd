@@ -16,6 +16,8 @@ signal map_removed(index: int)
 signal master_map_switched(index: int, map: MapData)
 signal map_rotation_changed(map_index: int, degrees: int)
 signal map_alignment_changed(map_index: int)
+## The map's image was replaced (feature 025: a Map Forge map redrawn).
+signal map_image_changed(map_index: int)
 signal ping_placed(map_index: int, norm_pos: Vector2)
 signal player_map_changed(index: int, map: MapData)
 signal fog_changed(map_index: int, cell: Vector2i, is_hidden: bool)
@@ -172,6 +174,17 @@ func remove_map(index: int) -> void:
 		set_player_map(0 if not maps.is_empty() else -1)
 	elif player_map_index >= 0:
 		player_map_changed.emit(player_map_index, maps[player_map_index])
+
+## Feature 025: a Map Forge map edited and rendered again. Only the drawing and
+## its image change: fog, enemies, tokens and alignment stay where they are.
+func update_forge_map(index: int, document: ForgeDocument, image_path: String) -> void:
+	if index < 0 or index >= maps.size():
+		push_error("Session.update_forge_map: index %d out of range" % index)
+		return
+	maps[index].forge = document
+	maps[index].image_path = image_path
+	mark_dirty()
+	map_image_changed.emit(index)
 
 func switch_master_map(index: int) -> void:
 	if index < 0 or index >= maps.size():

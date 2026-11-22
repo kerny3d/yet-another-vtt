@@ -54,6 +54,10 @@ const MAP_SCALE_MAX := 50.0
 ## if map_data.gd is parsed before fog_data.gd, FogData is not yet registered.
 var fog: FogData
 
+## The drawing, for a map made in Map Forge (feature 025); null for a map made
+## from an image. image_path then holds the drawing rendered by Map Forge.
+var forge: ForgeDocument = null
+
 ## Stable identifier assigned at creation time. Never changes on rename.
 var map_id: String = ""
 
