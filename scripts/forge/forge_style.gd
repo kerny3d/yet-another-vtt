@@ -60,6 +60,10 @@ var ground := "grass"
 ##   prop_height:       how tall a prop stands, in map pixels at scale 1: how far
 ##                      its shadow reaches
 var terrains := {}
+## Small things strewn over the whole ground before anything is drawn on it,
+## so open ground is never bare: props, spacing (drawing px), scale, height.
+## Whatever is drawn later covers them.
+var clutter := {}
 ## The shadows props cast: how dark, and how soft (a mipmap level).
 var shadow_opacity := 0.55
 var shadow_blur := 2.5
@@ -133,10 +137,16 @@ static func semi_realistic() -> ForgeStyle:
 		"grass": _photo("grass004", 700.0, {
 			"tint": Color(0.92, 0.97, 0.86), "relief": 0.6,
 			"variation": _tex("grass_ground", "diff"), "variation_amount": 0.5,
-			"variation_patch": 3200.0}),
+			"variation_patch": 3200.0,
+			# A meadow: bushes here and there, now and then a lone tree.
+			"props": _numbered("bush", 6) + ["tree_03.png", "tree_08.png"],
+			"prop_spacing": 150.0, "prop_scale": [0.6, 1.0], "prop_fringe": 20.0,
+			"prop_height": 45.0}),
 		"forest": _photo("forrest_ground_01", 650.0, {
 			"tint": Color(0.62, 0.68, 0.56), "feather": 60.0,
-			"props": _numbered("tree", 10) + _numbered("conifer", 4),
+			# Bushes among the trees only show where the canopy breaks: at the
+			# edge, and in the gaps.
+			"props": _numbered("tree", 10) + _numbered("conifer", 4) + _numbered("bush", 3),
 			"prop_spacing": 52.0, "prop_scale": [0.7, 1.08], "prop_fringe": 34.0,
 			"prop_height": 110.0}),
 		"sand": _photo("coast_sand_01", 500.0, {
@@ -157,5 +167,7 @@ static func semi_realistic() -> ForgeStyle:
 		"trail": _photo("dirt_aerial_02", 420.0, {
 			"tint": Color(0.8, 0.76, 0.64), "saturation": 0.4, "ragged": 1.0}),
 	}
+	s.clutter = {"props": _numbered("boulder", 10), "spacing": 115.0,
+		"scale": [0.06, 0.14], "height": 8.0}
 	s.grade = {"contrast": 1.06, "saturation": 0.9, "warmth": 0.03, "brightness": 1.0}
 	return s

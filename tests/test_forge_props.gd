@@ -6,7 +6,7 @@ const SIZE := 96
 
 func test_woods_and_rocks_have_props() -> void:
 	var style := ForgeStyle.current()
-	for key in ["forest", "rocks"]:
+	for key in ["forest", "rocks", "grass"]:
 		var props: Array = style.look(key).get("props", [])
 		check(not props.is_empty(), "'%s' ha i suoi oggetti" % key)
 		for file in props:
@@ -36,6 +36,7 @@ func test_baking_is_repeatable() -> void:
 func test_props_are_lit_from_the_sun_side() -> void:
 	for image in [ForgeProps.bake_tree(4, SIZE, _light()),
 			ForgeProps.bake_conifer(4, SIZE, _light()),
+			ForgeProps.bake_bush(4, SIZE, _light()),
 			ForgeProps.bake_boulder(4, SIZE, _light())]:
 		var lit := _brightness(image, Rect2i(0, 0, SIZE / 2, SIZE / 2))
 		var dark := _brightness(image, Rect2i(SIZE / 2, SIZE / 2, SIZE / 2, SIZE / 2))
@@ -62,3 +63,11 @@ func test_trees_leave_room_for_a_road() -> void:
 	check(not ForgeGeometry.clear_of(Vector2(200, 125), road, 20.0), "non a ridosso")
 	check(ForgeGeometry.clear_of(Vector2(200, 140), road, 20.0), "piu' in la' si'")
 	check(ForgeGeometry.clear_of(Vector2(200, 105), [], 20.0), "senza strade, ovunque")
+
+func test_the_whole_ground_gets_a_scatter_of_stones() -> void:
+	var clutter := ForgeStyle.current().clutter
+	var props: Array = clutter.get("props", [])
+	check(not props.is_empty(), "sassi sparsi sul terreno di base")
+	for file in props:
+		check(ResourceLoader.exists(ForgeStyle.PROPS_DIR + str(file)), "'%s' esiste" % file)
+	check(float(clutter["scale"][1]) < 0.3, "piccoli: sassi, non massi")

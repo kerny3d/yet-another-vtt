@@ -488,6 +488,7 @@ func _rebuild() -> void:
 				_noise.seed = feature.seed
 				_clear_paths.append([ForgeGeometry.wobble_polyline(
 					feature.outline(), _noise, float(cfg["wobble"])), float(cfg["width"]) * 0.5])
+	_strew_clutter()
 	for feature in _features:
 		# Each object carries its own seed, so re-rolling one wood leaves every
 		# other shape on the board exactly as it was.
@@ -499,6 +500,19 @@ func _rebuild() -> void:
 			_build_path(feature)
 	_refresh_hint()
 	_overlay.queue_redraw()
+
+## The style's small stones, over the whole map: the same ones on every redraw.
+func _strew_clutter() -> void:
+	var files: Array = _style.clutter.get("props", [])
+	if files.is_empty():
+		return
+	_noise.seed = 2026
+	_rng.seed = 2026
+	var field := PackedVector2Array([Vector2.ZERO, Vector2(CANVAS_SIZE.x, 0),
+		Vector2(CANVAS_SIZE), Vector2(0, CANVAS_SIZE.y)])
+	var places := ForgeGeometry.scatter(field, float(_style.clutter["spacing"]), 0.0,
+		_style.clutter["scale"], files.size(), _noise, _rng)
+	_add_props(files, places, float(_style.clutter["height"]))
 
 func _make_ground() -> Polygon2D:
 	var poly := Polygon2D.new()
@@ -736,18 +750,17 @@ func _add_props(files: Array, places: Array, height: float) -> void:
 			var place = list[i]
 			# Never turned nor mirrored: the light is baked in, and must keep
 			# coming from the sun.
-			var turn := 0.0
 			var scale := Vector2(place.scale, place.scale)
 			var thrown := _style.shadow_offset(height * place.scale) / _render_scale
 			cast.set_instance_transform_2d(i * 2,
-				Transform2D(turn, scale, 0.0, place.position + thrown))
+				Transform2D(0.0, scale, 0.0, place.position + thrown))
 			cast.set_instance_color(i * 2, Color.WHITE)
 			cast.set_instance_transform_2d(i * 2 + 1,
-				Transform2D(turn, scale * 1.08, 0.0, place.position))
+				Transform2D(0.0, scale * 1.08, 0.0, place.position))
 			cast.set_instance_color(i * 2 + 1, Color(1.0, 1.0, 1.0,
 				_style.contact_opacity / maxf(_style.shadow_opacity, 0.01)))
 			drawn.set_instance_transform_2d(i,
-				Transform2D(turn, scale, 0.0, place.position))
+				Transform2D(0.0, scale, 0.0, place.position))
 		var shadow := MultiMeshInstance2D.new()
 		shadow.multimesh = cast
 		shadow.texture = texture
@@ -820,7 +833,7 @@ func _stroke_line(stroke: PackedVector2Array, cfg: Dictionary, width: float) -> 
 		# A river is a trickle where it starts and a proper watercourse by the
 		# time it leaves the map.
 		var taper := Curve.new()
-		taper.add_point(Vector2(0.0, 0.35))
+		taper.add_point(Vector2(0.0, 0.18))
 		taper.add_point(Vector2(1.0, 1.0))
 		line.width_curve = taper
 	return line
