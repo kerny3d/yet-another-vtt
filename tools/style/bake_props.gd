@@ -16,6 +16,7 @@ const KINDS := {
 	"tree": {"count": 10, "size": 320, "seed": 1000},
 	"conifer": {"count": 4, "size": 256, "seed": 2000},
 	"boulder": {"count": 10, "size": 192, "seed": 3000},
+	"bush": {"count": 6, "size": 160, "seed": 4000},
 }
 
 func _init() -> void:
@@ -32,6 +33,8 @@ func _init() -> void:
 					image = ForgeProps.bake_tree(seed, size, light)
 				"conifer":
 					image = ForgeProps.bake_conifer(seed, size, light)
+				"bush":
+					image = ForgeProps.bake_bush(seed, size, light)
 				_:
 					image = ForgeProps.bake_boulder(seed, size, light)
 			var file := OUT + "%s_%02d.png" % [kind, i + 1]

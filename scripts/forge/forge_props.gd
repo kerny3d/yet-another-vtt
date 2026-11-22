@@ -30,9 +30,31 @@ static func bake_tree(seed: int, size: int, light: Vector3) -> Image:
 			radius * rng.randf_range(0.3, 0.4), radius * 0.05])
 	for i in rng.randi_range(3, 5):
 		lobes.append([c + _jitter(rng, radius * 0.35), radius * rng.randf_range(0.28, 0.4), radius * 0.3])
-
 	var greens := [Color(0.2, 0.33, 0.12), Color(0.25, 0.36, 0.13), Color(0.17, 0.3, 0.14),
 		Color(0.29, 0.37, 0.15), Color(0.21, 0.33, 0.17), Color(0.24, 0.31, 0.11)]
+	return _crown(seed, size, light, rng, radius, lobes, greens)
+
+## A bush: a low, uneven mound of a few clumps, darker than a tree's crown.
+static func bake_bush(seed: int, size: int, light: Vector3) -> Image:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed
+	var c := Vector2(size, size) * 0.5
+	var radius := size * 0.4 * rng.randf_range(0.8, 1.0)
+	var lobes: Array = []
+	for i in rng.randi_range(4, 7):
+		var r := radius * rng.randf_range(0.35, 0.55)
+		var reach := radius - r
+		lobes.append([c + Vector2.from_angle(rng.randf() * TAU) * reach * rng.randf_range(0.2, 1.0),
+			r, radius * 0.1])
+	var greens := [Color(0.17, 0.28, 0.11), Color(0.21, 0.3, 0.12), Color(0.19, 0.27, 0.14),
+		Color(0.26, 0.31, 0.13)]
+	return _crown(seed, size, light, rng, radius, lobes, greens)
+
+## Leaves over a cluster of domes: the shared body of trees and bushes.
+static func _crown(seed: int, size: int, light: Vector3, rng: RandomNumberGenerator,
+		radius: float, lobes: Array, greens: Array) -> Image:
+	# A leaf is a few pixels whatever the size of the plant.
+	var leaf := maxf(radius * 0.035, 3.0)
 	var base: Color = greens[rng.randi() % greens.size()]
 	base = base.lerp(Color(base.r * 1.2, base.g * 1.1, base.b * 0.8), rng.randf() * 0.5)
 
@@ -58,7 +80,7 @@ static func bake_tree(seed: int, size: int, light: Vector3) -> Image:
 					dome = maxf(dome, lobe[2] + sqrt(r * r - d * d))
 			var big := _worley(p, radius * 0.24, seed)
 			var small := _worley(p, radius * 0.1, seed + 7)
-			var leaves := _worley(p, radius * 0.035, seed + 13)
+			var leaves := _worley(p, leaf, seed + 13)
 			var b1 := _bump(big.x)
 			var b2 := _bump(small.x)
 			var b3 := _bump(leaves.x)
@@ -127,7 +149,7 @@ static func bake_conifer(seed: int, size: int, light: Vector3) -> Image:
 			albedo[i] = Color(base.r * tone, base.g * tone, base.b * tone)
 	return _shade(size, height, alpha, albedo, hollow, light, 0.26)
 
-## A boulder: a lumpy dome of weathered stone, cracked, lichen on top.
+## A boulder: a block of weathered stone, broken or rounded, lichen on top.
 static func bake_boulder(seed: int, size: int, light: Vector3) -> Image:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed
@@ -139,6 +161,15 @@ static func bake_boulder(seed: int, size: int, light: Vector3) -> Image:
 	var stone := Color(0.42, 0.4, 0.37).lerp(Color(0.38, 0.38, 0.37), rng.randf())
 	stone = stone * rng.randf_range(0.88, 1.06)
 	var lichen := Color(0.52, 0.55, 0.36)
+	# Most stones are broken, not rolled: a polygon of cleavage planes, mixed
+	# into the round outline by how angular this one is.
+	var angular := rng.randf_range(0.35, 1.0)
+	var planes: Array = []
+	var sides := rng.randi_range(5, 8)
+	var turn := rng.randf() * TAU
+	for side in sides:
+		planes.append([Vector2.from_angle(turn + TAU * side / sides + rng.randf_range(-0.3, 0.3)),
+			rng.randf_range(0.78, 1.0)])
 
 	var n := size * size
 	var height := PackedFloat32Array()
@@ -156,7 +187,11 @@ static func bake_boulder(seed: int, size: int, light: Vector3) -> Image:
 			var theta := v.angle()
 			var k := 1.0 + 0.08 * sin(3.0 * theta + lumps[0]) + 0.05 * sin(5.0 * theta + lumps[1]) \
 				+ 0.03 * sin(9.0 * theta + lumps[2])
-			var e := Vector2(v.x / a, v.y / b).length() / k
+			var u := Vector2(v.x / a, v.y / b)
+			var cut := 0.0
+			for plane in planes:
+				cut = maxf(cut, u.dot(plane[0]) / float(plane[1]))
+			var e := lerpf(u.length() / k, cut, angular)
 			var facets := _worley(p, a * 0.9, seed)
 			var grain := _worley(p, a * 0.1, seed + 5)
 			var fine := _worley(p, a * 0.035, seed + 9)
@@ -164,12 +199,15 @@ static func bake_boulder(seed: int, size: int, light: Vector3) -> Image:
 			var crack := (1.0 - smoothstep(0.0, 0.035, facets.y - facets.x)) * (1.0 if facets.z > 0.45 else 0.0)
 			var i := y * size + x
 			alpha[i] = clampf((1.0 - e) * b + (_bump(grain.x) - 0.5) * 1.5 + 0.5, 0.0, 1.0)
-			var dome := sqrt(maxf(1.0 - e * e, 0.0))
-			# Each cell of the big pattern is a facet, a little higher or lower
-			# than its neighbours: stone breaks in planes, it is not a balloon.
-			height[i] = b * 0.75 * dome + (facets.z - 0.5) * a * 0.2 * dome \
-				+ _bump(grain.x) * a * 0.025 + _bump(fine.x) * a * 0.01 - crack * a * 0.04
-			hollow[i] = (1.0 - crack * 0.7) * lerpf(0.75, 1.0, _bump(grain.x))
+			# Broken stone has steep sides and a flatter top.
+			var dome := lerpf(sqrt(maxf(1.0 - e * e, 0.0)),
+				pow(clampf((1.0 - e) * 2.5, 0.0, 1.0), 0.7), angular * 0.8)
+			# Each cell of the big pattern is a facet, tilted its own way:
+			# stone breaks in planes, it is not a balloon.
+			var tilt := (p - c).dot(Vector2.from_angle(facets.z * TAU)) * 0.22 * angular
+			height[i] = b * 0.75 * dome + ((facets.z - 0.5) * a * 0.2 + tilt) * dome \
+				+ _bump(grain.x) * a * 0.012 + _bump(fine.x) * a * 0.008 - crack * a * 0.04
+			hollow[i] = (1.0 - crack * 0.7) * lerpf(0.88, 1.0, _bump(grain.x))
 			var col := stone * (0.88 + facets.z * 0.24) * (0.92 + grain.z * 0.16) * (0.93 + fine.z * 0.14)
 			# Lichen keeps to the top, in patches.
 			var patch := smoothstep(0.6, 0.8, _worley(p, a * 0.3, seed + 11).z) * smoothstep(0.4, 0.8, dome)
