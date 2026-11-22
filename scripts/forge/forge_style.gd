@@ -39,6 +39,11 @@ var ground := "grass"
 ##   ragged:            how irregular that blend is (0 = a soft straight edge)
 ##   shore:             another terrain laid around this one first, `shore_width`
 ##                      px wide (wet sand around a lake)
+##   water:             painted as water over its texture (the bed), with:
+##     shallow, deep:   the water's colour at the shore and at full depth
+##     depth:           map pixels from the shore to full depth
+##     clarity:         how much of the bed shows through the shallows
+##     sky_sheen, glint: the sky's pale reflection, the sun on the ripples
 ##   props:             whether the terrain's scattered stamps (trees, rocks)
 ##                      are drawn: off where the stamps do not fit the style yet
 var terrains := {}
@@ -73,8 +78,17 @@ static func _photo(name: String, scale: float, extra := {}) -> Dictionary:
 		"scale": scale, "tint": Color.WHITE, "relief": 0.8,
 		"variation": "", "variation_amount": 0.0, "variation_patch": 900.0,
 		"feather": 70.0, "ragged": 0.7,
-		"shore": "", "shore_width": 0.0, "props": true,
+		"shore": "", "shore_width": 0.0, "props": true, "water": false,
 	}
+	look.merge(extra, true)
+	return look
+
+static func _water(extra := {}) -> Dictionary:
+	var look := _photo("damp_beach_sand", 500.0, {
+		"water": true, "tint": Color(0.85, 0.8, 0.7), "ragged": 0.35, "feather": 24.0,
+		"shallow": Color(0.38, 0.52, 0.46), "deep": Color(0.06, 0.16, 0.21),
+		"depth": 260.0, "clarity": 0.65, "sky_sheen": 0.07, "glint": 0.3,
+		"props": false})
 	look.merge(extra, true)
 	return look
 
@@ -94,15 +108,12 @@ static func semi_realistic() -> ForgeStyle:
 			"tint": Color(1.08, 1.0, 0.86), "relief": 0.6}),
 		"shore": _photo("damp_beach_sand", 500.0, {
 			"tint": Color(0.92, 0.9, 0.84), "feather": 80.0, "ragged": 0.9}),
-		"water": _photo("damp_beach_sand", 500.0, {
-			"tint": Color(0.42, 0.58, 0.60), "relief": 0.15, "feather": 40.0,
-			"ragged": 0.4, "shore": "shore", "shore_width": 55.0}),
+		"water": _water({"feather": 30.0, "shore": "shore", "shore_width": 55.0}),
 		"rocks": _photo("aerial_ground_rock", 650.0, {
 			"tint": Color(0.95, 0.92, 0.9), "relief": 1.0}),
 		"mountain": _photo("aerial_rocks_02", 900.0, {
 			"relief": 1.0, "feather": 100.0, "props": false}),
-		"river": _photo("damp_beach_sand", 500.0, {
-			"tint": Color(0.42, 0.58, 0.60), "relief": 0.15, "ragged": 0.4}),
+		"river": _water({"depth": 1.0, "clarity": 0.75, "shore": "shore", "shore_width": 22.0}),
 		"road": _photo("dirt_aerial_02", 450.0, {
 			"tint": Color(0.95, 0.9, 0.84), "ragged": 0.7}),
 		"trail": _photo("grass_path_2", 400.0, {

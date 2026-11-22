@@ -478,6 +478,9 @@ func _rebuild() -> void:
 		child.queue_free()
 	_board.add_child(_make_ground())
 	for feature in _features:
+		if feature.mode == "path":
+			_build_banks(feature)
+	for feature in _features:
 		# Each object carries its own seed, so re-rolling one wood leaves every
 		# other shape on the board exactly as it was.
 		_noise.seed = feature.seed
@@ -505,6 +508,9 @@ func _terrain_material(key: String, stroke := false) -> ShaderMaterial:
 	if _materials.has(cache_key):
 		return _materials[cache_key]
 	var look := _style.look(key)
+	if bool(look.get("water", false)):
+		_materials[cache_key] = _water_material(look, stroke)
+		return _materials[cache_key]
 	var mat := ShaderMaterial.new()
 	mat.shader = preload("res://scenes/forge/forge_terrain.gdshader")
 	mat.set_shader_parameter("albedo_tex", load(str(look["albedo"])))
@@ -522,6 +528,25 @@ func _terrain_material(key: String, stroke := false) -> ShaderMaterial:
 	mat.set_shader_parameter("ragged", float(look["ragged"]))
 	mat.set_shader_parameter("across_stroke", stroke)
 	_materials[cache_key] = mat
+	return mat
+
+func _water_material(look: Dictionary, stroke: bool) -> ShaderMaterial:
+	var mat := ShaderMaterial.new()
+	mat.shader = preload("res://scenes/forge/forge_water.gdshader")
+	mat.set_shader_parameter("bed_tex", load(str(look["albedo"])))
+	mat.set_shader_parameter("bed_normal_tex", load(str(look["normal"])))
+	mat.set_shader_parameter("noise_tex", _edge_noise)
+	mat.set_shader_parameter("tex_scale", float(look["scale"]))
+	mat.set_shader_parameter("bed_tint", look["tint"])
+	mat.set_shader_parameter("shallow", look["shallow"])
+	mat.set_shader_parameter("deep", look["deep"])
+	mat.set_shader_parameter("depth_px", float(look["depth"]))
+	mat.set_shader_parameter("clarity", float(look["clarity"]))
+	mat.set_shader_parameter("sky_sheen", float(look["sky_sheen"]))
+	mat.set_shader_parameter("glint", float(look["glint"]))
+	mat.set_shader_parameter("light_dir", _style.light_direction())
+	mat.set_shader_parameter("ragged", float(look["ragged"]))
+	mat.set_shader_parameter("across_stroke", stroke)
 	return mat
 
 ## Seamless map-space noise for ragged blends and variation patches.
@@ -546,6 +571,17 @@ func _add_grade() -> void:
 		mat.set_shader_parameter(param, float(_style.grade[param]))
 	rect.material = mat
 	_viewport.add_child(rect)
+
+## Water measures its depth as the distance from the shore, which the canvas
+## signed distance field provides for every occluder: so each lake is one.
+func _add_depth_source(ring: PackedVector2Array) -> void:
+	var shape := OccluderPolygon2D.new()
+	shape.polygon = ring
+	shape.cull_mode = OccluderPolygon2D.CULL_DISABLED
+	var occluder := LightOccluder2D.new()
+	occluder.occluder = shape
+	occluder.sdf_collision = true
+	_board.add_child(occluder)
 
 ## A terrain laid over a ring: solid inside, blending out across its border.
 func _lay_terrain(ring: PackedVector2Array, key: String) -> void:
@@ -601,6 +637,8 @@ func _build_area(feature: ForgeFeature) -> void:
 				_lay_terrain(wide, shore)
 	for ring in rings:
 		_lay_terrain(ring, feature.key)
+		if bool(look.get("water", false)):
+			_add_depth_source(ring)
 
 	if not bool(look.get("props", true)):
 		return
@@ -677,14 +715,35 @@ func _build_path(feature: ForgeFeature) -> void:
 		return
 	var stroke := ForgeGeometry.wobble_polyline(
 		feature.outline(), _noise, float(cfg["wobble"]))
+	var line := _stroke_line(stroke, cfg, float(cfg["width"]))
+	line.material = _terrain_material(feature.key, true)
+	_board.add_child(line)
+
+## A river's banks, laid before every area: a lake or a beach the river runs
+## into covers them, instead of a strip of mud crossing the water.
+func _build_banks(feature: ForgeFeature) -> void:
+	var cfg: Dictionary = ForgePalette.paths().get(feature.key, {})
+	var look := _style.look(feature.key)
+	var shore := str(look.get("shore", ""))
+	if cfg.is_empty() or shore == "" or feature.anchors.size() < 2:
+		return
+	# Same seed, same wobble: the banks follow the water exactly.
+	_noise.seed = feature.seed
+	var stroke := ForgeGeometry.wobble_polyline(
+		feature.outline(), _noise, float(cfg["wobble"]))
+	var bank := _stroke_line(stroke, cfg,
+		float(cfg["width"]) + 2.0 * float(look.get("shore_width", 0.0)) / _render_scale)
+	bank.material = _terrain_material(shore, true)
+	_board.add_child(bank)
+
+func _stroke_line(stroke: PackedVector2Array, cfg: Dictionary, width: float) -> Line2D:
 	var line := Line2D.new()
 	line.points = stroke
-	line.width = float(cfg["width"])
+	line.width = width
 	# The texture only makes the line carry UVs (across the stroke is UV.y);
 	# the style's shader paints it, in map space.
 	line.texture = ForgePalette.texture(str(cfg["tile"]))
 	line.texture_mode = Line2D.LINE_TEXTURE_STRETCH
-	line.material = _terrain_material(feature.key, true)
 	line.joint_mode = Line2D.LINE_JOINT_ROUND
 	line.begin_cap_mode = Line2D.LINE_CAP_ROUND
 	line.end_cap_mode = Line2D.LINE_CAP_ROUND
@@ -696,7 +755,7 @@ func _build_path(feature: ForgeFeature) -> void:
 		taper.add_point(Vector2(0.0, 0.35))
 		taper.add_point(Vector2(1.0, 1.0))
 		line.width_curve = taper
-	_board.add_child(line)
+	return line
 
 # --- Overlay (editing aids, never exported) ----------------------------------
 
