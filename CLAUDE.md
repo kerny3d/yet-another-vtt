@@ -1,3 +1,7 @@
+For how the app is built, where it is going and how we work, read
+docs/architecture.md (kept up to date at every step). A feature with interface
+or behaviour to agree on has a short spec in specs/NNN-name/spec.md.
+
 ## Tests
 
 Run the regression suite before and after any change to saving, loading,
