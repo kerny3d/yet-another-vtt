@@ -50,6 +50,7 @@ class_name MasterWindow
 @onready var _enemy_size_spin: SpinBox = $VBox/Workspace/InnerSplit/SidePanel/RightPanelTabs/Enemies/AddEnemyRow/EnemySizeSpin
 @onready var _enemy_icon_btn: Button = $VBox/Workspace/InnerSplit/SidePanel/RightPanelTabs/Enemies/AddEnemyRow/EnemyIconButton
 @onready var _add_enemy_btn: Button = $VBox/Workspace/InnerSplit/SidePanel/RightPanelTabs/Enemies/AddEnemyRow/AddEnemyButton
+@onready var _enemy_hidden_btn: Button = $VBox/Workspace/InnerSplit/SidePanel/RightPanelTabs/Enemies/AddEnemyRow/EnemyHiddenButton
 @onready var _enemy_list_vbox: VBoxContainer = $VBox/Workspace/InnerSplit/SidePanel/RightPanelTabs/Enemies/EnemyScroll/EnemyListVBox
 @onready var _player_list_vbox: VBoxContainer = $VBox/Workspace/InnerSplit/SidePanel/RightPanelTabs/Players/PlayerScrollContainer/PlayerListVBox
 @onready var _add_player_btn: Button = $VBox/Workspace/InnerSplit/SidePanel/RightPanelTabs/Players/AddPlayerButton
@@ -376,6 +377,7 @@ const ICON_ROTATE := preload("res://assets/ui/tabler/rotate-clockwise.svg")
 const ICON_RENAME := preload("res://assets/ui/tabler/pencil.svg")
 const ICON_TRASH := preload("res://assets/ui/tabler/trash.svg")
 const ICON_CHECK := preload("res://assets/ui/tabler/check.svg")
+const ICON_EYE_OFF := preload("res://assets/ui/forge/eye-off.svg")
 
 ## Fog is a tool plus a mode (see FogToolModel); ping is armed on its own. At
 ## most one of brush, area and ping is armed; with none, clicks drag tokens.
@@ -901,6 +903,7 @@ func _update_calib_status() -> void:
 
 func _setup_enemy_panel() -> void:
 	_add_enemy_btn.pressed.connect(_on_add_enemy_pressed)
+	_enemy_hidden_btn.icon = ICON_EYE_OFF
 	_enemy_name_edit.text_submitted.connect(func(_text: String) -> void: _on_add_enemy_pressed())
 	_enemy_icon_btn.pressed.connect(func() -> void:
 		_open_token_picker(_new_enemy_icon, func(id: String) -> void:
@@ -923,6 +926,8 @@ func _on_add_enemy_pressed() -> void:
 		int(_enemy_size_spin.value), _new_enemy_icon)
 	if enemy:
 		Session.move_enemy(enemy, _free_cell_or_corner(mi, enemy.size, enemy))
+		if _enemy_hidden_btn.button_pressed:
+			Session.set_enemy_hidden(enemy, true)
 	_enemy_name_edit.text = ""
 
 func _rebuild_enemy_list() -> void:
@@ -937,10 +942,21 @@ func _rebuild_enemy_list() -> void:
 func _make_enemy_row(enemy: EnemyData, map_index: int) -> Control:
 	var row := HBoxContainer.new()
 
+	# Feature 028: the eye comes first, like on the map rows: whether the players
+	# can see it is what changes mid-game.
+	var eye := _icon_button(ICON_EYE_OFF if enemy.hidden else ICON_EYE,
+		tr("Hidden from the players: click to show it") if enemy.hidden else tr("Hide from the players"))
+	eye.theme_type_variation = &"ToolButton"
+	eye.toggle_mode = false
+	eye.pressed.connect(func() -> void: Session.set_enemy_hidden(enemy, not enemy.hidden))
+	row.add_child(eye)
+
 	var name_label := Label.new()
 	name_label.text = enemy.name
 	name_label.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
 	name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	if enemy.hidden:
+		name_label.add_theme_color_override("font_color", _TEXT_DIM)
 	row.add_child(name_label)
 
 	var icon_btn := _icon_slot_button(enemy.icon, tr("Enemy icon"))
@@ -976,7 +992,9 @@ func _make_enemy_row(enemy: EnemyData, map_index: int) -> Control:
 	clone_btn.pressed.connect(func() -> void:
 		var clone := Session.clone_enemy(map_index, enemy)
 		if clone:
-			var cell: Variant = _free_cell(map_index, clone.size, clone)
+			# Next to the enemy it copies, not where the view is centred.
+			var cell: Variant = _free_cell(map_index, clone.size, clone,
+				enemy.cell + Vector2i(enemy.size / 2, enemy.size / 2))
 			if cell != null:
 				Session.move_enemy(clone, cell))
 	row.add_child(clone_btn)
@@ -1195,15 +1213,18 @@ func _update_place_button_for(player: PlayerData) -> void:
 ## footprint fits without touching anyone (see TokenPlacement). Returns null
 ## when there is no room. Bounds come from the map image as the master view
 ## shows it, falling back to a small patch at the origin with no image loaded.
-func _free_cell(map_index: int, size: int, placing: Object = null) -> Variant:
+func _free_cell(map_index: int, size: int, placing: Object = null, target: Variant = null) -> Variant:
 	if map_index < 0 or map_index >= Session.maps.size():
 		return null
 	var map := Session.maps[map_index]
 	var bounds := _master_map_view.map_cell_rect()
 	if bounds.size == Vector2i.ZERO:
 		bounds = Rect2i(Vector2i.ZERO, Vector2i(20, 20))
-	return TokenPlacement.first_free_cell(bounds, size,
-		TokenPlacement.occupied_cells(map, Session.players, placing))
+	# Feature 028: where the master is looking, or as near to it as there is
+	# room - not the map's top-left corner.
+	var aim: Vector2i = target if target is Vector2i else _master_map_view.view_center_cell()
+	return TokenPlacement.nearest_free_cell(bounds, size,
+		TokenPlacement.occupied_cells(map, Session.players, placing), aim)
 
 ## Same, but always answers: with no room left the token goes to the map's
 ## first cell rather than nowhere, so it can at least be seen and dragged.
@@ -1524,6 +1545,10 @@ func _on_file_exit() -> void:
 
 func _on_window_close_requested() -> void:
 	_save_layout()
+	# Nothing unsaved but how the maps are framed: keep it quietly (028).
+	var err := Session.keep_framing()
+	if err != "":
+		push_warning("Could not keep the framing: %s" % err)
 	_confirm_discard_changes(func() -> void: get_tree().quit())
 
 func _on_save_path_selected(path: String) -> void:

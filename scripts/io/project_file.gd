@@ -57,6 +57,10 @@ static func _write_archive(path: String, session: Node) -> String:
 		"version": VERSION,
 		"player_map_index": session.player_map_index,
 		"master_map_index": session.master_map_index,
+		"player_view": {
+			"zoom": session.player_zoom_factor,
+			"center": [session.player_view_center.x, session.player_view_center.y],
+		},
 		"maps": [],
 		"players": [],
 		"audio": [],
@@ -86,6 +90,11 @@ static func _write_archive(path: String, session: Node) -> String:
 				return write_err
 		if map.forge != null:
 			map_entry["forge"] = map.forge.to_dict()
+		if map.master_zoom > 0.0:
+			map_entry["master_view"] = {
+				"zoom": map.master_zoom,
+				"center": [map.master_center.x, map.master_center.y],
+			}
 		for cell in map.fog.all_hidden_cells():
 			map_entry["fog"].append([cell.x, cell.y])
 		for enemy in map.enemies:
@@ -97,6 +106,7 @@ static func _write_archive(path: String, session: Node) -> String:
 				"dead": enemy.is_dead,
 				"size": enemy.size,
 				"icon": enemy.icon,
+				"hidden": enemy.hidden,
 			})
 		json_dict["maps"].append(map_entry)
 
@@ -196,6 +206,12 @@ static func load_file(path: String, session: Node) -> String:
 				map.image_path = extract_path
 		if map_data.get("forge") is Dictionary:
 			map.forge = ForgeDocument.from_dict(map_data["forge"])
+		var view = map_data.get("master_view")
+		if view is Dictionary and float(view.get("zoom", 0.0)) > 0.0:
+			map.master_zoom = float(view["zoom"])
+			var c: Array = view.get("center", [0, 0])
+			if c.size() == 2:
+				map.master_center = Vector2(float(c[0]), float(c[1]))
 		for pair in map_data.get("fog", []):
 			map.fog.set_cell(Vector2i(int(pair[0]), int(pair[1])), true)
 		for enemy_dict in map_data.get("enemies", []):
@@ -210,6 +226,7 @@ static func load_file(path: String, session: Node) -> String:
 			enemy.is_dead = bool(enemy_dict.get("dead", false))
 			enemy.size = maxi(1, int(enemy_dict.get("size", 1)))
 			enemy.icon = str(enemy_dict.get("icon", ""))
+			enemy.hidden = bool(enemy_dict.get("hidden", false))
 			map.enemies.append(enemy)
 		session.maps.append(map)
 		session.map_added.emit(map)
@@ -254,6 +271,14 @@ static func load_file(path: String, session: Node) -> String:
 	var pmi: int = int(data.get("player_map_index", -1))
 	if pmi >= 0 and pmi < session.maps.size():
 		session.set_player_map(pmi)
+		# Showing the map resets the players' framing; then it is put back as it
+		# was saved (feature 028). Older projects have none: the default stays.
+		var player_view = data.get("player_view")
+		if player_view is Dictionary:
+			session.set_player_zoom(float(player_view.get("zoom", 1.0)))
+			var pc: Array = player_view.get("center", [0.5, 0.5])
+			if pc.size() == 2:
+				session.set_player_pan(Vector2(float(pc[0]), float(pc[1])))
 
 	# Reopen on the map the master was using; projects saved before this was
 	# recorded open on the first one, as they always did.

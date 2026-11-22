@@ -63,6 +63,10 @@ var player_viewport_px: Vector2 = Vector2.ZERO
 var calibration_reference_visible: bool = false
 var project_path: String = ""
 var is_dirty: bool = false
+## The framing (master's per map, the players') moved since the project was
+## last saved or opened (feature 028). Framing is not an edit - it never marks
+## the project dirty - but it is kept: see keep_framing().
+var framing_moved: bool = false
 
 # --- Project lifecycle ---
 
@@ -74,6 +78,7 @@ func new_project() -> void:
 	player_map_index = -1
 	project_path = ""
 	_mark_clean()
+	framing_moved = false
 	player_zoom_factor = 1.0
 	player_view_center = Vector2(0.5, 0.5)
 	player_zoom_changed.emit(1.0)
@@ -93,6 +98,7 @@ func save_project(path: String) -> String:
 		return err
 	project_path = path
 	_mark_clean()
+	framing_moved = false
 	project_saved.emit(path)
 	return ""
 
@@ -107,6 +113,7 @@ func load_project(path: String) -> String:
 		return err
 	project_path = path
 	_mark_clean()
+	framing_moved = false
 	project_loaded.emit()
 	return ""
 
@@ -214,11 +221,33 @@ func set_player_map(index: int) -> void:
 
 func set_player_zoom(factor: float) -> void:
 	player_zoom_factor = clampf(factor, 0.1, 8.0)
+	framing_moved = true
 	player_zoom_changed.emit(player_zoom_factor)
 
 func set_player_pan(norm_center: Vector2) -> void:
 	player_view_center = norm_center.clamp(Vector2.ZERO, Vector2.ONE)
+	framing_moved = true
 	player_pan_changed.emit(player_view_center)
+
+## Remember how the master framed a map (feature 028). Called by the master's
+## view as it pans and zooms; announces nothing, since nobody else draws it.
+func set_master_view(map_index: int, zoom: float, center: Vector2) -> void:
+	if map_index < 0 or map_index >= maps.size():
+		return
+	var map := maps[map_index]
+	if is_equal_approx(map.master_zoom, zoom) and map.master_center.is_equal_approx(center):
+		return
+	map.master_zoom = zoom
+	map.master_center = center
+	framing_moved = true
+
+## Closing with nothing unsaved but the framing: write it into the project
+## file quietly, so it reopens framed as it was left. Returns "" when there
+## was nothing to do or it went well, otherwise the reason it failed.
+func keep_framing() -> String:
+	if is_dirty or not framing_moved or project_path == "":
+		return ""
+	return save_project(project_path)
 
 # --- Physical scale & calibration (feature 008) ---
 
@@ -372,6 +401,12 @@ func move_enemy(enemy: EnemyData, cell: Vector2i) -> void:
 	mark_dirty()
 	enemy_moved.emit(enemy)
 
+## Hide an enemy from the players, or show it (feature 028).
+func set_enemy_hidden(enemy: EnemyData, hidden: bool) -> void:
+	enemy.hidden = hidden
+	mark_dirty()
+	enemy_updated.emit(enemy)
+
 func set_enemy_dead(enemy: EnemyData, dead: bool) -> void:
 	enemy.is_dead = dead
 	mark_dirty()
@@ -400,6 +435,7 @@ func clone_enemy(map_index: int, source: EnemyData) -> EnemyData:
 	clone.size = source.size
 	clone.icon = source.icon
 	clone.is_dead = false
+	clone.hidden = source.hidden
 	clone.cell = source.cell
 	clone.name = _numbered_enemy_name(map_index, _strip_trailing_number(source.name))
 	maps[map_index].enemies.append(clone)

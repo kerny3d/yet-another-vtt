@@ -24,6 +24,9 @@ class_name MapView
 
 enum FogTool { NONE, PAINT_SINGLE, ERASE_SINGLE, PAINT_AREA, ERASE_AREA }
 
+## How opaque a hidden enemy is on the master's view (feature 028).
+const HIDDEN_ENEMY_ALPHA := 0.45
+
 @export var fog_render_mode: FogLayer.RenderMode = FogLayer.RenderMode.MASTER
 
 ## True only for the master's small preview MapView. A preview cannot render a
@@ -245,6 +248,34 @@ func _load_map(map: MapData) -> void:
 	apply_alignment(map)
 	_clamp_pan()
 	_clear_pings()
+	if _records_master_view() and map.master_zoom > 0.0:
+		# The viewport may not have its size yet while a project is opening.
+		_restore_master_view.call_deferred(map)
+
+## Feature 028: the master's editing view remembers, per map, how it was
+## framed - the preview and the players' views are framed by other means.
+func _records_master_view() -> bool:
+	return fog_render_mode == FogLayer.RenderMode.MASTER and not is_master_preview
+
+func _restore_master_view(map: MapData) -> void:
+	if not is_inside_tree() or _current_map() != map or map.master_zoom <= 0.0:
+		return
+	var zoom := clampf(map.master_zoom, ZOOM_MIN, ZOOM_MAX)
+	scale = Vector2(zoom, zoom)
+	position = Vector2(get_viewport().size) * 0.5 - map.master_center * zoom
+	_clamp_pan()
+	if _player_frame_overlay:
+		_player_frame_overlay.queue_redraw()
+
+func _record_master_view() -> void:
+	if not _records_master_view() or _current_map() == null or not is_inside_tree():
+		return
+	Session.set_master_view(_current_map_index, scale.x, to_local(Vector2(get_viewport().size) * 0.5))
+
+## The cell at the centre of the master's view: where new tokens go (028).
+func view_center_cell() -> Vector2i:
+	var centre := to_local(Vector2(get_viewport().size) * 0.5)
+	return Vector2i(floori(centre.x / GRID_CELL_UNIT), floori(centre.y / GRID_CELL_UNIT))
 
 func _clamp_pan() -> void:
 	if not is_inside_tree():
@@ -268,6 +299,7 @@ func _apply_zoom(factor: float, cursor_vp: Vector2) -> void:
 	scale = Vector2(new_scale_val, new_scale_val)
 	position = cursor_vp - cursor_local * new_scale_val
 	_clamp_pan()
+	_record_master_view()
 	if _player_frame_overlay:
 		_player_frame_overlay.queue_redraw()  # Outline and tab keep their screen size.
 
@@ -408,6 +440,17 @@ func _spawn_enemy(enemy: EnemyData) -> void:
 	_token_layer.add_child(node)
 	node.setup_enemy(enemy, int(GRID_CELL_UNIT), _show_enemy_name())
 	node.move_to_cell(enemy.cell, int(GRID_CELL_UNIT), Vector2.ZERO, enemy.size)
+	_apply_enemy_visibility(node, enemy)
+
+## Feature 028: a hidden enemy does not exist for the players - nor on the
+## master's preview of their screen; the master's own view shows it faded.
+func _apply_enemy_visibility(node: TokenNode, enemy: EnemyData) -> void:
+	if fog_render_mode == FogLayer.RenderMode.MASTER and not is_master_preview:
+		node.visible = true
+		node.modulate.a = HIDDEN_ENEMY_ALPHA if enemy.hidden else 1.0
+	else:
+		node.visible = not enemy.hidden
+		node.modulate.a = 1.0
 
 ## Feature 024: where the miniatures stand on this view, as circles in this
 ## viewport's pixels ({center, radius}), for the dice to bounce off. Only what
@@ -469,6 +512,7 @@ func _on_enemy_updated(enemy: EnemyData) -> void:
 	if t:
 		t.setup_enemy(enemy, int(GRID_CELL_UNIT), _show_enemy_name())
 		t.move_to_cell(enemy.cell, int(GRID_CELL_UNIT), Vector2.ZERO, enemy.size)
+		_apply_enemy_visibility(t, enemy)
 
 # --- Alignment helpers (feature 017) ---
 
@@ -766,6 +810,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseMotion and _panning:
 		position += (event as InputEventMouseMotion).relative
 		_clamp_pan()
+		_record_master_view()
 		get_viewport().set_input_as_handled()
 		return
 

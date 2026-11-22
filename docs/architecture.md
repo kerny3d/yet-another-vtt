@@ -16,7 +16,12 @@ physical miniatures on it). Godot 4.6, GDScript.
   players or the master's preview. The grid is global and physically calibrated
   (2.5 cm per cell); a map is aligned under it (map_scale, offset).
 - **Project file** `.yavtt` (scripts/io/project_file.gd): a ZIP with the session
-  and its images.
+  and its images - including how each map was framed in the master's view and
+  what the players' screen showed (028). Framing is never "unsaved changes": on
+  closing with nothing else to save it is written quietly.
+- **Tokens**: players (circles) and enemies (N x N squares). Automatic placement
+  aims at the centre of the master's view (TokenPlacement.nearest_free_cell).
+  Enemies can be hidden: faded on the master's view, absent for the players.
 - **Interface**: code-built dark compact theme, Tabler icons, English source
   texts translated through tr() (locale/it.po, Italian by default).
 - **Feature flags** (scripts/feature_flags.gd): work in progress ships off.

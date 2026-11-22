@@ -58,6 +58,11 @@ var fog: FogData
 ## from an image. image_path then holds the drawing rendered by Map Forge.
 var forge: ForgeDocument = null
 
+## How the master last framed this map in their view (feature 028): the zoom,
+## and the point of the map (in grid space) at the centre of the view. A zoom
+## of 0 means never framed: the view opens as it always did.
+var master_zoom: float = 0.0
+var master_center: Vector2 = Vector2.ZERO
 ## Stable identifier assigned at creation time. Never changes on rename.
 var map_id: String = ""
 
