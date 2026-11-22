@@ -41,9 +41,14 @@ var ground := "grass"
 ##   variation_amount:  how much of it (0-1); variation_patch: patch size in px
 ##   feather:           width of the soft blend into whatever lies around it
 ##   ragged:            how irregular that blend is (0 = a soft straight edge)
-##   rise:              how high the terrain stands above what is around it, in
-##                      map pixels (0 = flat): its border becomes a slope, lit
-##                      or shaded by which way it faces, and it casts a shadow
+##   paint:             whether the terrain is painted at all: hills only change
+##                      the shape of the ground, not what covers it
+##   rise:              how far the terrain lifts the ground (or, below 0, sinks
+##                      it), in map pixels: it goes into the map's relief, which
+##                      lights the slopes and casts the shadows of the terrain
+##   rise_spread:       how wide the slope from the surroundings up to that
+##                      height is, in map pixels
+##   rugged:            how broken the top is (0 = smooth, 1 = crags)
 ##   shore:             another terrain laid around this one first, `shore_width`
 ##                      px wide (wet sand around a lake)
 ##   water:             painted as water over its texture (the bed), with:
@@ -73,6 +78,10 @@ var bridge := {}
 ## so open ground is never bare: props, spacing (drawing px), scale, height.
 ## Whatever is drawn later covers them.
 var clutter := {}
+## The relief: how strongly slopes take the light (0 = flat look) and how
+## dark the shadow of a mountain is.
+var slope_light := 1.5
+var relief_shadow := 0.5
 ## The shadows props cast: how dark, and how soft (a mipmap level).
 var shadow_opacity := 0.55
 var shadow_blur := 2.5
@@ -92,6 +101,17 @@ static func current() -> ForgeStyle:
 ## The rendered map's size for a drawing.
 func render_size(document: ForgeDocument) -> Vector2i:
 	return document.size_cells * px_per_cell
+
+## The relief is a texture of floats; the plain sits at 1.0 so that the bottom
+## of a lake is still a positive number.
+const RELIEF_UNIT := 200.0
+
+## A height in map pixels as the relief texture stores it, and back.
+static func relief_value(height: float) -> float:
+	return 1.0 + height / RELIEF_UNIT
+
+static func relief_height(value: float) -> float:
+	return (value - 1.0) * RELIEF_UNIT
 
 func light_direction() -> Vector3:
 	return light.normalized()
@@ -115,7 +135,8 @@ static func _photo(name: String, scale: float, extra := {}) -> Dictionary:
 		"scale": scale, "tint": Color.WHITE, "saturation": 1.0, "relief": 0.8,
 		"variation": "", "variation_amount": 0.0, "variation_patch": 900.0,
 		"feather": 70.0, "ragged": 0.7,
-		"shore": "", "shore_width": 0.0, "water": false, "rise": 0.0,
+		"shore": "", "shore_width": 0.0, "water": false, "paint": true,
+		"rise": 0.0, "rise_spread": 200.0, "rugged": 0.0,
 		"props": [], "prop_spacing": 60.0, "prop_scale": [1.0, 1.0],
 		"prop_fringe": 0.0, "prop_height": 0.0, "prop_tint": Color.WHITE,
 		"edge_props": [], "edge_spacing": 16.0, "edge_scale": [1.0, 1.0],
@@ -153,6 +174,9 @@ static func semi_realistic() -> ForgeStyle:
 			"props": _numbered("bush", 6) + ["tree_03.png", "tree_08.png"],
 			"prop_spacing": 150.0, "prop_scale": [0.6, 1.0], "prop_fringe": 20.0,
 			"prop_height": 45.0}),
+		# Only a shape: the ground stays whatever it is, it just rolls.
+		"hills": _photo("grass004", 700.0, {"paint": false,
+			"rise": 110.0, "rise_spread": 800.0, "rugged": 0.3}),
 		"forest": _photo("forrest_ground_01", 650.0, {
 			"tint": Color(0.62, 0.68, 0.56), "feather": 60.0,
 			# Bushes among the trees only show where the canopy breaks: at the
@@ -165,6 +189,7 @@ static func semi_realistic() -> ForgeStyle:
 		"shore": _photo("damp_beach_sand", 500.0, {
 			"tint": Color(0.92, 0.9, 0.84), "feather": 80.0, "ragged": 0.9}),
 		"water": _water({"feather": 30.0, "shore": "shore", "shore_width": 55.0,
+			"rise": -30.0, "rise_spread": 160.0,
 			"edge_props": _numbered("reeds", 5), "edge_spacing": 9.0,
 			"edge_scale": [0.5, 0.95], "edge_reach": [20.0, 3.0], "edge_height": 28.0}),
 		"rocks": _photo("aerial_ground_rock", 650.0, {
@@ -173,11 +198,12 @@ static func semi_realistic() -> ForgeStyle:
 			"prop_spacing": 58.0, "prop_scale": [0.3, 0.95], "prop_fringe": 30.0,
 			"prop_height": 40.0}),
 		"mountain": _photo("aerial_rocks_02", 900.0, {
-			"relief": 1.0, "feather": 200.0, "ragged": 0.5, "rise": 160.0,
+			"relief": 1.0, "feather": 140.0, "ragged": 0.5,
+			"rise": 220.0, "rise_spread": 380.0, "rugged": 0.18,
 			"props": _numbered("boulder", 10), "prop_spacing": 175.0,
 			"prop_scale": [0.35, 0.95], "prop_height": 40.0,
 			"prop_tint": Color(0.95, 0.9, 0.78)}),
-		"river": _water({"depth": 1.0, "clarity": 0.75, "shore": "shore", "shore_width": 22.0}),
+		"river": _water({"rise": -10.0, "depth": 1.0, "clarity": 0.75, "shore": "shore", "shore_width": 22.0}),
 		"road": _photo("dirt_aerial_02", 450.0, {
 			"tint": Color(0.86, 0.8, 0.7), "saturation": 0.45, "ragged": 0.8}),
 		"trail": _photo("dirt_aerial_02", 420.0, {

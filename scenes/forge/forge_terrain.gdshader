@@ -28,9 +28,15 @@ uniform float ragged = 0.6;
 uniform float ragged_scale = 140.0;
 uniform float softness = 0.12;
 uniform bool across_stroke = false;
-// A raised terrain (style "rise"): its border band is a slope facing outwards,
-// the outward normal coming in the vertex colour. 0 = flat.
-uniform float slope = 0.0;
+// The map's relief (ForgeStyle.relief_value per texel, covering the map):
+// slopes take the sun like the photo's own relief, on a larger scale.
+uniform sampler2D relief_tex : filter_linear, repeat_disable;
+uniform bool has_relief = false;
+uniform vec2 relief_texel = vec2(0.000714, 0.001);
+// Map pixels between two texels of the relief, and its unit.
+uniform float relief_step = 2.0;
+uniform float relief_unit = 200.0;
+uniform float slope_light = 1.0;
 
 varying vec2 world;
 
@@ -59,12 +65,15 @@ void fragment() {
 	// 1.0 on flat ground, brighter facing the sun, darker away from it.
 	float lit = clamp(dot(n, light_dir) / light_dir.z, 0.0, 2.0);
 	col *= mix(1.0, lit, relief);
-	if (slope > 0.0 && !across_stroke && COLOR.a < 0.999) {
-		// Steepest at the foot, levelling out into the top.
-		vec2 outward = COLOR.rg * 2.0 - 1.0;
-		float steep = slope * (1.0 - COLOR.a * COLOR.a);
-		vec3 face = normalize(vec3(outward * steep, 1.0));
-		col *= clamp(dot(face, light_dir) / light_dir.z, 0.35, 1.6);
+	if (has_relief) {
+		vec2 dx = vec2(relief_texel.x, 0.0);
+		vec2 dy = vec2(0.0, relief_texel.y);
+		float scale = relief_unit / (2.0 * relief_step);
+		float gx = (texture(relief_tex, SCREEN_UV + dx).r - texture(relief_tex, SCREEN_UV - dx).r) * scale;
+		float gy = (texture(relief_tex, SCREEN_UV + dy).r - texture(relief_tex, SCREEN_UV - dy).r) * scale;
+		vec3 ground = normalize(vec3(-gx, -gy, 1.0));
+		float facing = clamp(dot(ground, light_dir) / light_dir.z, 0.25, 1.8);
+		col *= mix(1.0, facing, slope_light);
 	}
 	col = mix(vec3(dot(col, vec3(0.299, 0.587, 0.114))), col, saturation);
 	col *= tint.rgb;

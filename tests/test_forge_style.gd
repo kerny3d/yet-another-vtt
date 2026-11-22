@@ -83,20 +83,3 @@ func test_lakes_and_rivers_are_water() -> void:
 		check(look.get("deep") is Color and look.get("shallow") is Color, "'%s' ha i colori del fondo e della riva" % key)
 		check(float(look.get("depth", 0.0)) > 0.0, "'%s' si fa profonda allontanandosi dalla riva" % key)
 	check(not bool(style.look("sand").get("water", false)), "la sabbia no")
-
-func test_a_raised_shape_shades_the_ground_away_from_the_sun() -> void:
-	var square := PackedVector2Array([Vector2(0, 0), Vector2(100, 0), Vector2(100, 100), Vector2(0, 100)])
-	var shade := ForgeGeometry.swept(square, Vector2(30, 30))
-	check(Geometry2D.is_point_in_polygon(Vector2(120, 120), shade), "copre il terreno a sud-est")
-	check(Geometry2D.is_point_in_polygon(Vector2(50, 50), shade), "e sotto la forma stessa")
-	check(not Geometry2D.is_point_in_polygon(Vector2(-10, -10), shade), "non verso il sole")
-	check(not Geometry2D.is_point_in_polygon(Vector2(125, 5), shade), "ne' oltre lo spigolo")
-	check(float(ForgeStyle.current().look("mountain").get("rise", 0.0)) > 0.0, "le montagne si alzano")
-	check(float(ForgeStyle.current().look("grass").get("rise", 0.0)) == 0.0, "l'erba no")
-
-func test_a_feather_knows_which_way_is_out() -> void:
-	var square := PackedVector2Array([Vector2(0, 0), Vector2(200, 0), Vector2(200, 200), Vector2(0, 200)])
-	var strip := ForgeGeometry.feather_strip(square, 20.0)
-	# Vertex 2 belongs to the corner (200, 0): its outward normal points up-right.
-	var c: Color = strip["colors"][2]
-	check(c.r > 0.5 and c.g < 0.5, "la normale esce dall'area (r %.2f g %.2f)" % [c.r, c.g])

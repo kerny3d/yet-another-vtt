@@ -19,6 +19,7 @@ static func regions() -> Dictionary:
 		"sand": {"label": "Sand", "edge": 20.0},
 		"rocks": {"label": "Rocks", "edge": 24.0},
 		"mountain": {"label": "Mountains", "edge": 30.0},
+		"hills": {"label": "Hills", "edge": 40.0},
 	}
 
 ## Stroked features drawn along a curve.

@@ -34,6 +34,9 @@ const HANDLE_RADIUS := 9.0
 const EDGE_GRAB := 10.0
 ## Distance the mouse must travel before a painted stroke records another point.
 const PAINT_STEP := 6.0
+## The widest contour step of a slope in the relief, in drawing pixels: the
+## blur that smooths the steps away spans about as much.
+const RELIEF_STEP_MAX := 14.0
 
 @onready var _holder: Control = $VBox/CanvasScroll/CanvasHolder
 @onready var _canvas_container: SubViewportContainer = $VBox/CanvasScroll/CanvasHolder/CanvasContainer
@@ -96,6 +99,12 @@ var _edge_noise: Texture2D = null
 var _clear_paths: Array = []
 ## Outlines of the areas drawn after the one being built: its props keep out.
 var _covering: Array = []
+## The relief: a float viewport of heights (ForgeStyle.relief_value), one texel
+## per drawing pixel, painted by every shape that rises or sinks.
+var _relief: SubViewport = null
+var _relief_board: Node2D = null
+## The same, smoothed: what the terrain and the shadows read.
+var _relief_smooth: SubViewport = null
 ## Trees, rocks, reeds: over every terrain, so no ground drawn later slices a
 ## crown in half. Added to the board last.
 var _props_layer: Node2D = null
@@ -119,6 +128,8 @@ func _ready() -> void:
 	_canvas_container.size = Vector2(_viewport.size)
 	_canvas_container.scale = Vector2.ONE / _render_scale
 	_edge_noise = _make_edge_noise()
+	_make_relief()
+	_add_relief_shadow()
 	_add_grade()
 	_viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	_noise.noise_type = FastNoiseLite.TYPE_SIMPLEX
@@ -484,6 +495,14 @@ func _clear() -> void:
 func _rebuild() -> void:
 	for child in _board.get_children():
 		child.queue_free()
+	for child in _relief_board.get_children():
+		child.queue_free()
+	var plain := Polygon2D.new()
+	plain.polygon = PackedVector2Array([Vector2(-8, -8), Vector2(CANVAS_SIZE.x + 8, -8),
+		Vector2(CANVAS_SIZE) + Vector2(8, 8), Vector2(-8, CANVAS_SIZE.y + 8)])
+	var level := ForgeStyle.relief_value(0.0)
+	plain.color = Color(level, level, level, 1.0)
+	_relief_board.add_child(plain)
 	_board.add_child(_make_ground())
 	_clear_paths.clear()
 	for feature in _features:
@@ -563,7 +582,12 @@ func _terrain_material(key: String, stroke := false) -> ShaderMaterial:
 	mat.set_shader_parameter("tex_scale", float(look["scale"]))
 	mat.set_shader_parameter("tint", look["tint"])
 	mat.set_shader_parameter("saturation", float(look["saturation"]))
-	mat.set_shader_parameter("slope", 3.5 if float(look["rise"]) > 0.0 else 0.0)
+	mat.set_shader_parameter("relief_tex", _relief_smooth.get_texture())
+	mat.set_shader_parameter("has_relief", true)
+	mat.set_shader_parameter("relief_texel", Vector2.ONE / Vector2(CANVAS_SIZE))
+	mat.set_shader_parameter("relief_step", _render_scale)
+	mat.set_shader_parameter("relief_unit", ForgeStyle.RELIEF_UNIT)
+	mat.set_shader_parameter("slope_light", _style.slope_light)
 	mat.set_shader_parameter("relief", float(look["relief"]))
 	mat.set_shader_parameter("light_dir", _style.light_direction())
 	mat.set_shader_parameter("ragged", float(look["ragged"]))
@@ -624,30 +648,95 @@ func _add_depth_source(ring: PackedVector2Array) -> void:
 	occluder.sdf_collision = true
 	_board.add_child(occluder)
 
-## The shadow a raised terrain throws on the ground around it, soft-edged and
-## in one CanvasGroup so it darkens once however its pieces overlap.
-func _cast_shadow(rings: Array, rise: float) -> void:
-	var group := CanvasGroup.new()
-	group.self_modulate = Color(1.0, 1.0, 1.0, _style.shadow_opacity)
-	_board.add_child(group)
-	var offset := _style.shadow_offset(rise) / _render_scale
-	var soft := 50.0 / _render_scale
+## The relief, rendered off screen: heights as floats, read by the terrain
+## (slopes) and by the shadow pass.
+func _make_relief() -> void:
+	_relief = SubViewport.new()
+	_relief.name = "Relief"
+	_relief.size = CANVAS_SIZE
+	_relief.use_hdr_2d = true
+	_relief.disable_3d = true
+	_relief.transparent_bg = false
+	_relief.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	_relief_board = Node2D.new()
+	_relief.add_child(_relief_board)
+	add_child(_relief)
+	var across := _blur_pass("ReliefAcross", _relief.get_texture(), Vector2(1, 0))
+	_relief_smooth = _blur_pass("ReliefSmooth", across.get_texture(), Vector2(0, 1))
+
+## One pass of the relief's blur, into a viewport of its own.
+func _blur_pass(pass_name: String, source: Texture2D, direction: Vector2) -> SubViewport:
+	var pass_viewport := SubViewport.new()
+	pass_viewport.name = pass_name
+	pass_viewport.size = CANVAS_SIZE
+	pass_viewport.use_hdr_2d = true
+	pass_viewport.disable_3d = true
+	pass_viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	var rect := ColorRect.new()
+	rect.size = Vector2(CANVAS_SIZE)
 	var mat := ShaderMaterial.new()
-	mat.shader = preload("res://scenes/forge/forge_shade.gdshader")
-	for ring in rings:
-		var shade := ForgeGeometry.swept(ring, offset)
-		for filled in ForgeGeometry.offset_closed(shade, -soft * 0.5 + 1.0):
-			var poly := Polygon2D.new()
-			poly.polygon = filled
-			poly.material = mat
-			group.add_child(poly)
-		var strip := ForgeGeometry.feather_strip(shade, soft)
-		if (strip["indices"] as PackedInt32Array).is_empty():
-			continue
-		var band := MeshInstance2D.new()
-		band.mesh = _strip_mesh(strip)
-		band.material = mat
-		group.add_child(band)
+	mat.shader = preload("res://scenes/forge/forge_relief_blur.gdshader")
+	mat.set_shader_parameter("relief_tex", source)
+	mat.set_shader_parameter("direction", direction)
+	mat.set_shader_parameter("sigma", RELIEF_STEP_MAX * 0.45)
+	rect.material = mat
+	pass_viewport.add_child(rect)
+	add_child(pass_viewport)
+	return pass_viewport
+
+## The shadows of the relief, over the whole board and under the grade.
+func _add_relief_shadow() -> void:
+	var rect := ColorRect.new()
+	rect.name = "ReliefShadow"
+	rect.size = Vector2(_viewport.size)
+	rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var mat := ShaderMaterial.new()
+	mat.shader = preload("res://scenes/forge/forge_relief_shadow.gdshader")
+	mat.set_shader_parameter("relief_tex", _relief_smooth.get_texture())
+	mat.set_shader_parameter("light_dir", _style.light_direction())
+	mat.set_shader_parameter("opacity", _style.relief_shadow)
+	mat.set_shader_parameter("relief_unit", ForgeStyle.RELIEF_UNIT)
+	mat.set_shader_parameter("map_px", Vector2(_viewport.size))
+	rect.material = mat
+	_viewport.add_child(rect)
+
+func _relief_material(delta: float, rugged := 0.0, crag_scale := 260.0, ridged := true,
+		stroke := false) -> ShaderMaterial:
+	var mat := ShaderMaterial.new()
+	mat.shader = preload("res://scenes/forge/forge_relief.gdshader")
+	mat.set_shader_parameter("noise_tex", _edge_noise)
+	mat.set_shader_parameter("delta", delta)
+	mat.set_shader_parameter("rugged", rugged)
+	mat.set_shader_parameter("crag_scale", crag_scale)
+	mat.set_shader_parameter("ridged", ridged)
+	mat.set_shader_parameter("across_stroke", stroke)
+	return mat
+
+## A shape's height in the relief: a slope `rise_spread` wide across its
+## border, as a stack of sharp contour steps - each one the border moved in or
+## out, exactly, by Clipper - that the blur pass turns into a smooth slope.
+## Eased, so it starts and ends gently; then the crags on top.
+func _lay_relief(ring: PackedVector2Array, look: Dictionary) -> void:
+	var rise := float(look["rise"]) / ForgeStyle.RELIEF_UNIT
+	var spread := float(look["rise_spread"]) / _render_scale
+	var steps := maxi(1, int(ceil(spread / RELIEF_STEP_MAX)))
+	for k in steps:
+		# From the foot (outside the border) to the top (inside it).
+		var at := spread * 0.5 - (k + 0.5) * spread / steps
+		var share := smoothstep(0.0, 1.0, float(k + 1) / steps) - smoothstep(0.0, 1.0, float(k) / steps)
+		_relief_step(ring, at, _relief_material(rise * share))
+	var rugged := float(look["rugged"]) * absf(rise)
+	if rugged > 0.0:
+		var smooth := float(look["rise"]) < 120.0
+		_relief_step(ring, -spread * 0.5,
+			_relief_material(0.0, rugged, 700.0 if smooth else 260.0, not smooth))
+
+func _relief_step(ring: PackedVector2Array, at: float, mat: ShaderMaterial) -> void:
+	for contour in ForgeGeometry.offset_closed(ring, at):
+		var poly := Polygon2D.new()
+		poly.polygon = contour
+		poly.material = mat
+		_relief_board.add_child(poly)
 
 func _strip_mesh(strip: Dictionary) -> ArrayMesh:
 	var arrays := []
@@ -705,13 +794,13 @@ func _build_area(feature: ForgeFeature) -> void:
 		for ring in rings:
 			for wide in ForgeGeometry.offset_closed(ring, reach):
 				_lay_terrain(wide, shore)
-	var rise := float(look["rise"])
-	if rise > 0.0:
-		_cast_shadow(rings, rise)
 	for ring in rings:
-		_lay_terrain(ring, feature.key)
+		if bool(look["paint"]):
+			_lay_terrain(ring, feature.key)
 		if bool(look.get("water", false)):
 			_add_depth_source(ring)
+		if float(look["rise"]) != 0.0:
+			_lay_relief(ring, look)
 
 	var edge_props: Array = look["edge_props"]
 	if not edge_props.is_empty():
@@ -888,6 +977,14 @@ func _build_path(feature: ForgeFeature) -> void:
 	var line := _stroke_line(stroke, cfg, float(cfg["width"]))
 	line.material = _terrain_material(feature.key, true)
 	_board.add_child(line)
+	var look := _style.look(feature.key)
+	if float(look["rise"]) != 0.0:
+		# A river cuts its bed into the ground, banks included.
+		var bed := _stroke_line(stroke, cfg,
+			float(cfg["width"]) + 2.0 * float(look["shore_width"]) / _render_scale)
+		bed.material = _relief_material(float(look["rise"]) / ForgeStyle.RELIEF_UNIT,
+			0.0, 260.0, true, true)
+		_relief_board.add_child(bed)
 
 ## A river's banks, laid before every area: a lake or a beach the river runs
 ## into covers them, instead of a strip of mud crossing the water.

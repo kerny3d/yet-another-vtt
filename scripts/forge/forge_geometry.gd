@@ -78,32 +78,6 @@ static func offset_closed(points: PackedVector2Array, delta: float) -> Array[Pac
 ## border into a blend; the terrain shader breaks the fade up with noise so the
 ## blend is ragged rather than a blur. Returns {points, colors, indices}, ready
 ## for an ArrayMesh: two vertices per outline point, inner then outer.
-## The ground a raised ring shades: the ring swept from where it stands to
-## `offset` (away from the sun). The steps are small against the ring, so each
-## copy overlaps the union so far and the biggest piece of the merge is the
-## union (anything else is a hole).
-static func swept(ring: PackedVector2Array, offset: Vector2, steps := 6) -> PackedVector2Array:
-	var merged := ring
-	for i in range(1, steps + 1):
-		var moved := PackedVector2Array()
-		for p in ring:
-			moved.append(p + offset * float(i) / steps)
-		var best := 0.0
-		for piece in Geometry2D.merge_polygons(merged, moved):
-			var area := absf(_signed_area(piece))
-			if area > best:
-				best = area
-				merged = piece
-	return merged
-
-static func _signed_area(points: PackedVector2Array) -> float:
-	var total := 0.0
-	for i in points.size():
-		var a := points[i]
-		var b := points[(i + 1) % points.size()]
-		total += a.x * b.y - b.x * a.y
-	return total * 0.5
-
 static func feather_strip(ring: PackedVector2Array, width: float) -> Dictionary:
 	var points := PackedVector2Array()
 	var colors := PackedColorArray()
@@ -140,13 +114,10 @@ static func feather_strip(ring: PackedVector2Array, width: float) -> Dictionary:
 		# Mitred: at a corner the band keeps its width along both sides, so its
 		# inner edge meets the fill inset by the same amount.
 		var miter := 1.0 / maxf(normal.dot(sides[i]), 0.5)
-		# The colour carries the outward normal (r, g = 0.5 + 0.5 * x, y), so a
-		# raised terrain can shade its band as a slope facing that way.
-		var encoded := Color(0.5 + 0.5 * normal.x, 0.5 + 0.5 * normal.y, 1.0)
 		points.append(ring[i] - normal * half * miter)
-		colors.append(Color(encoded, 1.0))
+		colors.append(Color(1, 1, 1, 1))
 		points.append(ring[i] + normal * half * miter)
-		colors.append(Color(encoded, 0.0))
+		colors.append(Color(1, 1, 1, 0))
 	for i in n:
 		var j := (i + 1) % n
 		var a := i * 2
