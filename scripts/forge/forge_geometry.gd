@@ -78,6 +78,32 @@ static func offset_closed(points: PackedVector2Array, delta: float) -> Array[Pac
 ## border into a blend; the terrain shader breaks the fade up with noise so the
 ## blend is ragged rather than a blur. Returns {points, colors, indices}, ready
 ## for an ArrayMesh: two vertices per outline point, inner then outer.
+## The ground a raised ring shades: the ring swept from where it stands to
+## `offset` (away from the sun). The steps are small against the ring, so each
+## copy overlaps the union so far and the biggest piece of the merge is the
+## union (anything else is a hole).
+static func swept(ring: PackedVector2Array, offset: Vector2, steps := 6) -> PackedVector2Array:
+	var merged := ring
+	for i in range(1, steps + 1):
+		var moved := PackedVector2Array()
+		for p in ring:
+			moved.append(p + offset * float(i) / steps)
+		var best := 0.0
+		for piece in Geometry2D.merge_polygons(merged, moved):
+			var area := absf(_signed_area(piece))
+			if area > best:
+				best = area
+				merged = piece
+	return merged
+
+static func _signed_area(points: PackedVector2Array) -> float:
+	var total := 0.0
+	for i in points.size():
+		var a := points[i]
+		var b := points[(i + 1) % points.size()]
+		total += a.x * b.y - b.x * a.y
+	return total * 0.5
+
 static func feather_strip(ring: PackedVector2Array, width: float) -> Dictionary:
 	var points := PackedVector2Array()
 	var colors := PackedColorArray()
@@ -87,15 +113,40 @@ static func feather_strip(ring: PackedVector2Array, width: float) -> Dictionary:
 		return {"points": points, "colors": colors, "indices": indices}
 	var outward := -1.0 if _is_clockwise(ring) else 1.0
 	var half := width * 0.5
+	var normals := PackedVector2Array()
+	var sides := PackedVector2Array()
+	var length := 0.0
 	for i in n:
 		var prev := ring[(i - 1 + n) % n]
 		var next := ring[(i + 1) % n]
-		var tangent := (next - prev).normalized()
-		var normal := Vector2(tangent.y, -tangent.x) * outward
-		points.append(ring[i] - normal * half)
-		colors.append(Color(1, 1, 1, 1))
-		points.append(ring[i] + normal * half)
-		colors.append(Color(1, 1, 1, 0))
+		var before := (ring[i] - prev).normalized()
+		var after := (next - ring[i]).normalized()
+		var side := Vector2(before.y, -before.x) * outward
+		var normal := (side + Vector2(after.y, -after.x) * outward).normalized()
+		normals.append(normal if normal != Vector2.ZERO else side)
+		sides.append(side)
+		length += ring[i].distance_to(next)
+	# A band wider than the outline's wiggles would fold over itself in every
+	# tight hollow: smooth the normals over about the band's own width.
+	var passes := clampi(int(ceil(half / maxf(length / n, 0.001))), 0, 24)
+	for pass_index in passes:
+		var smoothed := PackedVector2Array()
+		smoothed.resize(n)
+		for i in n:
+			smoothed[i] = (normals[(i - 1 + n) % n] + normals[i] * 2.0 + normals[(i + 1) % n]).normalized()
+		normals = smoothed
+	for i in n:
+		var normal := normals[i]
+		# Mitred: at a corner the band keeps its width along both sides, so its
+		# inner edge meets the fill inset by the same amount.
+		var miter := 1.0 / maxf(normal.dot(sides[i]), 0.5)
+		# The colour carries the outward normal (r, g = 0.5 + 0.5 * x, y), so a
+		# raised terrain can shade its band as a slope facing that way.
+		var encoded := Color(0.5 + 0.5 * normal.x, 0.5 + 0.5 * normal.y, 1.0)
+		points.append(ring[i] - normal * half * miter)
+		colors.append(Color(encoded, 1.0))
+		points.append(ring[i] + normal * half * miter)
+		colors.append(Color(encoded, 0.0))
 	for i in n:
 		var j := (i + 1) % n
 		var a := i * 2
@@ -161,6 +212,23 @@ static func scatter(outline: PackedVector2Array, spacing: float, fringe: float,
 	# Painter's order: things lower on the map overlap the ones behind them.
 	out.sort_custom(func(a: Placement, b: Placement) -> bool: return a.position.y < b.position.y)
 	return out
+
+## Whether a prop at `point` keeps out of every stroke: each stroke is
+## [points, half width], and the prop wants `clearance` more than that (its own
+## reach). Trees stand back from a road instead of growing on it.
+static func clear_of(point: Vector2, strokes: Array, clearance: float) -> bool:
+	for stroke in strokes:
+		var points: PackedVector2Array = stroke[0]
+		var reach := float(stroke[1]) + clearance
+		for i in range(points.size() - 1):
+			var a := points[i]
+			var b := points[i + 1]
+			# Cheap rejection before the exact distance.
+			if point.x < minf(a.x, b.x) - reach or point.x > maxf(a.x, b.x) + reach 					or point.y < minf(a.y, b.y) - reach or point.y > maxf(a.y, b.y) + reach:
+				continue
+			if point.distance_to(Geometry2D.get_closest_point_to_segment(point, a, b)) < reach:
+				return false
+	return true
 
 ## Turn a handful of clicks into a smooth curve. Tangents follow the neighbours
 ## (Catmull-Rom style), so the master gets a flowing line without ever having to

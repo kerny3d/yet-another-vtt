@@ -1,0 +1,274 @@
+class_name ForgeProps
+extends RefCounted
+## The props of the Map Forge style (feature 026): trees and boulders seen from
+## straight above, made rather than downloaded.
+##
+## Each prop is a HEIGHT FIELD - a crown is a cluster of domes covered in leaf
+## clumps, a boulder a lumpy cracked dome - lit the way a 3D render would light
+## it: shading from the slope, shadows the prop casts on itself, darker hollows.
+## The light is the style's sun, so a tree's bright side faces the same way as
+## every relief of the ground under it. The shadow a prop casts on the ground is
+## NOT in the picture: the map draws it, under every prop, so it can fall across
+## the ground and the neighbours alike (see ForgeStyle.shadow_offset).
+##
+## Baking is deterministic - one seed, one tree - and runs offline:
+## tools/style/bake_props.gd writes the PNGs the style uses.
+
+## A tree in deciduous leaf: a crown of overlapping domes, clumped leaves.
+static func bake_tree(seed: int, size: int, light: Vector3) -> Image:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed
+	var c := Vector2(size, size) * 0.5
+	var radius := size * 0.4 * rng.randf_range(0.86, 1.0)
+	# Lobes: [centre, radius, base height]. The crown is highest in the middle.
+	var lobes: Array = [[c + _jitter(rng, radius * 0.05), radius * 0.6, radius * 0.25]]
+	var ring := rng.randi_range(7, 11)
+	var phase := rng.randf() * TAU
+	for i in ring:
+		var angle := phase + TAU * i / ring + rng.randf_range(-0.25, 0.25)
+		lobes.append([c + Vector2.from_angle(angle) * radius * rng.randf_range(0.5, 0.62),
+			radius * rng.randf_range(0.3, 0.4), radius * 0.05])
+	for i in rng.randi_range(3, 5):
+		lobes.append([c + _jitter(rng, radius * 0.35), radius * rng.randf_range(0.28, 0.4), radius * 0.3])
+
+	var greens := [Color(0.2, 0.33, 0.12), Color(0.25, 0.36, 0.13), Color(0.17, 0.3, 0.14),
+		Color(0.29, 0.37, 0.15), Color(0.21, 0.33, 0.17), Color(0.24, 0.31, 0.11)]
+	var base: Color = greens[rng.randi() % greens.size()]
+	base = base.lerp(Color(base.r * 1.2, base.g * 1.1, base.b * 0.8), rng.randf() * 0.5)
+
+	var n := size * size
+	var height := PackedFloat32Array()
+	height.resize(n)
+	var alpha := PackedFloat32Array()
+	alpha.resize(n)
+	var albedo := PackedColorArray()
+	albedo.resize(n)
+	var hollow := PackedFloat32Array()
+	hollow.resize(n)
+	for y in size:
+		for x in size:
+			var p := Vector2(x + 0.5, y + 0.5)
+			var inside := -INF
+			var dome := 0.0
+			for lobe in lobes:
+				var d := p.distance_to(lobe[0])
+				var r: float = lobe[1]
+				inside = maxf(inside, r - d)
+				if d < r:
+					dome = maxf(dome, lobe[2] + sqrt(r * r - d * d))
+			var big := _worley(p, radius * 0.24, seed)
+			var small := _worley(p, radius * 0.1, seed + 7)
+			var leaves := _worley(p, radius * 0.035, seed + 13)
+			var b1 := _bump(big.x)
+			var b2 := _bump(small.x)
+			var b3 := _bump(leaves.x)
+			var i := y * size + x
+			alpha[i] = clampf(inside + (b1 - 0.55) * radius * 0.14 + (b2 - 0.5) * radius * 0.05
+				+ (b3 - 0.5) * radius * 0.04 + 0.5, 0.0, 1.0)
+			height[i] = dome * 0.7 + b1 * radius * 0.16 + b2 * radius * 0.06 + b3 * radius * 0.03
+			hollow[i] = b1 * 0.45 + b2 * 0.3 + b3 * 0.25
+			# Clumps differ a little in colour (younger leaves, more sun), and so
+			# does every leaf.
+			var tone := (0.86 + big.z * 0.28) * (0.88 + leaves.z * 0.24)
+			albedo[i] = Color(base.r * tone * (0.95 + small.z * 0.1), base.g * tone, base.b * tone * (1.1 - big.z * 0.2))
+	return _shade(size, height, alpha, albedo, hollow, light, 0.26)
+
+## A conifer: a cone of radiating branches, darker and bluer than a broadleaf.
+static func bake_conifer(seed: int, size: int, light: Vector3) -> Image:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed
+	var c := Vector2(size, size) * 0.5 + _jitter(rng, size * 0.02)
+	var radius := size * 0.4 * rng.randf_range(0.85, 1.0)
+	var spokes := rng.randi_range(15, 21)
+	var twist := rng.randf_range(-0.3, 0.3)
+	# Tiers of branches, each higher one shorter and turned against the one below.
+	var tiers := [[1.0, rng.randf() * TAU], [0.76, rng.randf() * TAU], [0.5, rng.randf() * TAU]]
+	var base := Color(0.15, 0.27, 0.16).lerp(Color(0.18, 0.29, 0.13), rng.randf())
+
+	var n := size * size
+	var height := PackedFloat32Array()
+	height.resize(n)
+	var alpha := PackedFloat32Array()
+	alpha.resize(n)
+	var albedo := PackedColorArray()
+	albedo.resize(n)
+	var hollow := PackedFloat32Array()
+	hollow.resize(n)
+	for y in size:
+		for x in size:
+			var p := Vector2(x + 0.5, y + 0.5)
+			var v := p - c
+			var d := v.length()
+			var needles := _worley(p, radius * 0.045, seed + 3)
+			var nb := _bump(needles.x)
+			var inside := -INF
+			var branch := 0.0
+			for tier_index in tiers.size():
+				var tier: Array = tiers[tier_index]
+				var theta := v.angle() + float(tier[1]) + twist * d / radius
+				var sector := posmod(floori(theta * spokes / TAU + 0.5), spokes)
+				# Branches are not all the same length.
+				var reach := 0.8 + 0.2 * (_hash(sector, tier_index, seed) % 1000) / 1000.0
+				# 1 along a branch, 0 between two.
+				var spoke := pow(absf(cos(theta * spokes * 0.5)), 0.6)
+				var r := radius * float(tier[0])
+				var edge := r * (0.8 + 0.2 * spoke) * reach - d
+				if edge > inside:
+					inside = edge
+					branch = spoke
+			var i := y * size + x
+			alpha[i] = clampf(inside + (nb - 0.5) * radius * 0.12 + 0.5, 0.0, 1.0)
+			var t := clampf(1.0 - d / radius, 0.0, 1.0)
+			# The cone itself, not the branches, decides how it takes the light:
+			# from above a fir is a cone of needles with a ragged rim.
+			height[i] = radius * 1.1 * pow(t, 1.1) + nb * radius * 0.07 + branch * radius * 0.02
+			hollow[i] = nb * 0.8 + branch * 0.2
+			var tone := 0.85 + needles.z * 0.3
+			albedo[i] = Color(base.r * tone, base.g * tone, base.b * tone)
+	return _shade(size, height, alpha, albedo, hollow, light, 0.26)
+
+## A boulder: a lumpy dome of weathered stone, cracked, lichen on top.
+static func bake_boulder(seed: int, size: int, light: Vector3) -> Image:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed
+	var c := Vector2(size, size) * 0.5 + _jitter(rng, size * 0.03)
+	var a := size * 0.4 * rng.randf_range(0.8, 1.0)
+	var b := a * rng.randf_range(0.6, 0.95)
+	var rot := rng.randf() * TAU
+	var lumps := [rng.randf() * TAU, rng.randf() * TAU, rng.randf() * TAU]
+	var stone := Color(0.42, 0.4, 0.37).lerp(Color(0.38, 0.38, 0.37), rng.randf())
+	stone = stone * rng.randf_range(0.88, 1.06)
+	var lichen := Color(0.52, 0.55, 0.36)
+
+	var n := size * size
+	var height := PackedFloat32Array()
+	height.resize(n)
+	var alpha := PackedFloat32Array()
+	alpha.resize(n)
+	var albedo := PackedColorArray()
+	albedo.resize(n)
+	var hollow := PackedFloat32Array()
+	hollow.resize(n)
+	for y in size:
+		for x in size:
+			var p := Vector2(x + 0.5, y + 0.5)
+			var v := (p - c).rotated(-rot)
+			var theta := v.angle()
+			var k := 1.0 + 0.08 * sin(3.0 * theta + lumps[0]) + 0.05 * sin(5.0 * theta + lumps[1]) \
+				+ 0.03 * sin(9.0 * theta + lumps[2])
+			var e := Vector2(v.x / a, v.y / b).length() / k
+			var facets := _worley(p, a * 0.9, seed)
+			var grain := _worley(p, a * 0.1, seed + 5)
+			var fine := _worley(p, a * 0.035, seed + 9)
+			# Narrow valleys between two cells are the cracks; few and thin.
+			var crack := (1.0 - smoothstep(0.0, 0.035, facets.y - facets.x)) * (1.0 if facets.z > 0.45 else 0.0)
+			var i := y * size + x
+			alpha[i] = clampf((1.0 - e) * b + (_bump(grain.x) - 0.5) * 1.5 + 0.5, 0.0, 1.0)
+			var dome := sqrt(maxf(1.0 - e * e, 0.0))
+			# Each cell of the big pattern is a facet, a little higher or lower
+			# than its neighbours: stone breaks in planes, it is not a balloon.
+			height[i] = b * 0.75 * dome + (facets.z - 0.5) * a * 0.2 * dome \
+				+ _bump(grain.x) * a * 0.025 + _bump(fine.x) * a * 0.01 - crack * a * 0.04
+			hollow[i] = (1.0 - crack * 0.7) * lerpf(0.75, 1.0, _bump(grain.x))
+			var col := stone * (0.88 + facets.z * 0.24) * (0.92 + grain.z * 0.16) * (0.93 + fine.z * 0.14)
+			# Lichen keeps to the top, in patches.
+			var patch := smoothstep(0.6, 0.8, _worley(p, a * 0.3, seed + 11).z) * smoothstep(0.4, 0.8, dome)
+			albedo[i] = col.lerp(lichen, patch * 0.5)
+	return _shade(size, height, alpha, albedo, hollow, light, 0.24)
+
+# --- Shading -------------------------------------------------------------------
+
+## Light a height field: slope towards the sun, the shadows it casts on itself,
+## darker hollows. 1.0 is flat ground in full sun, like the terrain shader.
+static func _shade(size: int, height: PackedFloat32Array, alpha: PackedFloat32Array,
+		albedo: PackedColorArray, hollow: PackedFloat32Array, light: Vector3,
+		ambient: float) -> Image:
+	var sun := light.normalized()
+	var toward := Vector2(sun.x, sun.y).normalized()
+	var rise := sun.z / maxf(Vector2(sun.x, sun.y).length(), 0.001)
+	var top := 0.0
+	for i in height.size():
+		if alpha[i] > 0.0:
+			top = maxf(top, height[i])
+	var data := PackedByteArray()
+	data.resize(size * size * 4)
+	for y in size:
+		for x in size:
+			var i := y * size + x
+			var h := height[i] if alpha[i] > 0.0 else 0.0
+			var dx := (_h(height, alpha, size, x + 1, y) - _h(height, alpha, size, x - 1, y)) * 0.5
+			var dy := (_h(height, alpha, size, x, y + 1) - _h(height, alpha, size, x, y - 1)) * 0.5
+			var normal := Vector3(-dx, -dy, 1.0).normalized()
+			var direct := maxf(normal.dot(sun), 0.0) / sun.z
+			# Walk towards the sun: anything taller than the ray is in the way.
+			var occluded := 0.0
+			var t := 1.5
+			while h + t * rise < top:
+				var q := Vector2(x, y) + toward * t
+				var qx := int(q.x)
+				var qy := int(q.y)
+				if qx < 0 or qy < 0 or qx >= size or qy >= size:
+					break
+				occluded = maxf(occluded, clampf((_h(height, alpha, size, qx, qy) - h - t * rise) / 3.0, 0.0, 1.0))
+				if occluded >= 1.0:
+					break
+				t += 1.5
+			var depth := lerpf(0.72, 1.0, h / maxf(top, 0.001))
+			var cave := lerpf(0.55, 1.0, hollow[i])
+			var sunlit := direct * (1.0 - occluded * 0.85)
+			var amount := ambient * cave * depth + (1.0 - ambient) * sunlit * lerpf(0.8, 1.0, cave)
+			# Sunlight is warm, the shade takes the blue of the sky.
+			var tint := Color(0.86, 0.93, 1.06).lerp(Color(1.04, 1.01, 0.92), clampf(sunlit, 0.0, 1.0))
+			var col := albedo[i]
+			data[i * 4] = _byte(col.r * tint.r * amount)
+			data[i * 4 + 1] = _byte(col.g * tint.g * amount)
+			data[i * 4 + 2] = _byte(col.b * tint.b * amount)
+			data[i * 4 + 3] = _byte(alpha[i])
+	return Image.create_from_data(size, size, false, Image.FORMAT_RGBA8, data)
+
+static func _h(height: PackedFloat32Array, alpha: PackedFloat32Array, size: int, x: int, y: int) -> float:
+	x = clampi(x, 0, size - 1)
+	y = clampi(y, 0, size - 1)
+	var i := y * size + x
+	return height[i] if alpha[i] > 0.0 else 0.0
+
+static func _byte(v: float) -> int:
+	return clampi(int(v * 255.0 + 0.5), 0, 255)
+
+static func _jitter(rng: RandomNumberGenerator, amount: float) -> Vector2:
+	return Vector2(rng.randf_range(-1.0, 1.0), rng.randf_range(-1.0, 1.0)) * amount
+
+## A rounded bump from a cell distance: 1 on the cell's point, 0 at its edge.
+static func _bump(f1: float) -> float:
+	var t := minf(f1 / 0.8, 1.0)
+	return sqrt(1.0 - t * t)
+
+## Cellular noise on a jittered grid: x = distance to the nearest point and
+## y = to the second nearest (in cells), z = the nearest cell's value (0-1).
+## Hand-made rather than FastNoiseLite's, for a range we know.
+static func _worley(p: Vector2, scale: float, seed: int) -> Vector3:
+	var q := p / scale
+	var ix := floori(q.x)
+	var iy := floori(q.y)
+	var f1 := 9.0
+	var f2 := 9.0
+	var value := 0.0
+	for oy in range(-1, 2):
+		for ox in range(-1, 2):
+			var h := _hash(ix + ox, iy + oy, seed)
+			var point := Vector2(ix + ox + 0.075 + (h & 0xffff) / 65535.0 * 0.85,
+				iy + oy + 0.075 + ((h >> 16) & 0x7fff) / 32767.0 * 0.85)
+			var d := q.distance_squared_to(point)
+			if d < f1:
+				f2 = f1
+				f1 = d
+				value = ((h >> 8) & 0xff) / 255.0
+			elif d < f2:
+				f2 = d
+	return Vector3(sqrt(f1), sqrt(f2), value)
+
+static func _hash(x: int, y: int, seed: int) -> int:
+	var h := x * 374761393 + y * 668265263 + seed * 982451653
+	h = (h ^ (h >> 13)) * 1274126177
+	h = h ^ (h >> 16)
+	return h & 0x7fffffff

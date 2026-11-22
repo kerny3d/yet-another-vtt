@@ -17,6 +17,9 @@ uniform sampler2D variation_tex : source_color, filter_linear_mipmap, repeat_ena
 uniform sampler2D noise_tex : filter_linear, repeat_enable;
 uniform float tex_scale = 600.0;
 uniform vec4 tint : source_color = vec4(1.0);
+// Below 1, the photo's own colour gives way to grey before the tint: how a
+// saturated photo is pulled into the style's palette.
+uniform float saturation = 1.0;
 uniform vec3 light_dir = vec3(-0.5, -0.5, 0.7);
 uniform float relief = 0.8;
 uniform float variation_amount = 0.0;
@@ -25,6 +28,9 @@ uniform float ragged = 0.6;
 uniform float ragged_scale = 140.0;
 uniform float softness = 0.12;
 uniform bool across_stroke = false;
+// A raised terrain (style "rise"): its border band is a slope facing outwards,
+// the outward normal coming in the vertex colour. 0 = flat.
+uniform float slope = 0.0;
 
 varying vec2 world;
 
@@ -53,6 +59,14 @@ void fragment() {
 	// 1.0 on flat ground, brighter facing the sun, darker away from it.
 	float lit = clamp(dot(n, light_dir) / light_dir.z, 0.0, 2.0);
 	col *= mix(1.0, lit, relief);
+	if (slope > 0.0 && !across_stroke && COLOR.a < 0.999) {
+		// Steepest at the foot, levelling out into the top.
+		vec2 outward = COLOR.rg * 2.0 - 1.0;
+		float steep = slope * (1.0 - COLOR.a * COLOR.a);
+		vec3 face = normalize(vec3(outward * steep, 1.0));
+		col *= clamp(dot(face, light_dir) / light_dir.z, 0.35, 1.6);
+	}
+	col = mix(vec3(dot(col, vec3(0.299, 0.587, 0.114))), col, saturation);
 	col *= tint.rgb;
 
 	// A stroke is solid along its middle and frays towards both sides.

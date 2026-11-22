@@ -1,4 +1,6 @@
-# Placeholder asset library for Map Forge: flat shapes with an identifying letter.
+# Placeholder tiles for Map Forge: flat colours with an identifying letter.
+# Only their UVs matter now (strokes carry them to the style's shader); trees
+# and rocks are baked by tools/style/bake_props.gd.
 # Pure stdlib (no PIL): minimal RGBA PNG writer + 5x7 bitmap font.
 import zlib, struct, os, math, random
 
@@ -113,28 +115,6 @@ def tile(name, color, letter, seed):
     im.save(name)
 
 
-def stamp_blob(name, size, color, dark, letter, squash=1.0):
-    im = Img(size, size)
-    r = size * 0.40
-    im.circle(size / 2, size / 2 / squash + size * (1 - 1 / squash) / 2, r + 2, dark + (255,))
-    im.circle(size / 2, size / 2 / squash + size * (1 - 1 / squash) / 2, r, color + (255,))
-    im.letter(letter, size // 2, size // 2, max(2, size // 22), (255, 255, 255, 235))
-    im.save(name)
-
-
-def stamp_tri(name, size, color, dark, letter, cap=None):
-    im = Img(size, size)
-    apex = (size / 2, size * 0.08)
-    bl = (size * 0.06, size * 0.94)
-    br = (size * 0.94, size * 0.94)
-    im.tri((apex[0], apex[1] - 3), (bl[0] - 3, bl[1] + 3), (br[0] + 3, br[1] + 3), dark + (255,))
-    im.tri(apex, bl, br, color + (255,))
-    if cap:
-        im.tri(apex, (size * 0.34, size * 0.40), (size * 0.66, size * 0.40), cap + (255,))
-    im.letter(letter, size // 2, int(size * 0.68), max(2, size // 20), (255, 255, 255, 235))
-    im.save(name)
-
-
 os.makedirs(OUT, exist_ok=True)
 print("tiles:")
 tile("tile_grass.png",    (104, 142,  72), "G", 1)
@@ -144,10 +124,4 @@ tile("tile_sand.png",     (198, 176, 122), "S", 4)
 tile("tile_rock.png",     (126, 126, 130), "R", 5)
 tile("tile_dirt.png",     (140, 112,  82), "D", 6)
 tile("tile_highland.png", (150, 140, 110), "H", 7)
-print("stamps:")
-stamp_blob("stamp_tree.png",  96,  (72, 128, 62), (40, 74, 38), "T")
-stamp_tri ("stamp_pine.png",  96,  (54, 104, 62), (32, 66, 40), "P")
-stamp_tri ("stamp_mountain.png", 192, (132, 130, 128), (86, 84, 84), "M", cap=(238, 240, 244))
-stamp_blob("stamp_rock.png",  72,  (140, 140, 144), (92, 92, 96), "R", squash=1.25)
-stamp_blob("stamp_bush.png",  56,  (94, 142, 76), (56, 88, 48), "B")
 print("done")

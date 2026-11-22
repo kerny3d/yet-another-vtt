@@ -91,6 +91,8 @@ var _style := ForgeStyle.current()
 var _render_scale := 1.0
 var _materials := {}
 var _edge_noise: Texture2D = null
+## Every stroke of the map as [points, half width], for props to keep off.
+var _clear_paths: Array = []
 
 var _noise := FastNoiseLite.new()
 var _rng := RandomNumberGenerator.new()
@@ -477,9 +479,15 @@ func _rebuild() -> void:
 	for child in _board.get_children():
 		child.queue_free()
 	_board.add_child(_make_ground())
+	_clear_paths.clear()
 	for feature in _features:
 		if feature.mode == "path":
 			_build_banks(feature)
+			var cfg: Dictionary = ForgePalette.paths().get(feature.key, {})
+			if not cfg.is_empty() and feature.anchors.size() >= 2:
+				_noise.seed = feature.seed
+				_clear_paths.append([ForgeGeometry.wobble_polyline(
+					feature.outline(), _noise, float(cfg["wobble"])), float(cfg["width"]) * 0.5])
 	for feature in _features:
 		# Each object carries its own seed, so re-rolling one wood leaves every
 		# other shape on the board exactly as it was.
@@ -523,6 +531,8 @@ func _terrain_material(key: String, stroke := false) -> ShaderMaterial:
 	mat.set_shader_parameter("noise_tex", _edge_noise)
 	mat.set_shader_parameter("tex_scale", float(look["scale"]))
 	mat.set_shader_parameter("tint", look["tint"])
+	mat.set_shader_parameter("saturation", float(look["saturation"]))
+	mat.set_shader_parameter("slope", 3.5 if float(look["rise"]) > 0.0 else 0.0)
 	mat.set_shader_parameter("relief", float(look["relief"]))
 	mat.set_shader_parameter("light_dir", _style.light_direction())
 	mat.set_shader_parameter("ragged", float(look["ragged"]))
@@ -583,20 +593,32 @@ func _add_depth_source(ring: PackedVector2Array) -> void:
 	occluder.sdf_collision = true
 	_board.add_child(occluder)
 
-## A terrain laid over a ring: solid inside, blending out across its border.
-func _lay_terrain(ring: PackedVector2Array, key: String) -> void:
-	var look := _style.look(key)
-	var feather := float(look["feather"]) / _render_scale
-	# The fill stops just past the band's inner edge, where the band is opaque,
-	# so the two meet without a seam.
-	for filled in ForgeGeometry.offset_closed(ring, -feather * 0.5 + 1.0):
-		var poly := Polygon2D.new()
-		poly.polygon = filled
-		poly.material = _terrain_material(key)
-		_board.add_child(poly)
-	var strip := ForgeGeometry.feather_strip(ring, feather)
-	if (strip["indices"] as PackedInt32Array).is_empty():
-		return
+## The shadow a raised terrain throws on the ground around it, soft-edged and
+## in one CanvasGroup so it darkens once however its pieces overlap.
+func _cast_shadow(rings: Array, rise: float) -> void:
+	var group := CanvasGroup.new()
+	group.self_modulate = Color(1.0, 1.0, 1.0, _style.shadow_opacity)
+	_board.add_child(group)
+	var offset := _style.shadow_offset(rise) / _render_scale
+	var soft := 50.0 / _render_scale
+	var mat := ShaderMaterial.new()
+	mat.shader = preload("res://scenes/forge/forge_shade.gdshader")
+	for ring in rings:
+		var shade := ForgeGeometry.swept(ring, offset)
+		for filled in ForgeGeometry.offset_closed(shade, -soft * 0.5 + 1.0):
+			var poly := Polygon2D.new()
+			poly.polygon = filled
+			poly.material = mat
+			group.add_child(poly)
+		var strip := ForgeGeometry.feather_strip(shade, soft)
+		if (strip["indices"] as PackedInt32Array).is_empty():
+			continue
+		var band := MeshInstance2D.new()
+		band.mesh = _strip_mesh(strip)
+		band.material = mat
+		group.add_child(band)
+
+func _strip_mesh(strip: Dictionary) -> ArrayMesh:
 	var arrays := []
 	arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX] = strip["points"]
@@ -605,8 +627,25 @@ func _lay_terrain(ring: PackedVector2Array, key: String) -> void:
 	var mesh := ArrayMesh.new()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays, [], {},
 		Mesh.ARRAY_FLAG_USE_2D_VERTICES)
+	return mesh
+
+## A terrain laid over a ring: solid inside, blending out across its border.
+func _lay_terrain(ring: PackedVector2Array, key: String) -> void:
+	var look := _style.look(key)
+	var feather := float(look["feather"]) / _render_scale
+	# The fill reaches well under the band's inner half, where the band is still
+	# nearly opaque, so the two meet without a gap even where the band's edge
+	# strays from an exact inset.
+	for filled in ForgeGeometry.offset_closed(ring, -feather * 0.35):
+		var poly := Polygon2D.new()
+		poly.polygon = filled
+		poly.material = _terrain_material(key)
+		_board.add_child(poly)
+	var strip := ForgeGeometry.feather_strip(ring, feather)
+	if (strip["indices"] as PackedInt32Array).is_empty():
+		return
 	var band := MeshInstance2D.new()
-	band.mesh = mesh
+	band.mesh = _strip_mesh(strip)
 	band.material = _terrain_material(key)
 	_board.add_child(band)
 
@@ -635,61 +674,90 @@ func _build_area(feature: ForgeFeature) -> void:
 		for ring in rings:
 			for wide in ForgeGeometry.offset_closed(ring, reach):
 				_lay_terrain(wide, shore)
+	var rise := float(look["rise"])
+	if rise > 0.0:
+		_cast_shadow(rings, rise)
 	for ring in rings:
 		_lay_terrain(ring, feature.key)
 		if bool(look.get("water", false)):
 			_add_depth_source(ring)
 
-	if not bool(look.get("props", true)):
-		return
-	var variants: Array = ForgePalette.stamp_variants(cfg["stamps"])
-	if variants.is_empty():
+	var props: Array = look.get("props", [])
+	if props.is_empty():
 		return
 	# Denser means closer together, which is the direction the word points in.
-	var spacing := maxf(6.0, float(cfg["spacing"]) / maxf(feature.density, 0.05))
+	var spacing := maxf(6.0, float(look["prop_spacing"]) / maxf(feature.density, 0.05))
 	var places: Array = []
 	for ring in rings:
 		places.append_array(ForgeGeometry.scatter(
-			ring, spacing, float(cfg["fringe"]),
-			cfg["scale"], variants.size(), _noise, _rng))
-	# Each ring sorted itself; sort once more so lobes overlap correctly too.
-	places.sort_custom(func(a, b) -> bool: return a.position.y < b.position.y)
-	_add_scatter(variants, places, str(cfg.get("anchor", "center")))
+			ring, spacing, float(look["prop_fringe"]),
+			look["prop_scale"], props.size(), _noise, _rng))
+	_add_props(props, places, float(look["prop_height"]))
 
-## One MultiMesh per stamp variant: thousands of trees in a handful of draw calls.
+## The props of one shape: their shadows first, all in one CanvasGroup so that
+## overlapping shadows do not darken twice, then the props.
 ##
-## A sheet's cells share one texture but need different UVs, and MultiMesh has no
-## per-instance UV, so the cell is baked into that variant's quad instead. Only
-## variants the scatter actually picked get a mesh, so a 64-rock sheet costs
-## nothing for the cells it did not use.
-func _add_scatter(variants: Array, places: Array, anchor := "center") -> void:
-	var by_stamp := {}
+## One MultiMesh per picture: thousands of trees in a handful of draw calls.
+## Pictures are drawn at the map's resolution, one pixel for one pixel at scale 1.
+func _add_props(files: Array, places: Array, height: float) -> void:
+	var by_picture := {}
 	for place in places:
-		by_stamp.get_or_add(place.stamp, []).append(place)
-	for stamp_index in by_stamp:
-		if stamp_index >= variants.size():
+		by_picture.get_or_add(place.stamp, []).append(place)
+	var shadows := CanvasGroup.new()
+	shadows.self_modulate = Color(1.0, 1.0, 1.0, _style.shadow_opacity)
+	_board.add_child(shadows)
+	var shadow_material := ShaderMaterial.new()
+	shadow_material.shader = preload("res://scenes/forge/forge_shadow.gdshader")
+	shadow_material.set_shader_parameter("blur", _style.shadow_blur)
+	for index in by_picture:
+		var file := ForgeStyle.PROPS_DIR + str(files[index])
+		if not ResourceLoader.exists(file):
 			continue
-		var variant: Dictionary = variants[stamp_index]
-		var texture: Texture2D = variant["texture"]
-		if texture == null:
+		var texture: Texture2D = load(file)
+		var size := texture.get_size() / _render_scale
+		# Props keep off roads and rivers, but a crown may overhang them a bit.
+		var list: Array = by_picture[index].filter(func(place) -> bool:
+			return ForgeGeometry.clear_of(place.position, _clear_paths, size.x * 0.2 * place.scale))
+		if list.is_empty():
 			continue
-		var list: Array = by_stamp[stamp_index]
-		var size: Vector2 = variant["size"]
-		var mm := MultiMesh.new()
-		mm.transform_format = MultiMesh.TRANSFORM_2D
-		mm.mesh = _quad_mesh(size, variant["uv"])
-		mm.instance_count = list.size()
+		var mesh := _quad_mesh(size)
+		var cast := MultiMesh.new()
+		cast.transform_format = MultiMesh.TRANSFORM_2D
+		cast.use_colors = true
+		cast.mesh = mesh
+		# Twice per prop: the shadow thrown away from the sun, and a softer
+		# shade right round it where it meets the ground.
+		cast.instance_count = list.size() * 2
+		var drawn := MultiMesh.new()
+		drawn.transform_format = MultiMesh.TRANSFORM_2D
+		drawn.mesh = mesh
+		drawn.instance_count = list.size()
 		for i in list.size():
 			var place = list[i]
-			# Art seen from straight above is centred on its spot; art drawn in
-			# elevation is lifted so it stands on it instead.
-			var lift: float = size.y * 0.5 * place.scale if anchor == "base" else 0.0
-			var origin: Vector2 = place.position - Vector2(0.0, lift)
-			mm.set_instance_transform_2d(i,
-				Transform2D(0.0, Vector2(place.scale, place.scale), 0.0, origin))
+			# Never turned nor mirrored: the light is baked in, and must keep
+			# coming from the sun.
+			var turn := 0.0
+			var scale := Vector2(place.scale, place.scale)
+			var thrown := _style.shadow_offset(height * place.scale) / _render_scale
+			cast.set_instance_transform_2d(i * 2,
+				Transform2D(turn, scale, 0.0, place.position + thrown))
+			cast.set_instance_color(i * 2, Color.WHITE)
+			cast.set_instance_transform_2d(i * 2 + 1,
+				Transform2D(turn, scale * 1.08, 0.0, place.position))
+			cast.set_instance_color(i * 2 + 1, Color(1.0, 1.0, 1.0,
+				_style.contact_opacity / maxf(_style.shadow_opacity, 0.01)))
+			drawn.set_instance_transform_2d(i,
+				Transform2D(turn, scale, 0.0, place.position))
+		var shadow := MultiMeshInstance2D.new()
+		shadow.multimesh = cast
+		shadow.texture = texture
+		shadow.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+		shadow.material = shadow_material
+		shadows.add_child(shadow)
 		var node := MultiMeshInstance2D.new()
-		node.multimesh = mm
+		node.multimesh = drawn
 		node.texture = texture
+		node.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 		_board.add_child(node)
 
 ## Centred quad with explicit UVs (QuadMesh's orientation in 2D is easy to get
