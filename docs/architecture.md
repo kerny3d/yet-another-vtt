@@ -93,8 +93,12 @@ are the fixed point for judging every visual change.
 In order; each step builds on the previous one.
 
 1. ~~**Map Forge editor** (027)~~ - done.
-2. **Biomes**: variants of the style (temperate, autumn, snow, arid, swamp)
-   chosen per map; props are variants of the same generators.
+2. ~~**Biomes** (030)~~ - done: temperate, autumn, winter, arid, swamp, chosen
+   per map (ForgeDocument.biome, ForgeStyle.for_biome). Each is the
+   semi-realistic style with looks swapped; same sun. Snow and cracked earth are
+   baked textures (ForgeTextures, tools/style/bake_terrain.gd); seasonal props
+   come from the same generators (autumn leaves, snow settling on what faces
+   up, dead trees, dry scrub).
 3. **Dungeons**: tools for rooms, corridors, walls, doors; walls as high relief
    (their shadows come for free); a dungeon style.
 4. **World → environments → dungeons**: a large-scale world map (height,

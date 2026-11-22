@@ -72,6 +72,7 @@ const TOOLS := ["select", "brush", "polygon", "stroke"]
 @onready var _map_properties: GridContainer = $VBox/Workspace/InnerSplit/RightPanel/MapProperties
 @onready var _width_spin: SpinBox = $VBox/Workspace/InnerSplit/RightPanel/MapProperties/WidthSpin
 @onready var _height_spin: SpinBox = $VBox/Workspace/InnerSplit/RightPanel/MapProperties/HeightSpin
+@onready var _biome_option: OptionButton = $VBox/Workspace/InnerSplit/RightPanel/MapProperties/BiomeOption
 @onready var _export_btn: Button = $VBox/TopBar/ExportButton
 @onready var _save_btn: Button = $VBox/TopBar/SaveButton
 @onready var _workspace: HSplitContainer = $VBox/Workspace
@@ -211,6 +212,9 @@ func _ready() -> void:
 	_height_spin.value_changed.connect(func(v: float) -> void:
 		if not _syncing:
 			set_map_size(Vector2i(_map_cells.x, int(v))))
+	_biome_option.item_selected.connect(func(item: int) -> void:
+		if not _syncing:
+			set_biome(ForgeStyle.BIOMES[item]))
 	_restore_layout()
 	_workspace.dragged.connect(func(_offset: int) -> void: _save_layout())
 	_inner_split.dragged.connect(func(_offset: int) -> void: _save_layout())
@@ -272,6 +276,7 @@ func open_document(document: ForgeDocument) -> void:
 	_features = document.features.duplicate()
 	_map_cells = document.size_cells
 	_apply_canvas_size()
+	_apply_biome(document.biome)
 	_mask = null
 	_draft = PackedVector2Array()
 	_freehand = PackedVector2Array()
@@ -289,6 +294,7 @@ func _as_document() -> ForgeDocument:
 	var doc := ForgeDocument.new()
 	doc.features = _features
 	doc.size_cells = _map_cells
+	doc.biome = _style.biome
 	return doc
 
 func is_modified() -> bool:
@@ -520,6 +526,30 @@ func set_map_size(cells: Vector2i) -> void:
 	_apply_canvas_size()
 	_changed()
 
+## The biome the map is drawn in (feature 030).
+func biome() -> String:
+	return _style.biome
+
+## Draw the whole map in another biome: the same drawing, another world.
+func set_biome(name: String) -> void:
+	if not ForgeStyle.BIOMES.has(name) or name == _style.biome:
+		return
+	confirm()
+	_remember()
+	_apply_biome(name)
+	_changed()
+
+## Switch the style: materials, grade and swatches all come from it.
+func _apply_biome(name: String) -> void:
+	_style = ForgeStyle.for_biome(name)
+	_materials.clear()
+	if _grade_rect != null:
+		var grade_mat := _grade_rect.material as ShaderMaterial
+		for param in _style.grade:
+			grade_mat.set_shader_parameter(param, float(_style.grade[param]))
+	if _palette != null:
+		_build_palette()
+
 func grid_visible() -> bool:
 	return _grid_on
 
@@ -553,6 +583,8 @@ func undo() -> void:
 	if doc.size_cells != _map_cells:
 		_map_cells = doc.size_cells
 		_apply_canvas_size()
+	if doc.biome != _style.biome:
+		_apply_biome(doc.biome)
 	_selected_index = int(state["selected"])
 	_changed()
 
@@ -1061,6 +1093,10 @@ func _refresh_properties() -> void:
 		_syncing = true
 		_width_spin.value = _map_cells.x
 		_height_spin.value = _map_cells.y
+		_biome_option.clear()
+		for name in ForgeStyle.BIOMES:
+			_biome_option.add_item(ForgeStyle.biome_label(name))
+		_biome_option.select(ForgeStyle.BIOMES.find(_style.biome))
 		_syncing = false
 		return
 	_syncing = true

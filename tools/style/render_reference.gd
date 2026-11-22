@@ -8,6 +8,10 @@ extends SceneTree
 ## tools/style/renders/ (not versioned).
 ##
 ##   godot --path . -s res://tools/style/render_reference.gd
+##   godot --path . -s res://tools/style/render_reference.gd -- winter arid
+##
+## With biomes named (feature 030), every map is rendered in each of them, as
+## renders/<map>_<biome>.png.
 ##
 ## Needs a window (not --headless): rendering is real rendering.
 
@@ -26,16 +30,24 @@ func _run() -> void:
 		if not data is Dictionary:
 			push_error("render_reference: %s is not a document" % file)
 			continue
-		var forge := (load("res://scenes/forge/map_forge.tscn") as PackedScene).instantiate() as MapForge
-		root.add_child(forge)
-		await process_frame
-		forge.open_document(ForgeDocument.from_dict(data))
-		for i in 3:
+		var biomes: Array = OS.get_cmdline_user_args()
+		if biomes.is_empty():
+			biomes = [""]
+		for biome in biomes:
+			var forge := (load("res://scenes/forge/map_forge.tscn") as PackedScene).instantiate() as MapForge
+			root.add_child(forge)
 			await process_frame
-		var image: Image = await forge.render_image()
-		var out := ProjectSettings.globalize_path(OUT_DIR.path_join(file.get_basename() + ".png"))
-		image.save_png(out)
-		print("rendered ", out, " ", image.get_size())
-		forge.queue_free()
-		await process_frame
+			var doc := ForgeDocument.from_dict(data)
+			if biome != "":
+				doc.biome = biome
+			forge.open_document(doc)
+			for i in 3:
+				await process_frame
+			var image: Image = await forge.render_image()
+			var stem: String = file.get_basename() + ("_" + str(biome) if str(biome) != "" else "")
+			var out := ProjectSettings.globalize_path(OUT_DIR.path_join(stem + ".png"))
+			image.save_png(out)
+			print("rendered ", out, " ", image.get_size())
+			forge.queue_free()
+			await process_frame
 	quit()

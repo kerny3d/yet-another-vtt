@@ -16,10 +16,20 @@ extends RefCounted
 ## not of the drawing.
 
 const TERRAIN_DIR := "res://assets/forge/terrain/"
+## Terrain textures made here rather than photographed (snow, cracked earth),
+## by tools/style/bake_terrain.gd.
+const BAKED_DIR := "res://assets/forge/terrain/baked/"
+## The biomes a map can be drawn in (feature 030): one drawing, several worlds.
+## Every biome is the semi-realistic style with some looks swapped - same sun,
+## same textures where they fit - so maps of different biomes still belong to
+## one world.
+const BIOMES := ["temperate", "autumn", "winter", "arid", "swamp"]
 ## Trees and boulders, baked from the style's light by tools/style/bake_props.gd.
 const PROPS_DIR := "res://assets/forge/props/"
 
 var style_name := ""
+## Which biome this style dresses the world in (feature 030).
+var biome := "temperate"
 ## Resolution of the rendered map. The drawing keeps its own (50 px per cell):
 ## a finer style renders the same drawing sharper, it does not move anything.
 var px_per_cell := 100
@@ -90,13 +100,36 @@ var contact_opacity := 0.35
 ## Colour grade applied to the finished map: one camera, one film.
 var grade := {"contrast": 1.0, "saturation": 1.0, "warmth": 0.0, "brightness": 1.0}
 
-static var _current: ForgeStyle = null
+static var _by_biome := {}
 
 ## The style every map is rendered with.
 static func current() -> ForgeStyle:
-	if _current == null:
-		_current = semi_realistic()
-	return _current
+	return for_biome("temperate")
+
+## The style of a biome; an unknown biome is temperate.
+static func for_biome(name: String) -> ForgeStyle:
+	if not BIOMES.has(name):
+		name = "temperate"
+	if not _by_biome.has(name):
+		var style := semi_realistic()
+		match name:
+			"autumn": _autumn(style)
+			"winter": _winter(style)
+			"arid": _arid(style)
+			"swamp": _swamp(style)
+		style.biome = name
+		_by_biome[name] = style
+	return _by_biome[name]
+
+## A biome's name, in the interface language.
+static func biome_label(name: String) -> String:
+	match name:
+		"temperate": return TranslationServer.translate("Temperate")
+		"autumn": return TranslationServer.translate("Autumn")
+		"winter": return TranslationServer.translate("Winter")
+		"arid": return TranslationServer.translate("Arid")
+		"swamp": return TranslationServer.translate("Swamp")
+	return name
 
 ## The rendered map's size for a drawing.
 func render_size(document: ForgeDocument) -> Vector2i:
@@ -151,6 +184,110 @@ static func _numbered(name: String, count: int) -> Array:
 	for i in count:
 		files.append("%s_%02d.png" % [name, i + 1])
 	return files
+
+## A look whose textures are baked here (BAKED_DIR): name_diff.png, name_nor_gl.png.
+static func _baked(name: String, scale: float, extra := {}) -> Dictionary:
+	var look := _photo(name, scale, extra)
+	look["albedo"] = BAKED_DIR + "%s_diff.png" % name
+	look["normal"] = BAKED_DIR + "%s_nor_gl.png" % name
+	return look
+
+## Change some fields of a look, keeping the rest.
+static func _tweak(style: ForgeStyle, key: String, fields: Dictionary) -> void:
+	var look: Dictionary = style.terrains[key].duplicate(true)
+	look.merge(fields, true)
+	style.terrains[key] = look
+
+# --- Biomes (feature 030) ------------------------------------------------------
+
+## Autumn: the meadows turn gold, the broadleaves orange, red and yellow; the
+## conifers stay green. Warmer light.
+static func _autumn(s: ForgeStyle) -> void:
+	_tweak(s, "grass", {"tint": Color(1.04, 0.95, 0.68), "saturation": 0.85,
+		"props": _numbered("bush_autumn", 4) + ["tree_autumn_03.png", "tree_autumn_08.png"]})
+	_tweak(s, "forest", {"tint": Color(0.72, 0.6, 0.44),
+		"props": _numbered("tree_autumn", 10) + _numbered("conifer", 4) + _numbered("bush_autumn", 3)})
+	_tweak(s, "water", {"edge_props": _numbered("reeds_dry", 4)})
+	_tweak(s, "road", {"tint": Color(0.84, 0.76, 0.64)})
+	s.grade = {"contrast": 1.07, "saturation": 0.92, "warmth": 0.07, "brightness": 1.0}
+
+## Winter: snow over the ground, snowy firs (the broadleaves are bare and do
+## not read from above: winter woods are conifers), frozen water, snow on the
+## stones. Colder light.
+static func _winter(s: ForgeStyle) -> void:
+	_tweak(s, "grass", _baked("snow", 600.0, {"relief": 0.7,
+		"props": _numbered("bush_snow", 4) + ["conifer_snow_02.png"],
+		"prop_spacing": 170.0, "prop_height": 45.0}))
+	_tweak(s, "hills", {"albedo": s.terrains["grass"]["albedo"], "normal": s.terrains["grass"]["normal"]})
+	_tweak(s, "forest", _baked("snow", 600.0, {"tint": Color(0.86, 0.88, 0.92), "feather": 60.0,
+		"props": _numbered("conifer_snow", 6) + _numbered("bush_snow", 2),
+		"prop_spacing": 50.0, "prop_scale": [0.7, 1.05], "prop_fringe": 34.0,
+		"prop_height": 110.0}))
+	_tweak(s, "sand", {"tint": Color(0.98, 0.98, 1.0), "saturation": 0.25})
+	# The edge of the ice: trampled, a little greyer snow.
+	_tweak(s, "shore", _baked("snow", 600.0, {"tint": Color(0.86, 0.88, 0.92), "feather": 80.0, "ragged": 0.9}))
+	# Ice: pale, almost opaque, the bed barely showing, no ripples.
+	_tweak(s, "water", {"shallow": Color(0.72, 0.8, 0.84), "deep": Color(0.5, 0.62, 0.7),
+		"clarity": 0.25, "glint": 0.0, "sky_sheen": 0.12, "edge_props": _numbered("reeds_dry", 4)})
+	_tweak(s, "river", {"shallow": Color(0.72, 0.8, 0.84), "deep": Color(0.55, 0.66, 0.74),
+		"clarity": 0.3, "glint": 0.0, "sky_sheen": 0.12})
+	# Snow lies in drifts on the stone: the snow texture in large patches.
+	var drifts := {"variation": BAKED_DIR + "snow_diff.png", "variation_amount": 0.75,
+		"variation_patch": 900.0}
+	_tweak(s, "rocks", {"tint": Color(0.9, 0.92, 0.96), "saturation": 0.5,
+		"props": _numbered("boulder_snow", 6)})
+	_tweak(s, "rocks", drifts)
+	_tweak(s, "mountain", {"tint": Color(0.92, 0.94, 0.98), "saturation": 0.4,
+		"props": _numbered("boulder_snow", 6), "prop_tint": Color.WHITE})
+	_tweak(s, "mountain", drifts)
+	_tweak(s, "road", {"tint": Color(0.9, 0.88, 0.86), "saturation": 0.3})
+	_tweak(s, "trail", {"tint": Color(0.92, 0.92, 0.92), "saturation": 0.25})
+	s.clutter = {"props": _numbered("boulder_snow", 6), "spacing": 140.0,
+		"scale": [0.06, 0.13], "height": 8.0}
+	s.bridge["wood"] = Color(0.42, 0.36, 0.3)
+	s.grade = {"contrast": 1.04, "saturation": 0.82, "warmth": -0.05, "brightness": 1.02}
+
+## Arid: cracked earth and sand, dead trees and dry scrub where the woods were,
+## water a muddy pool. Hot light.
+static func _arid(s: ForgeStyle) -> void:
+	_tweak(s, "grass", _baked("cracked", 520.0, {"relief": 0.9,
+		"variation": _tex("coast_sand_01", "diff"), "variation_amount": 0.55, "variation_patch": 2600.0,
+		"props": _numbered("bush_dry", 4), "prop_spacing": 190.0, "prop_height": 35.0,
+		"prop_scale": [0.5, 0.9]}))
+	_tweak(s, "hills", {"albedo": s.terrains["grass"]["albedo"], "normal": s.terrains["grass"]["normal"]})
+	_tweak(s, "forest", {"albedo": s.terrains["grass"]["albedo"], "normal": s.terrains["grass"]["normal"],
+		"scale": 520.0, "tint": Color(0.84, 0.74, 0.62), "saturation": 0.9,
+		"variation": _tex("dirt_aerial_02", "diff"), "variation_amount": 0.45, "variation_patch": 1800.0,
+		"props": _numbered("tree_dead", 6) + _numbered("bush_dry", 4),
+		"prop_spacing": 95.0, "prop_scale": [0.6, 1.0], "prop_height": 80.0})
+	_tweak(s, "sand", {"tint": Color(1.12, 0.98, 0.8)})
+	_tweak(s, "water", {"shallow": Color(0.5, 0.48, 0.34), "deep": Color(0.26, 0.28, 0.2),
+		"clarity": 0.35, "edge_props": _numbered("reeds_dry", 4), "edge_spacing": 16.0})
+	_tweak(s, "river", {"shallow": Color(0.5, 0.48, 0.34), "deep": Color(0.3, 0.32, 0.22), "clarity": 0.4})
+	_tweak(s, "rocks", {"tint": Color(1.02, 0.92, 0.8), "prop_tint": Color(1.0, 0.9, 0.78)})
+	_tweak(s, "mountain", {"tint": Color(1.05, 0.9, 0.72), "saturation": 0.35,
+		"prop_tint": Color(1.0, 0.88, 0.74)})
+	_tweak(s, "road", {"tint": Color(0.98, 0.86, 0.7)})
+	_tweak(s, "trail", {"tint": Color(0.98, 0.88, 0.72)})
+	s.grade = {"contrast": 1.08, "saturation": 0.86, "warmth": 0.08, "brightness": 1.02}
+
+## Swamp: mud and rank grass, dark wet woods, murky green water crowded with
+## reeds. Dull light.
+static func _swamp(s: ForgeStyle) -> void:
+	_tweak(s, "grass", {"tint": Color(0.78, 0.84, 0.62), "saturation": 0.8,
+		"variation": _tex("damp_beach_sand", "diff"), "variation_amount": 0.55, "variation_patch": 1800.0,
+		"props": _numbered("bush", 6) + _numbered("tree_swamp", 2)})
+	_tweak(s, "forest", {"tint": Color(0.5, 0.55, 0.42),
+		"props": _numbered("tree_swamp", 6) + _numbered("bush", 4),
+		"prop_spacing": 60.0})
+	_tweak(s, "shore", {"tint": Color(0.55, 0.52, 0.42), "ragged": 1.0})
+	_tweak(s, "water", {"shallow": Color(0.3, 0.36, 0.2), "deep": Color(0.1, 0.14, 0.08),
+		"clarity": 0.3, "glint": 0.2, "shore_width": 70.0,
+		"edge_spacing": 6.0, "edge_reach": [34.0, 8.0], "edge_scale": [0.6, 1.1]})
+	_tweak(s, "river", {"shallow": Color(0.3, 0.36, 0.2), "deep": Color(0.12, 0.16, 0.1), "clarity": 0.35})
+	_tweak(s, "road", {"tint": Color(0.7, 0.66, 0.56), "saturation": 0.35})
+	_tweak(s, "trail", {"tint": Color(0.66, 0.64, 0.52), "saturation": 0.35})
+	s.grade = {"contrast": 1.04, "saturation": 0.84, "warmth": 0.0, "brightness": 0.96}
 
 static func _water(extra := {}) -> Dictionary:
 	var look := _photo("damp_beach_sand", 500.0, {
