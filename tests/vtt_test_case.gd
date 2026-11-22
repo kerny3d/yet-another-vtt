@@ -8,11 +8,11 @@ class_name VttTestCase
 ##
 ## Tests run against the real Session autoload, which is why the runner is a
 ## scene and not a --script: autoloads only exist when a scene runs normally.
-## Each test starts from an empty Session and must not touch test/test01.yavtt -
-## load_fixture() works on a fresh copy in user://, because that file is also
-## the one re-saved during manual play-testing.
+## Each test starts from an empty Session and must not touch the fixture -
+## load_fixture() works on a fresh copy in user://. The fixture is built from
+## the project's own material by tools/make_fixture.gd.
 
-const FIXTURE := "res://test/test01.yavtt"
+const FIXTURE := "res://tests/fixtures/sample.yavtt"
 const WORK_DIR := "user://tests"
 
 ## Set by the runner.

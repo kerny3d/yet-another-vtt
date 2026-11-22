@@ -1,5 +1,5 @@
 extends VttTestCase
-## The .yavtt project file, exercised on test/test01.yavtt.
+## The .yavtt project file, exercised on the fixture (tests/fixtures/sample.yavtt).
 ##
 ## The first group pins down what already works - a project survives a save and
 ## a reopen intact - so the fixes below cannot quietly break it. The rest are

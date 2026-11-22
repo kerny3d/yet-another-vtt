@@ -1,0 +1,54 @@
+# Godot VTT
+
+A virtual tabletop for a game master playing at a real table: one window for
+the master (preparation and control) and one for the players, shown on a TV or
+a screen laid flat under the miniatures. Made with Godot 4, in GDScript.
+
+## What it does
+
+- **Maps** from images or Universal VTT files (.uvtt, .dd2vtt, .df2vtt), on a
+  grid calibrated to real size (2.5 cm per cell) so miniatures fit the squares.
+- **Fog of war** painted by the master, with brush and area tools.
+- **Tokens** for players and enemies, with icons, sizes and hidden enemies that
+  appear only when the master decides.
+- **The players' screen** follows the master: which map, framing, zoom,
+  rotation; a ping points things out.
+- **3D dice**, public on the players' screen or secret on the master's.
+- **Ambient audio** mixer.
+- **Time of day** on every map: dawn, day, dusk, night.
+- **Map Forge** (work in progress, behind a feature flag): draw top-down maps -
+  forests, lakes, hills, roads, rivers, fires - rendered with relief, shadows
+  and biomes.
+- Projects are saved as a single `.yavtt` file. Interface in Italian and
+  English.
+
+## Running it
+
+Open the folder with [Godot](https://godotengine.org) 4.6 or later and press
+Play. To try Map Forge, set `vtt/features/map_forge` to true (see
+`CLAUDE.md` for how feature flags work).
+
+Tests:
+
+	godot --headless --path . res://tests/run_tests.tscn
+
+## How it is built
+
+`docs/architecture.md` describes the design and where it is going; short
+specifications of single features are in `specs/`.
+
+## Licence
+
+The code is released under the MIT licence (see `LICENSE`). Third-party assets
+keep their own licences:
+
+- token icons from [game-icons.net](https://game-icons.net), CC BY 3.0 -
+  authors in `assets/tokens/CREDITS.md`;
+- interface icons from [Tabler Icons](https://tabler.io/icons), MIT -
+  `assets/ui/tabler/LICENSE`;
+- terrain photos from Poly Haven and ambientCG, CC0 -
+  `assets/forge/terrain/SOURCES.md`.
+
+Everything else (trees, rocks, fires, snow and cracked-earth textures, the
+remaining icons) is generated or drawn for this project and covered by the
+MIT licence.
