@@ -340,27 +340,13 @@ func _save_layout() -> void:
 
 # --- Dark compact theme (feature 016) ---
 
-const _BG := Color("1e1f22")
-const _PANEL := Color("2a2c30")
-const _PANEL_HI := Color("34363b")
-const _BORDER := Color("3f4147")
-const _TEXT := Color("d7d9dd")
-const _TEXT_DIM := Color("9a9da3")
-const _ACCENT := Color("4a90d9")
-const _BASE_FONT_SIZE := 13
-const _COMPACT_SEP := 4
-
-func _flat(bg: Color, border_col := _BORDER, border := 1, radius := 3) -> StyleBoxFlat:
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = bg
-	sb.border_color = border_col
-	sb.set_border_width_all(border)
-	sb.set_corner_radius_all(radius)
-	sb.content_margin_left = 6
-	sb.content_margin_right = 6
-	sb.content_margin_top = 3
-	sb.content_margin_bottom = 3
-	return sb
+const _BG := AppTheme.BG
+const _PANEL := AppTheme.PANEL
+const _PANEL_HI := AppTheme.PANEL_HI
+const _BORDER := AppTheme.BORDER
+const _TEXT := AppTheme.TEXT
+const _TEXT_DIM := AppTheme.TEXT_DIM
+const _ACCENT := AppTheme.ACCENT
 
 ## Build and assign a dark, compact theme to the whole master window. Kept in one
 ## place so the (subjective) look is easy to iterate.
@@ -373,98 +359,7 @@ func _setup_theme() -> void:
 	add_child(bg)
 	move_child(bg, 0)
 
-	var t := Theme.new()
-	t.default_font_size = _BASE_FONT_SIZE
-
-	# Buttons (and button-like controls) share one dark look with an accent when active.
-	for cls in ["Button", "OptionButton", "MenuButton", "CheckButton"]:
-		t.set_stylebox("normal", cls, _flat(_PANEL))
-		t.set_stylebox("hover", cls, _flat(_PANEL_HI))
-		t.set_stylebox("pressed", cls, _flat(_ACCENT, _ACCENT))
-		t.set_stylebox("focus", cls, _flat(_PANEL, _ACCENT))
-		t.set_color("font_color", cls, _TEXT)
-		t.set_color("font_hover_color", cls, Color.WHITE)
-		t.set_color("font_pressed_color", cls, Color.WHITE)
-
-	# Text inputs.
-	for cls in ["LineEdit", "SpinBox"]:
-		t.set_color("font_color", cls, _TEXT)
-	t.set_stylebox("normal", "LineEdit", _flat(_BG))
-	t.set_stylebox("focus", "LineEdit", _flat(_BG, _ACCENT))
-
-	# Panels / containers.
-	t.set_stylebox("panel", "PanelContainer", _flat(_PANEL, _BORDER, 1, 4))
-	t.set_stylebox("panel", "Panel", _flat(_PANEL, _BORDER, 0, 0))
-
-	# Tabs: dark bar, accent on the selected tab.
-	t.set_stylebox("panel", "TabContainer", _flat(_PANEL, _BORDER, 1, 4))
-	t.set_stylebox("tab_selected", "TabContainer", _flat(_ACCENT, _ACCENT))
-	t.set_stylebox("tab_unselected", "TabContainer", _flat(_PANEL_HI))
-	t.set_stylebox("tab_hovered", "TabContainer", _flat(_PANEL_HI, _ACCENT))
-	t.set_color("font_selected_color", "TabContainer", Color.WHITE)
-	t.set_color("font_unselected_color", "TabContainer", _TEXT_DIM)
-
-	# Lists.
-	t.set_stylebox("panel", "ItemList", _flat(_BG))
-	t.set_stylebox("selected", "ItemList", _flat(_ACCENT, _ACCENT))
-	t.set_stylebox("selected_focus", "ItemList", _flat(_ACCENT, _ACCENT))
-	t.set_color("font_color", "ItemList", _TEXT)
-	t.set_color("font_selected_color", "ItemList", Color.WHITE)
-
-	# Popups / dialogs.
-	t.set_stylebox("panel", "PopupMenu", _flat(_PANEL, _BORDER, 1, 4))
-	t.set_color("font_color", "PopupMenu", _TEXT)
-	t.set_stylebox("panel", "AcceptDialog", _flat(_PANEL, _BORDER, 1, 4))
-
-	# Labels.
-	t.set_color("font_color", "Label", _TEXT)
-	t.set_type_variation("DimLabel", "Label")
-	t.set_color("font_color", "DimLabel", _TEXT_DIM)
-
-	# Toolbar (feature 022). Tools are quiet until armed: transparent at rest, a
-	# hover wash, the accent when active - which is what tells a mode you are IN
-	# apart from an action you DO. Segments group them on a sunken strip. The one
-	# primary action of the window is the only thing that is filled at rest.
-	t.set_type_variation("ToolButton", "Button")
-	var quiet := _flat(Color(0, 0, 0, 0), Color(0, 0, 0, 0), 0, 5)
-	t.set_stylebox("normal", "ToolButton", quiet)
-	t.set_stylebox("hover", "ToolButton", _flat(_PANEL_HI, _PANEL_HI, 0, 5))
-	t.set_stylebox("pressed", "ToolButton", _flat(_ACCENT, _ACCENT, 0, 5))
-	t.set_stylebox("hover_pressed", "ToolButton", _flat(_ACCENT.lightened(0.1), _ACCENT, 0, 5))
-	t.set_stylebox("focus", "ToolButton", StyleBoxEmpty.new())
-	t.set_color("font_color", "ToolButton", _TEXT_DIM)
-	t.set_color("icon_normal_color", "ToolButton", _TEXT_DIM)
-	t.set_color("icon_hover_color", "ToolButton", Color.WHITE)
-	t.set_color("icon_pressed_color", "ToolButton", Color.WHITE)
-	t.set_color("icon_hover_pressed_color", "ToolButton", Color.WHITE)
-	t.set_constant("icon_max_width", "ToolButton", 20)
-	t.set_type_variation("Segment", "PanelContainer")
-	var segment := _flat(_BG, _BORDER, 1, 7)
-	segment.set_content_margin_all(2)
-	t.set_stylebox("panel", "Segment", segment)
-	t.set_type_variation("PrimaryButton", "Button")
-	t.set_stylebox("normal", "PrimaryButton", _flat(_ACCENT, _ACCENT, 1, 5))
-	t.set_stylebox("hover", "PrimaryButton", _flat(_ACCENT.lightened(0.12), _ACCENT, 1, 5))
-	t.set_stylebox("pressed", "PrimaryButton", _flat(_ACCENT.darkened(0.12), _ACCENT, 1, 5))
-	t.set_color("font_color", "PrimaryButton", Color.WHITE)
-	t.set_color("icon_normal_color", "PrimaryButton", Color.WHITE)
-	t.set_constant("icon_max_width", "PrimaryButton", 16)
-	# A MenuButton does not inherit a Button variation's styles, so the drop-down
-	# half of a split button gets the same look under its own name.
-	t.set_type_variation("PrimaryMenuButton", "MenuButton")
-	for state in ["normal", "hover", "pressed", "disabled"]:
-		t.set_stylebox(state, "PrimaryMenuButton", t.get_stylebox(state if state != "disabled" else "normal", "PrimaryButton"))
-	t.set_color("icon_normal_color", "PrimaryMenuButton", Color.WHITE)
-	t.set_color("icon_hover_color", "PrimaryMenuButton", Color.WHITE)
-	t.set_color("icon_pressed_color", "PrimaryMenuButton", Color.WHITE)
-	t.set_constant("icon_max_width", "PrimaryMenuButton", 16)
-
-	# Compact spacing.
-	t.set_constant("separation", "BoxContainer", _COMPACT_SEP)
-	t.set_constant("separation", "HBoxContainer", _COMPACT_SEP)
-	t.set_constant("separation", "VBoxContainer", _COMPACT_SEP)
-
-	theme = t
+	theme = AppTheme.build()
 
 # --- Fog tool buttons ---
 
