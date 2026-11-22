@@ -130,6 +130,11 @@ const MIN_WINDOW_SIZE := Vector2i(800, 600)
 const MAP_FORGE_SCENE := preload("res://scenes/forge/map_forge.tscn")
 ## File menu id of the Map Forge entry, as declared in master_window.tscn.
 const MENU_ID_MAP_FORGE := 5
+## File menu id of the auto-save switch (feature 029).
+const MENU_ID_AUTOSAVE := 9
+var _autosave_timer: Timer = null
+## An auto-save that failed is reported once, not every minute.
+var _autosave_failed := false
 var _forge_window: Window = null
 
 ## Resizing a window fires a burst of size_changed signals; wait for the master to
@@ -168,6 +173,54 @@ func _ready() -> void:
 	get_window().grab_focus()
 	# Intercept window close button; app won't quit until we call get_tree().quit().
 	get_tree().auto_accept_quit = false
+	_setup_autosave()
+	_reopen_last_project.call_deferred()
+
+# --- Auto-save and the last project (feature 029) ---
+
+func _setup_autosave() -> void:
+	_autosave_timer = Timer.new()
+	_autosave_timer.wait_time = SessionPrefs.AUTOSAVE_SECONDS
+	_autosave_timer.timeout.connect(_autosave)
+	add_child(_autosave_timer)
+	_set_autosave(SessionPrefs.autosave())
+	# Whatever was last opened or saved is what opens next time.
+	Session.project_saved.connect(func(path: String) -> void: SessionPrefs.set_last_project(path))
+	Session.project_loaded.connect(func() -> void: SessionPrefs.set_last_project(Session.project_path))
+
+func _set_autosave(on: bool) -> void:
+	SessionPrefs.set_autosave(on)
+	var index := _file_menu.get_item_index(MENU_ID_AUTOSAVE)
+	if index >= 0:
+		_file_menu.set_item_checked(index, on)
+		_file_menu.set_item_tooltip(index, tr("Save the project by itself every minute when it has changed"))
+	if on:
+		_autosave_timer.start()
+	else:
+		_autosave_timer.stop()
+
+func _autosave() -> void:
+	var err := Session.autosave()
+	if err == "":
+		_autosave_failed = false
+	elif not _autosave_failed:
+		_autosave_failed = true
+		_show_error(tr("Auto-save failed: the previous file was not touched.\n\n%s") % err)
+
+## Start where the master left off: the project last opened or saved.
+func _reopen_last_project() -> void:
+	var path := SessionPrefs.last_project()
+	if path == "" or not Session.maps.is_empty() or Session.project_path != "":
+		return
+	if not FileAccess.file_exists(path):
+		# Moved or deleted since: forget it rather than complain at every start.
+		SessionPrefs.set_last_project("")
+		return
+	var err := Session.load_project(path)
+	if err != "":
+		# Said once: the next start opens empty instead of failing again.
+		SessionPrefs.set_last_project("")
+		_show_error(tr("Could not reopen the last project '%s'.\n\n%s") % [path.get_file(), err])
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_CLOSE_REQUEST:
@@ -257,6 +310,8 @@ func _retranslate() -> void:
 	_rebuild_map_rows()
 	_rebuild_enemy_list()
 	_rebuild_player_rows()
+	if _autosave_timer != null:
+		_set_autosave(SessionPrefs.autosave())
 
 # --- Layout & persistence (feature 016) ---
 
@@ -1396,6 +1451,7 @@ func _on_file_menu_id_pressed(id: int) -> void:
 		MENU_ID_EXIT: _on_file_exit()
 		5: _on_open_map_forge()
 		7: _on_file_credits()
+		MENU_ID_AUTOSAVE: _set_autosave(not SessionPrefs.autosave())
 
 ## The icon set is CC BY 3.0, which obliges us to name its authors. A menu entry
 ## is the least intrusive place that still counts as showing it (feature 021).

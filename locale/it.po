@@ -747,3 +747,17 @@ msgstr "Nascosto ai giocatori: clicca per mostrarlo"
 msgid "Hide from the players"
 msgstr "Nascondi ai giocatori"
 
+# --- Auto-save and the last project (feature 029) ---
+
+msgid "Auto-save"
+msgstr "Salvataggio automatico"
+
+msgid "Save the project by itself every minute when it has changed"
+msgstr "Salva da solo il progetto ogni minuto, se è cambiato"
+
+msgid "Auto-save failed: the previous file was not touched.\n\n%s"
+msgstr "Salvataggio automatico non riuscito: il file precedente non è stato toccato.\n\n%s"
+
+msgid "Could not reopen the last project '%s'.\n\n%s"
+msgstr "Impossibile riaprire l'ultimo progetto '%s'.\n\n%s"
+

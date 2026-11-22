@@ -241,6 +241,15 @@ func set_master_view(map_index: int, zoom: float, center: Vector2) -> void:
 	map.master_center = center
 	framing_moved = true
 
+## Auto-save (feature 029): write the project into its own file if anything
+## changed - the framing included. A project never saved has no file to go to
+## and stays as it is. Returns "" when there was nothing to do or it went well,
+## otherwise the reason it failed.
+func autosave() -> String:
+	if project_path == "" or not (is_dirty or framing_moved):
+		return ""
+	return save_project(project_path)
+
 ## Closing with nothing unsaved but the framing: write it into the project
 ## file quietly, so it reopens framed as it was left. Returns "" when there
 ## was nothing to do or it went well, otherwise the reason it failed.
