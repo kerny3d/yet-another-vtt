@@ -21,7 +21,6 @@ class_name MapForge
 ## Everything goes through a small public API (set_tool, paint, confirm, ...),
 ## which is what the widgets call and what the tests drive.
 
-const CANVAS_SIZE := Vector2i(1400, 1000)
 ## Working space around the map. Shapes are free to extend past the map edge -
 ## that is how you fill right up to the last pixel instead of stopping short of
 ## it - but a shape can only be drawn where the mouse is heard, so the drawing
@@ -51,6 +50,7 @@ const ICON_EYE := preload("res://assets/ui/tabler/eye.svg")
 const ICON_EYE_OFF := preload("res://assets/ui/forge/eye-off.svg")
 const ICON_TRASH := preload("res://assets/ui/tabler/trash.svg")
 const ICON_REROLL := preload("res://assets/ui/tabler/dice-5.svg")
+const ICON_GRID := preload("res://assets/ui/tabler/grid-dots.svg")
 
 const TOOLS := ["select", "brush", "polygon", "stroke"]
 
@@ -68,6 +68,10 @@ const TOOLS := ["select", "brush", "polygon", "stroke"]
 @onready var _palette: HBoxContainer = $VBox/TopBar/PaletteGroup/Palette
 @onready var _size_spin: SpinBox = $VBox/TopBar/SizeSpin
 @onready var _undo_btn: Button = $VBox/TopBar/UndoButton
+@onready var _grid_btn: Button = $VBox/TopBar/GridButton
+@onready var _map_properties: GridContainer = $VBox/Workspace/InnerSplit/RightPanel/MapProperties
+@onready var _width_spin: SpinBox = $VBox/Workspace/InnerSplit/RightPanel/MapProperties/WidthSpin
+@onready var _height_spin: SpinBox = $VBox/Workspace/InnerSplit/RightPanel/MapProperties/HeightSpin
 @onready var _export_btn: Button = $VBox/TopBar/ExportButton
 @onready var _save_btn: Button = $VBox/TopBar/SaveButton
 @onready var _workspace: HSplitContainer = $VBox/Workspace
@@ -88,6 +92,14 @@ const TOOLS := ["select", "brush", "polygon", "stroke"]
 signal save_requested
 
 var _features: Array[ForgeFeature] = []
+## The map's size in cells, and the board in drawing pixels (50 per cell).
+var _map_cells := ForgeDocument.DEFAULT_SIZE_CELLS
+var _canvas_size := ForgeDocument.DEFAULT_SIZE_CELLS * ForgeDocument.DEFAULT_PX_PER_CELL
+## Viewports and rects that follow the board's size.
+var _relief_passes: Array[SubViewport] = []
+var _relief_shadow_rect: ColorRect = null
+var _grade_rect: ColorRect = null
+var _grid_on := true
 ## True once the drawing belongs to a map of the project: saving updates it.
 var editing_map := false :
 	set(value):
@@ -128,7 +140,7 @@ var _cursor_on := false
 var _syncing := false
 
 ## The look every map is rendered with (feature 026). The board is drawn in
-## drawing coordinates (CANVAS_SIZE) but rendered at the style's resolution:
+## drawing coordinates (_canvas_size) but rendered at the style's resolution:
 ## the board node is scaled up inside the viewport and the viewport shown
 ## scaled down, so what the master sees is exactly what gets saved.
 var _style := ForgeStyle.current()
@@ -158,21 +170,17 @@ func _ready() -> void:
 	theme = AppTheme.build()
 	# One source of truth for the margin: the holder is the map plus a working
 	# border on every side, with the map itself inset into the middle of it.
-	var margin := Vector2(CANVAS_MARGIN, CANVAS_MARGIN)
-	_holder.custom_minimum_size = Vector2(CANVAS_SIZE) + margin * 2.0
-	_holder.size = _holder.custom_minimum_size
-	_canvas_container.position = margin
+	_canvas_container.position = Vector2(CANVAS_MARGIN, CANVAS_MARGIN)
 	_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_render_scale = _style.px_per_cell / float(ForgeDocument.DEFAULT_PX_PER_CELL)
-	_viewport.size = Vector2i((Vector2(CANVAS_SIZE) * _render_scale).round())
 	_board.scale = Vector2(_render_scale, _render_scale)
 	_canvas_container.stretch = false
-	_canvas_container.size = Vector2(_viewport.size)
 	_canvas_container.scale = Vector2.ONE / _render_scale
 	_edge_noise = _make_edge_noise()
 	_make_relief()
 	_add_relief_shadow()
 	_add_grade()
+	_apply_canvas_size()
 	_viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	_noise.noise_type = FastNoiseLite.TYPE_SIMPLEX
 	_noise.frequency = NOISE_FREQUENCY
@@ -193,6 +201,16 @@ func _ready() -> void:
 	_density_spin.value_changed.connect(_on_density_changed)
 	_seed_spin.value_changed.connect(_on_seed_changed)
 	_reroll_btn.pressed.connect(func() -> void: reroll_seed())
+	_width_spin.min_value = ForgeDocument.MIN_CELLS
+	_width_spin.max_value = ForgeDocument.MAX_CELLS
+	_height_spin.min_value = ForgeDocument.MIN_CELLS
+	_height_spin.max_value = ForgeDocument.MAX_CELLS
+	_width_spin.value_changed.connect(func(v: float) -> void:
+		if not _syncing:
+			set_map_size(Vector2i(int(v), _map_cells.y)))
+	_height_spin.value_changed.connect(func(v: float) -> void:
+		if not _syncing:
+			set_map_size(Vector2i(_map_cells.x, int(v))))
 	_restore_layout()
 	_workspace.dragged.connect(func(_offset: int) -> void: _save_layout())
 	_inner_split.dragged.connect(func(_offset: int) -> void: _save_layout())
@@ -200,6 +218,33 @@ func _ready() -> void:
 	_changed()
 	_saved_snapshot = _snapshot()
 	_show_map_corner.call_deferred()
+
+## Size everything that follows the board: the working surface, the rendered
+## map, the relief and the passes over it. Materials are rebuilt (they know
+## the relief's texel size).
+func _apply_canvas_size() -> void:
+	_canvas_size = _map_cells * ForgeDocument.DEFAULT_PX_PER_CELL
+	var margin := Vector2(CANVAS_MARGIN, CANVAS_MARGIN)
+	_holder.custom_minimum_size = Vector2(_canvas_size) + margin * 2.0
+	_holder.size = _holder.custom_minimum_size
+	_viewport.size = Vector2i((Vector2(_canvas_size) * _render_scale).round())
+	_canvas_container.size = Vector2(_viewport.size)
+	var passes: Array = [_relief]
+	passes.append_array(_relief_passes)
+	for pass_viewport in passes:
+		if pass_viewport == null:
+			continue
+		pass_viewport.size = _canvas_size
+		for child in pass_viewport.get_children():
+			if child is ColorRect:
+				child.size = Vector2(_canvas_size)
+	for rect in [_relief_shadow_rect, _grade_rect]:
+		if rect != null:
+			rect.size = Vector2(_viewport.size)
+	if _relief_shadow_rect != null:
+		(_relief_shadow_rect.material as ShaderMaterial).set_shader_parameter("map_px", Vector2(_viewport.size))
+	_materials.clear()
+	_overlay.queue_redraw()
 
 ## Open on the map itself, not on the empty working margin around it.
 func _show_map_corner() -> void:
@@ -217,12 +262,16 @@ func _notification(what: int) -> void:
 
 func _retranslate_save_button() -> void:
 	_save_btn.text = tr("Update map") if editing_map else tr("Add to project")
+	_width_spin.suffix = tr("cells")
+	_height_spin.suffix = tr("cells")
 
 # --- The drawing as a map of the project (feature 025) -------------------------
 
 ## Start editing this drawing (a copy: nothing reaches the project until saved).
 func open_document(document: ForgeDocument) -> void:
 	_features = document.features.duplicate()
+	_map_cells = document.size_cells
+	_apply_canvas_size()
 	_mask = null
 	_draft = PackedVector2Array()
 	_freehand = PackedVector2Array()
@@ -233,9 +282,14 @@ func open_document(document: ForgeDocument) -> void:
 
 ## The drawing as it is now, detached from the board.
 func document() -> ForgeDocument:
+	return _as_document().duplicate_document()
+
+## The drawing as a document, sharing the board's own elements.
+func _as_document() -> ForgeDocument:
 	var doc := ForgeDocument.new()
-	doc.features = _features.duplicate()
-	return doc.duplicate_document()
+	doc.features = _features
+	doc.size_cells = _map_cells
+	return doc
 
 func is_modified() -> bool:
 	return _snapshot() != _saved_snapshot
@@ -246,9 +300,7 @@ func mark_saved(message: String) -> void:
 	_hint.text = message
 
 func _snapshot() -> String:
-	var doc := ForgeDocument.new()
-	doc.features = _features
-	return JSON.stringify(doc.to_dict())
+	return JSON.stringify(_as_document().to_dict())
 
 ## The map exactly as exported, without the editing aids.
 func render_image() -> Image:
@@ -450,6 +502,35 @@ func set_element_seed(index: int, value: int) -> void:
 	_features[index].seed = value
 	_changed()
 
+## The map's size in cells.
+func map_size() -> Vector2i:
+	return _map_cells
+
+## Resize the map. Elements stay where they are, anchored to the top-left
+## corner: what falls outside stays in the working margin, not lost.
+func set_map_size(cells: Vector2i) -> void:
+	cells = Vector2i(clampi(cells.x, ForgeDocument.MIN_CELLS, ForgeDocument.MAX_CELLS),
+		clampi(cells.y, ForgeDocument.MIN_CELLS, ForgeDocument.MAX_CELLS))
+	if cells == _map_cells:
+		_refresh_properties()
+		return
+	confirm()
+	_remember()
+	_map_cells = cells
+	_apply_canvas_size()
+	_changed()
+
+func grid_visible() -> bool:
+	return _grid_on
+
+## The grid: one square per cell, as on the table. An editing aid, never in
+## the saved image.
+func set_grid_visible(shown: bool) -> void:
+	_grid_on = shown
+	_grid_btn.set_pressed_no_signal(shown)
+	UILayoutStore.save_layout({"forge_grid": shown})
+	_overlay.queue_redraw()
+
 ## A new random seed for the selection: same shape, different details.
 func reroll_seed() -> void:
 	if _selected() == null:
@@ -467,7 +548,11 @@ func undo() -> void:
 	if _history.is_empty():
 		return
 	var state: Dictionary = JSON.parse_string(_history.pop_back())
-	_features = ForgeDocument.from_dict(state["document"]).features
+	var doc := ForgeDocument.from_dict(state["document"])
+	_features = doc.features
+	if doc.size_cells != _map_cells:
+		_map_cells = doc.size_cells
+		_apply_canvas_size()
 	_selected_index = int(state["selected"])
 	_changed()
 
@@ -475,7 +560,7 @@ func undo() -> void:
 
 func _start_painting() -> void:
 	_mask = ForgeMask.new(-Vector2(CANVAS_MARGIN, CANVAS_MARGIN),
-		Vector2(CANVAS_SIZE) + Vector2(CANVAS_MARGIN, CANVAS_MARGIN) * 2.0)
+		Vector2(_canvas_size) + Vector2(CANVAS_MARGIN, CANVAS_MARGIN) * 2.0)
 	var target := _selected()
 	if target != null and target.mode == "area":
 		# Painting with an area selected repaints that area.
@@ -567,9 +652,7 @@ static func _ring_area(points: PackedVector2Array) -> float:
 
 ## Remember the drawing as it is, before a change, for undo.
 func _remember() -> void:
-	var doc := ForgeDocument.new()
-	doc.features = _features
-	_history.append(JSON.stringify({"document": doc.to_dict(), "selected": _selected_index}))
+	_history.append(JSON.stringify({"document": _as_document().to_dict(), "selected": _selected_index}))
 	if _history.size() > HISTORY_LIMIT:
 		_history.pop_front()
 
@@ -792,6 +875,8 @@ func _build_tool_bar() -> void:
 		button.pressed.connect(func() -> void: set_tool(key))
 	_undo_btn.icon = ICON_UNDO
 	_undo_btn.pressed.connect(undo)
+	_grid_btn.icon = ICON_GRID
+	_grid_btn.toggled.connect(func(on: bool) -> void: set_grid_visible(on))
 	_reroll_btn.icon = ICON_REROLL
 	_size_spin.value_changed.connect(func(_v: float) -> void: _overlay.queue_redraw())
 
@@ -971,7 +1056,12 @@ func _refresh_properties() -> void:
 	var feature := _selected()
 	_no_selection.visible = feature == null
 	_properties.visible = feature != null
+	_map_properties.visible = feature == null
 	if feature == null:
+		_syncing = true
+		_width_spin.value = _map_cells.x
+		_height_spin.value = _map_cells.y
+		_syncing = false
 		return
 	_syncing = true
 	_type_option.clear()
@@ -1007,6 +1097,8 @@ func _restore_layout() -> void:
 		_workspace.split_offset = int(layout["forge_left_split"])
 	if layout.has("forge_inner_split"):
 		_inner_split.split_offset = int(layout["forge_inner_split"])
+	_grid_on = bool(layout.get("forge_grid", true))
+	_grid_btn.set_pressed_no_signal(_grid_on)
 
 func _save_layout() -> void:
 	UILayoutStore.save_layout({
@@ -1022,8 +1114,8 @@ func _rebuild() -> void:
 	for child in _relief_board.get_children():
 		child.queue_free()
 	var plain := Polygon2D.new()
-	plain.polygon = PackedVector2Array([Vector2(-8, -8), Vector2(CANVAS_SIZE.x + 8, -8),
-		Vector2(CANVAS_SIZE) + Vector2(8, 8), Vector2(-8, CANVAS_SIZE.y + 8)])
+	plain.polygon = PackedVector2Array([Vector2(-8, -8), Vector2(_canvas_size.x + 8, -8),
+		Vector2(_canvas_size) + Vector2(8, 8), Vector2(-8, _canvas_size.y + 8)])
 	var level := ForgeStyle.relief_value(0.0)
 	plain.color = Color(level, level, level, 1.0)
 	_relief_board.add_child(plain)
@@ -1069,8 +1161,8 @@ func _strew_clutter() -> void:
 		return
 	_noise.seed = 2026
 	_rng.seed = 2026
-	var field := PackedVector2Array([Vector2.ZERO, Vector2(CANVAS_SIZE.x, 0),
-		Vector2(CANVAS_SIZE), Vector2(0, CANVAS_SIZE.y)])
+	var field := PackedVector2Array([Vector2.ZERO, Vector2(_canvas_size.x, 0),
+		Vector2(_canvas_size), Vector2(0, _canvas_size.y)])
 	var places := ForgeGeometry.scatter(field, float(_style.clutter["spacing"]), 0.0,
 		_style.clutter["scale"], files.size(), _noise, _rng)
 	# Under everything drawn later: a lake or a road covers its stones.
@@ -1079,8 +1171,8 @@ func _strew_clutter() -> void:
 func _make_ground() -> Polygon2D:
 	var poly := Polygon2D.new()
 	poly.polygon = PackedVector2Array([
-		Vector2(-8, -8), Vector2(CANVAS_SIZE.x + 8, -8),
-		Vector2(CANVAS_SIZE) + Vector2(8, 8), Vector2(-8, CANVAS_SIZE.y + 8)])
+		Vector2(-8, -8), Vector2(_canvas_size.x + 8, -8),
+		Vector2(_canvas_size) + Vector2(8, 8), Vector2(-8, _canvas_size.y + 8)])
 	poly.material = _terrain_material(_style.ground)
 	return poly
 
@@ -1110,7 +1202,7 @@ func _terrain_material(key: String, stroke := false) -> ShaderMaterial:
 	mat.set_shader_parameter("saturation", float(look["saturation"]))
 	mat.set_shader_parameter("relief_tex", _relief_smooth.get_texture())
 	mat.set_shader_parameter("has_relief", true)
-	mat.set_shader_parameter("relief_texel", Vector2.ONE / Vector2(CANVAS_SIZE))
+	mat.set_shader_parameter("relief_texel", Vector2.ONE / Vector2(_canvas_size))
 	mat.set_shader_parameter("relief_step", _render_scale)
 	mat.set_shader_parameter("relief_unit", ForgeStyle.RELIEF_UNIT)
 	mat.set_shader_parameter("slope_light", _style.slope_light)
@@ -1162,6 +1254,7 @@ func _add_grade() -> void:
 		mat.set_shader_parameter(param, float(_style.grade[param]))
 	rect.material = mat
 	_viewport.add_child(rect)
+	_grade_rect = rect
 
 ## Water measures its depth as the distance from the shore, which the canvas
 ## signed distance field provides for every occluder: so each lake is one.
@@ -1179,7 +1272,7 @@ func _add_depth_source(ring: PackedVector2Array) -> void:
 func _make_relief() -> void:
 	_relief = SubViewport.new()
 	_relief.name = "Relief"
-	_relief.size = CANVAS_SIZE
+	_relief.size = _canvas_size
 	_relief.use_hdr_2d = true
 	_relief.disable_3d = true
 	_relief.transparent_bg = false
@@ -1189,17 +1282,18 @@ func _make_relief() -> void:
 	add_child(_relief)
 	var across := _blur_pass("ReliefAcross", _relief.get_texture(), Vector2(1, 0))
 	_relief_smooth = _blur_pass("ReliefSmooth", across.get_texture(), Vector2(0, 1))
+	_relief_passes = [across, _relief_smooth]
 
 ## One pass of the relief's blur, into a viewport of its own.
 func _blur_pass(pass_name: String, source: Texture2D, direction: Vector2) -> SubViewport:
 	var pass_viewport := SubViewport.new()
 	pass_viewport.name = pass_name
-	pass_viewport.size = CANVAS_SIZE
+	pass_viewport.size = _canvas_size
 	pass_viewport.use_hdr_2d = true
 	pass_viewport.disable_3d = true
 	pass_viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	var rect := ColorRect.new()
-	rect.size = Vector2(CANVAS_SIZE)
+	rect.size = Vector2(_canvas_size)
 	var mat := ShaderMaterial.new()
 	mat.shader = preload("res://scenes/forge/forge_relief_blur.gdshader")
 	mat.set_shader_parameter("relief_tex", source)
@@ -1225,6 +1319,7 @@ func _add_relief_shadow() -> void:
 	mat.set_shader_parameter("map_px", Vector2(_viewport.size))
 	rect.material = mat
 	_viewport.add_child(rect)
+	_relief_shadow_rect = rect
 
 func _relief_material(delta: float, rugged := 0.0, crag_scale := 260.0, ridged := true,
 		stroke := false) -> ShaderMaterial:
@@ -1559,6 +1654,8 @@ const _DRAFT := Color(1.0, 0.85, 0.2)
 func _draw_overlay() -> void:
 	# Draw in map coordinates, so every shape below can ignore the margin.
 	_overlay.draw_set_transform(Vector2(CANVAS_MARGIN, CANVAS_MARGIN))
+	if _grid_on:
+		_draw_grid()
 	_draw_margin()
 
 	# Every shape keeps a faint outline whatever tool is active: an area you
@@ -1607,10 +1704,23 @@ func _draw_overlay() -> void:
 		var erasing := Input.is_key_pressed(KEY_SHIFT) or (_brushing and not _brush_adds)
 		_overlay.draw_arc(_cursor, brush_radius(), 0.0, TAU, 48, _ERASE if erasing else _PAINT, 1.5)
 
+## One line per cell edge across the map, faint enough to draw through.
+func _draw_grid() -> void:
+	var cell := float(ForgeDocument.DEFAULT_PX_PER_CELL)
+	var line := Color(1, 1, 1, 0.16)
+	var points := PackedVector2Array()
+	for x in range(1, _map_cells.x):
+		points.append(Vector2(x * cell, 0.0))
+		points.append(Vector2(x * cell, _canvas_size.y))
+	for y in range(1, _map_cells.y):
+		points.append(Vector2(0.0, y * cell))
+		points.append(Vector2(_canvas_size.x, y * cell))
+	_overlay.draw_multiline(points, line, 1.0)
+
 ## Dim everything outside the map and outline the edge, so it is obvious both
 ## that work can continue out here and exactly where the export will cut.
 func _draw_margin() -> void:
-	var map_size := Vector2(CANVAS_SIZE)
+	var map_size := Vector2(_canvas_size)
 	var m := CANVAS_MARGIN
 	var veil := Color(0, 0, 0, 0.45)
 	_overlay.draw_rect(Rect2(-m, -m, map_size.x + m * 2.0, m), veil)

@@ -85,6 +85,13 @@ layout_mode = 2
 theme_type_variation = &"ToolButton"
 tooltip_text = "Undo (Ctrl+Z)"
 
+[node name="GridButton" type="Button" parent="VBox/TopBar"]
+layout_mode = 2
+theme_type_variation = &"ToolButton"
+toggle_mode = true
+button_pressed = true
+tooltip_text = "Show the grid (one square per cell)"
+
 [node name="Spacer" type="Control" parent="VBox/TopBar"]
 layout_mode = 2
 size_flags_horizontal = 3
@@ -180,6 +187,37 @@ layout_mode = 2
 theme_type_variation = &"DimLabel"
 text = "Select an element on the map or in the list."
 autowrap_mode = 3
+
+[node name="MapProperties" type="GridContainer" parent="VBox/Workspace/InnerSplit/RightPanel"]
+layout_mode = 2
+columns = 2
+
+[node name="MapLabel" type="Label" parent="VBox/Workspace/InnerSplit/RightPanel/MapProperties"]
+layout_mode = 2
+text = "Map"
+
+[node name="MapGap" type="Control" parent="VBox/Workspace/InnerSplit/RightPanel/MapProperties"]
+layout_mode = 2
+
+[node name="WidthLabel" type="Label" parent="VBox/Workspace/InnerSplit/RightPanel/MapProperties"]
+layout_mode = 2
+theme_type_variation = &"DimLabel"
+text = "Width"
+
+[node name="WidthSpin" type="SpinBox" parent="VBox/Workspace/InnerSplit/RightPanel/MapProperties"]
+layout_mode = 2
+size_flags_horizontal = 3
+tooltip_text = "Width of the map, in cells"
+
+[node name="HeightLabel" type="Label" parent="VBox/Workspace/InnerSplit/RightPanel/MapProperties"]
+layout_mode = 2
+theme_type_variation = &"DimLabel"
+text = "Height"
+
+[node name="HeightSpin" type="SpinBox" parent="VBox/Workspace/InnerSplit/RightPanel/MapProperties"]
+layout_mode = 2
+size_flags_horizontal = 3
+tooltip_text = "Height of the map, in cells"
 
 [node name="Properties" type="GridContainer" parent="VBox/Workspace/InnerSplit/RightPanel"]
 layout_mode = 2

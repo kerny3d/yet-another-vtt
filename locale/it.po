@@ -715,3 +715,24 @@ msgstr "Disegna il tratto in un solo gesto, poi Invio · Esc: annulla"
 msgid "Enter: confirm · Esc: cancel · Draw again to replace it"
 msgstr "Invio: conferma · Esc: annulla · Ridisegna per sostituirlo"
 
+msgid "Show the grid (one square per cell)"
+msgstr "Mostra la griglia (un quadretto per casella)"
+
+msgid "Map"
+msgstr "Mappa"
+
+msgid "Width"
+msgstr "Larghezza"
+
+msgid "Width of the map, in cells"
+msgstr "Larghezza della mappa, in caselle"
+
+msgid "Height"
+msgstr "Altezza"
+
+msgid "Height of the map, in cells"
+msgstr "Altezza della mappa, in caselle"
+
+msgid "cells"
+msgstr "caselle"
+
