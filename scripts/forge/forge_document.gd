@@ -39,8 +39,11 @@ func to_dict() -> Dictionary:
 		var anchors := []
 		for p in f.anchors:
 			anchors.append([p.x, p.y])
-		list.append({"mode": f.mode, "key": f.key, "seed": f.seed, "density": f.density,
-			"name": f.name, "visible": f.visible, "anchors": anchors})
+		var entry := {"mode": f.mode, "key": f.key, "seed": f.seed, "density": f.density,
+			"name": f.name, "visible": f.visible, "anchors": anchors}
+		if f.mode == "light":
+			entry["angle"] = f.angle
+		list.append(entry)
 	return {
 		"format": FORMAT,
 		"size_cells": [size_cells.x, size_cells.y],
@@ -69,6 +72,7 @@ static func from_dict(data: Dictionary) -> ForgeDocument:
 			anchors, int(entry.get("seed", 1)))
 		f.density = float(entry.get("density", 1.0))
 		f.visible = bool(entry.get("visible", true))
+		f.angle = posmod(int(entry.get("angle", 0)), 360)
 		if anchors.size() >= f.min_anchors():
 			# Drawings older than names (feature 027) get the default ones.
 			f.name = str(entry.get("name", ""))
@@ -79,7 +83,8 @@ static func from_dict(data: Dictionary) -> ForgeDocument:
 
 ## The translated name of a terrain or stroke type: "Forest", "River".
 static func type_label(key: String) -> String:
-	var entry: Dictionary = ForgePalette.regions().get(key, ForgePalette.paths().get(key, {}))
+	var entry: Dictionary = ForgePalette.regions().get(key,
+		ForgePalette.paths().get(key, ForgePalette.lights().get(key, {})))
 	return TranslationServer.translate(str(entry.get("label", key)))
 
 ## The default name for a new element of type `key`: its label and the first
@@ -93,6 +98,16 @@ func next_name(key: String) -> String:
 	while used.has("%s %d" % [label, n]):
 		n += 1
 	return "%s %d" % [label, n]
+
+## The fires of the drawing (feature 031), for whoever draws them live: one
+## {key, cell, angle} per visible light, `cell` its point measured in cells
+## from the top-left corner of the map.
+func lights() -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	for f in features:
+		if f.mode == "light" and f.visible and not f.anchors.is_empty() 				and ForgePalette.lights().has(f.key):
+			out.append({"key": f.key, "cell": f.anchors[0] / float(px_per_cell), "angle": f.angle})
+	return out
 
 ## How a map drawn on this board sits under the global grid: one board cell is
 ## one grid cell, from the top-left corner. No aligning by hand, ever.

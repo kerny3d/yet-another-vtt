@@ -787,3 +787,38 @@ msgstr "Arido"
 msgid "Swamp"
 msgstr "Palude"
 
+# --- Fire and the time of day (feature 031) ---
+
+msgid "Day"
+msgstr "Giorno"
+
+msgid "Dawn"
+msgstr "Alba"
+
+msgid "Dusk"
+msgstr "Tramonto"
+
+msgid "Night"
+msgstr "Notte"
+
+msgid "Time of day: %s"
+msgstr "Ora del giorno: %s"
+
+msgid "Campfire"
+msgstr "Fuoco da campo"
+
+msgid "Wall torch"
+msgstr "Torcia da parete"
+
+msgid "Place: put a fire on the map with a click (L)"
+msgstr "Posiziona: metti un fuoco sulla mappa con un clic (L)"
+
+msgid "Direction"
+msgstr "Direzione"
+
+msgid "Which way it faces: a torch hangs on the wall behind it"
+msgstr "Verso dove guarda: una torcia è appesa al muro dietro di sé"
+
+msgid "Click to place the fire · Choose campfire or torch in the palette · Turn a torch in its properties"
+msgstr "Clic: posiziona il fuoco · Scegli fuoco da campo o torcia nella tavolozza · Gira la torcia nelle proprietà"
+

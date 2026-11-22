@@ -12,7 +12,8 @@ class_name ForgeFeature
 ## from them, which is then perturbed by noise at render time - so moving a
 ## handle moves the shape without ever freezing the natural edge into the data.
 
-## "area" (a closed region filled with terrain) or "path" (a stroke: river, road).
+## "area" (a closed region filled with terrain), "path" (a stroke: river, road)
+## or "light" (a fire placed on one point, feature 031).
 var mode: String = "area"
 ## Which terrain or stroke type, keyed into ForgePalette.
 var key: String = ""
@@ -31,6 +32,9 @@ var density: float = 1.0
 var name: String = ""
 ## Hidden elements stay in the drawing but are neither drawn nor exported.
 var visible: bool = true
+## Which way a light faces, in degrees clockwise (feature 031): a wall torch at
+## 0 hangs on a wall to its north. Always a multiple of 45.
+var angle: int = 0
 
 static func make(p_mode: String, p_key: String, p_anchors: PackedVector2Array,
 		p_seed: int) -> ForgeFeature:
@@ -50,7 +54,13 @@ func remove_anchor(index: int) -> void:
 	anchors.remove_at(index)
 
 func min_anchors() -> int:
-	return 3 if mode == "area" else 2
+	match mode:
+		"area": return 3
+		"light": return 1
+	return 2
+
+## Radius around a light's point that picks it, in drawing pixels.
+const LIGHT_PICK := 16.0
 
 ## The shape the anchors describe, ready to draw or fill.
 ##
@@ -67,6 +77,8 @@ func outline() -> PackedVector2Array:
 ## Does this object cover `point`? Areas test their filled shape; paths test a
 ## band around the stroke, since a line has no inside.
 func contains(point: Vector2, path_width: float) -> bool:
+	if mode == "light":
+		return not anchors.is_empty() and anchors[0].distance_to(point) <= LIGHT_PICK
 	var shape := outline()
 	if mode == "area":
 		return shape.size() >= 3 and Geometry2D.is_point_in_polygon(point, shape)
@@ -87,7 +99,7 @@ func anchor_at(point: Vector2, radius: float) -> int:
 ## insert at, or -1 when the point is not near the outline.
 func edge_insert_index(point: Vector2, radius: float) -> int:
 	var n := anchors.size()
-	if n < 2:
+	if n < 2 or mode == "light":
 		return -1
 	var best := -1
 	var best_distance := radius

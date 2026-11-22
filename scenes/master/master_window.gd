@@ -169,12 +169,55 @@ func _ready() -> void:
 	_preview_container.gui_input.connect(_on_preview_gui_input)
 	_setup_center_players()
 	_setup_language_menu()
+	_setup_time_of_day()
 	_retranslate()
 	get_window().grab_focus()
 	# Intercept window close button; app won't quit until we call get_tree().quit().
 	get_tree().auto_accept_quit = false
 	_setup_autosave()
 	_reopen_last_project.call_deferred()
+
+# --- Time of day (feature 031) ---
+
+var _time_buttons := {}
+
+## Four buttons in the top bar, one per hour, for the map being edited: a
+## radio, like the fog mode. The players' screen follows at once.
+func _setup_time_of_day() -> void:
+	var group := PanelContainer.new()
+	group.name = "TimeGroup"
+	group.theme_type_variation = &"Segment"
+	group.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var row := HBoxContainer.new()
+	group.add_child(row)
+	for hour in TimeOfDay.NAMES:
+		var button := Button.new()
+		button.name = "%sButton" % hour.capitalize()
+		button.theme_type_variation = &"ToolButton"
+		button.toggle_mode = true
+		button.icon = load("res://assets/ui/time/%s.svg" % hour)
+		button.pressed.connect(func() -> void:
+			if Session.master_map_index >= 0:
+				Session.set_time_of_day(Session.master_map_index, hour)
+			_sync_time_buttons())
+		row.add_child(button)
+		_time_buttons[hour] = button
+	var separator := VSeparator.new()
+	var bar := _ping_btn.get_parent()
+	bar.add_child(separator)
+	bar.move_child(separator, _ping_btn.get_index() + 1)
+	bar.add_child(group)
+	bar.move_child(group, separator.get_index() + 1)
+	Session.map_time_changed.connect(func(_index: int, _hour: String) -> void: _sync_time_buttons())
+	Session.master_map_switched.connect(func(_index: int, _map: MapData) -> void: _sync_time_buttons())
+	_sync_time_buttons()
+
+func _sync_time_buttons() -> void:
+	var map := Session.current_map()
+	for hour in _time_buttons:
+		var button: Button = _time_buttons[hour]
+		button.disabled = map == null
+		button.set_pressed_no_signal(map != null and map.time_of_day == hour)
 
 # --- Auto-save and the last project (feature 029) ---
 
@@ -286,6 +329,8 @@ func _retranslate() -> void:
 	_brush_btn.tooltip_text = tr("Brush on the fog\nP covers, E reveals - hold Alt to invert")
 	_area_btn.tooltip_text = tr("Area on the fog\nA covers, R reveals - hold Alt to invert")
 	_ping_btn.tooltip_text = tr("Ping: point something out to the players")
+	for hour in _time_buttons:
+		(_time_buttons[hour] as Button).tooltip_text = tr("Time of day: %s") % TimeOfDay.label(hour)
 	_cover_btn.tooltip_text = tr("The tools cover with fog")
 	_reveal_btn.tooltip_text = tr("The tools reveal under the fog")
 	# Tabs are named after their nodes, which stay in English.
