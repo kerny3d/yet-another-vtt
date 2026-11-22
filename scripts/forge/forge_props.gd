@@ -158,7 +158,7 @@ static func bake_boulder(seed: int, size: int, light: Vector3) -> Image:
 	var b := a * rng.randf_range(0.6, 0.95)
 	var rot := rng.randf() * TAU
 	var lumps := [rng.randf() * TAU, rng.randf() * TAU, rng.randf() * TAU]
-	var stone := Color(0.42, 0.4, 0.37).lerp(Color(0.38, 0.38, 0.37), rng.randf())
+	var stone := Color(0.52, 0.5, 0.46).lerp(Color(0.48, 0.48, 0.46), rng.randf())
 	stone = stone * rng.randf_range(0.88, 1.06)
 	var lichen := Color(0.52, 0.55, 0.36)
 	# Most stones are broken, not rolled: a polygon of cleavage planes, mixed
@@ -211,7 +211,7 @@ static func bake_boulder(seed: int, size: int, light: Vector3) -> Image:
 			var col := stone * (0.88 + facets.z * 0.24) * (0.92 + grain.z * 0.16) * (0.93 + fine.z * 0.14)
 			# Lichen keeps to the top, in patches.
 			var patch := smoothstep(0.6, 0.8, _worley(p, a * 0.3, seed + 11).z) * smoothstep(0.4, 0.8, dome)
-			albedo[i] = col.lerp(lichen, patch * 0.5)
+			albedo[i] = col.lerp(lichen, patch * 0.32)
 	return _shade(size, height, alpha, albedo, hollow, light, 0.24)
 
 ## A clump of reeds: thin blades fanning out from a tuft, leaning outwards,
