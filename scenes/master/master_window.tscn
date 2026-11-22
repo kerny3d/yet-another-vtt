@@ -451,7 +451,8 @@ tooltip_text = "Next enemy's icon"
 layout_mode = 2
 theme_type_variation = &"ToolButton"
 toggle_mode = true
-tooltip_text = "Add it hidden from the players"
+tooltip_text = "New enemies start hidden from the players"
+text = "Hidden"
 
 [node name="AddEnemyButton" type="Button" parent="VBox/Workspace/InnerSplit/SidePanel/RightPanelTabs/Enemies/AddEnemyRow"]
 layout_mode = 2

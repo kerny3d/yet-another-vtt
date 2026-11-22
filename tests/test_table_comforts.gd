@@ -124,3 +124,14 @@ func test_old_projects_have_no_framing() -> void:
 	var map := MapData.new()
 	check_eq(map.master_zoom, 0.0, "nessuna inquadratura: quella di sempre")
 	check(not EnemyData.new().hidden, "e nemici tutti visibili")
+
+func test_visibility_belongs_to_each_enemy() -> void:
+	var first := _map_with_enemy(true)
+	var clone := Session.clone_enemy(0, first)
+	var other := Session.add_enemy(0, "Orco", Color.BLUE)
+	check(clone.hidden and not other.hidden, "il clone nasce come l'originale, un nemico nuovo come scelto")
+	Session.set_enemy_hidden(clone, false)
+	check(first.hidden, "mostrare il clone non tocca l'originale")
+	check(not clone.hidden, "solo il clone")
+	Session.set_enemy_hidden(other, true)
+	check(not clone.hidden and first.hidden, "e nascondere un terzo non tocca gli altri")

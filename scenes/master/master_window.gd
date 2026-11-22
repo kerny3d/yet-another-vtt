@@ -999,11 +999,13 @@ func _make_enemy_row(enemy: EnemyData, map_index: int) -> Control:
 
 	# Feature 028: the eye comes first, like on the map rows: whether the players
 	# can see it is what changes mid-game.
+	# A switch of this enemy's own: lit (crossed eye on the accent) while it is
+	# hidden, quiet while the players can see it.
 	var eye := _icon_button(ICON_EYE_OFF if enemy.hidden else ICON_EYE,
 		tr("Hidden from the players: click to show it") if enemy.hidden else tr("Hide from the players"))
 	eye.theme_type_variation = &"ToolButton"
-	eye.toggle_mode = false
-	eye.pressed.connect(func() -> void: Session.set_enemy_hidden(enemy, not enemy.hidden))
+	eye.set_pressed_no_signal(enemy.hidden)
+	eye.toggled.connect(func(on: bool) -> void: Session.set_enemy_hidden(enemy, on))
 	row.add_child(eye)
 
 	var name_label := Label.new()
