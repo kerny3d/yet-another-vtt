@@ -508,74 +508,17 @@ msgstr "Centauro"
 
 # --- Map Forge (behind a feature flag) ---
 
-msgid "Element:"
-msgstr "Elemento:"
-
-msgid "Close [Enter]"
-msgstr "Chiudi [Invio]"
-
-msgid "Undo last"
-msgstr "Annulla ultimo"
-
 msgid "Clear"
 msgstr "Pulisci"
 
-msgid "  Brush:"
-msgstr "  Pennello:"
-
-msgid "  New seeds:"
-msgstr "  Seed nuovi:"
-
 msgid "Export PNG"
 msgstr "Esporta PNG"
-
-msgid "Selection:"
-msgstr "Selezione:"
-
-msgid "nothing selected"
-msgstr "niente selezionato"
-
-msgid "  Seed:"
-msgstr "  Seed:"
-
-msgid "  Density:"
-msgstr "  Densità:"
 
 msgid "Delete"
 msgstr "Elimina"
 
 msgid "Export map as PNG"
 msgstr "Esporta mappa come PNG"
-
-msgid "Select / Edit"
-msgstr "Seleziona / Modifica"
-
-msgid "Area: %s"
-msgstr "Area: %s"
-
-msgid "Brush: %s"
-msgstr "Pennello: %s"
-
-msgid "Stroke: %s"
-msgstr "Tratto: %s"
-
-msgid "%s · %d anchors"
-msgstr "%s · %d ancore"
-
-msgid "%s · elements: %d"
-msgstr "%s · elementi: %d"
-
-msgid "Click: select · Drag an anchor: move it · Double click on the edge: add an anchor · Right click on an anchor: remove it · Del: delete"
-msgstr "Click: seleziona · Trascina ancora: sposta · Doppio click sul bordo: aggiungi ancora · Destro su ancora: rimuovi · Canc: elimina"
-
-msgid "Click: add a point · Right click/Enter: close the area (min 3 points) · Esc: cancel"
-msgstr "Click: aggiungi punto · Destro/Invio: chiudi area (min 3 punti) · Esc: annulla"
-
-msgid "Click: add a point · Right click/Enter: finish the stroke (min 2 points) · Esc: cancel"
-msgstr "Click: aggiungi punto · Destro/Invio: chiudi tratto (min 2 punti) · Esc: annulla"
-
-msgid "Drag to paint · the stroke becomes an area with editable anchors · Brush = radius"
-msgstr "Trascina per dipingere · il tratto diventa un'area con ancore modificabili · Pennello = raggio"
 
 msgid "Export failed: %s"
 msgstr "Esportazione fallita: %s"
@@ -685,3 +628,90 @@ msgstr "Salvata nel progetto come '%s'."
 
 msgid "The drawing has changes that are not in the project. Close it anyway?"
 msgstr "Il disegno ha modifiche non ancora nel progetto. Chiuderlo comunque?"
+
+# --- Map Forge editor (feature 027) ---
+
+msgid "Select and edit (V)"
+msgstr "Seleziona e modifica (V)"
+
+msgid "Brush: paint an area, right button or Shift to erase, Enter to confirm (B)"
+msgstr "Pennello: dipingi un'area, tasto destro o Maiusc per cancellare, Invio per confermare (B)"
+
+msgid "Polygon: click the corners, Enter to close (P)"
+msgstr "Poligono: clicca gli angoli, Invio per chiudere (P)"
+
+msgid "Stroke: draw a road, river or trail, Enter to confirm (S)"
+msgstr "Tratto: disegna una strada, un fiume o un sentiero, Invio per confermare (S)"
+
+msgid "Size"
+msgstr "Misura"
+
+msgid "Brush size (Ctrl + wheel)"
+msgstr "Misura del pennello (Ctrl + rotellina)"
+
+msgid "Undo (Ctrl+Z)"
+msgstr "Annulla (Ctrl+Z)"
+
+msgid "Elements"
+msgstr "Elementi"
+
+msgid "Nothing drawn yet: pick a terrain and paint."
+msgstr "Ancora niente: scegli un terreno e dipingi."
+
+msgid "Properties"
+msgstr "Proprietà"
+
+msgid "Select an element on the map or in the list."
+msgstr "Seleziona un elemento sulla mappa o nell'elenco."
+
+msgid "Type"
+msgstr "Tipo"
+
+msgid "Density"
+msgstr "Densità"
+
+msgid "Seed"
+msgstr "Seme"
+
+msgid "Roll a new seed"
+msgstr "Tira un nuovo seme"
+
+msgid "Areas have no holes: to open one, draw another area (a clearing) over it."
+msgstr "Le aree non hanno buchi: per aprirne uno, disegnaci sopra un'altra area (una radura)."
+
+msgid "A polygon needs at least 3 corners."
+msgstr "Un poligono ha bisogno di almeno 3 angoli."
+
+msgid "Drag to change what is drawn on top"
+msgstr "Trascina per cambiare cosa sta sopra"
+
+msgid "Click to rename"
+msgstr "Clicca per rinominare"
+
+msgid "Hide"
+msgstr "Nascondi"
+
+msgid "Show"
+msgstr "Mostra"
+
+msgid "Click: select · Drag a point: move it · Double click on the edge: add a point · Right click on a point: remove it · Del: delete"
+msgstr "Clic: seleziona · Trascina un punto: spostalo · Doppio clic sul bordo: aggiungi un punto · Clic destro su un punto: toglilo · Canc: elimina"
+
+msgid "Enter: confirm · Esc: cancel · Right button or Shift: erase"
+msgstr "Invio: conferma · Esc: annulla · Tasto destro o Maiusc: cancella"
+
+msgid "Paint to grow the selected area, right button or Shift to shrink it, then Enter"
+msgstr "Dipingi per allargare l'area selezionata, tasto destro o Maiusc per restringerla, poi Invio"
+
+msgid "Paint an area, right button or Shift to erase, then Enter · Ctrl + wheel: brush size"
+msgstr "Dipingi un'area, tasto destro o Maiusc per cancellare, poi Invio · Ctrl + rotellina: misura del pennello"
+
+msgid "Click the corners · Enter or click the first corner: close · Esc: cancel"
+msgstr "Clicca gli angoli · Invio o clic sul primo angolo: chiudi · Esc: annulla"
+
+msgid "Draw the stroke in one go, then Enter · Esc: cancel"
+msgstr "Disegna il tratto in un solo gesto, poi Invio · Esc: annulla"
+
+msgid "Enter: confirm · Esc: cancel · Draw again to replace it"
+msgstr "Invio: conferma · Esc: annulla · Ridisegna per sostituirlo"
+

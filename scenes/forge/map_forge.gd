@@ -1,26 +1,25 @@
 extends Control
 class_name MapForge
-## Map Forge (feature 018): a small top-down map drawing surface.
+## Map Forge (feature 018): drawing top-down maps.
 ##
-## Deliberately a SEPARATE tool from the VTT. It shares no state with Session:
-## the only thing that crosses the boundary is a PNG the master exports and then
-## adds to a project by hand, exactly like a map downloaded from the internet.
+## THE DOCUMENT is a list of ForgeFeature in drawing order (the last one is drawn
+## on top), and every one of them stays editable for as long as it exists. Each
+## edit rebuilds the board from the document, so there is exactly one code path
+## producing what you see and what you save. How things LOOK is ForgeStyle's
+## business (feature 026); this file draws them and edits them.
 ##
-## There is no perspective and no camera here - a top-down map IS plain 2D
-## drawing, so the whole tool is Polygon2D / Line2D / MultiMesh composited into a
-## SubViewport, which doubles as the thing we save to disk.
+## Since feature 025 a drawing becomes a map of the project: "Add to project"
+## hands the master window the document and a rendered image, and a map drawn
+## here reopens here ("Update map").
 ##
-## Since feature 025 a drawing becomes a map of the project directly: "Add to
-## project" hands the master window the document and a rendered image, and a
-## map drawn here reopens here to be edited ("Update map"). The PNG export
-## stays, for maps meant to leave the app.
-##
-## THE DOCUMENT is a list of ForgeFeature in drawing order, and every one of them
-## stays editable for as long as it exists. Clicking corners and painting
-## freehand are two ways of producing the same thing - a ring of anchors - so how
-## a shape was drawn never limits what can be done to it later. Each edit
-## rebuilds the board from those anchors, which means there is exactly one code
-## path producing what you see and what you export.
+## THE EDITOR (feature 027) works like the rest of the app: a tool bar of icon
+## buttons and terrain swatches, the elements listed on the left (top = drawn on
+## top), the selection's properties on the right. Areas are painted with a
+## brush, as many strokes as wanted - right button or Shift erases - and Enter
+## turns the painting into areas (ForgeMask); strokes are drawn freehand and
+## confirmed the same way; the polygon tool clicks corners for straight edges.
+## Everything goes through a small public API (set_tool, paint, confirm, ...),
+## which is what the widgets call and what the tests drive.
 
 const CANVAS_SIZE := Vector2i(1400, 1000)
 ## Working space around the map. Shapes are free to extend past the map edge -
@@ -32,30 +31,56 @@ const NOISE_FREQUENCY := 0.006
 ## How close the mouse must be to grab a handle or land on an edge.
 const HANDLE_RADIUS := 9.0
 const EDGE_GRAB := 10.0
-## Distance the mouse must travel before a painted stroke records another point.
+## Distance the mouse must travel before a stroke records another point.
 const PAINT_STEP := 6.0
 ## The widest contour step of a slope in the relief, in drawing pixels: the
 ## blur that smooths the steps away spans about as much.
 const RELIEF_STEP_MAX := 14.0
+## How far a painted outline or a freehand stroke may stray when it is reduced
+## to editable points, in drawing pixels.
+const OUTLINE_TOLERANCE := 6.0
+const STROKE_TOLERANCE := 8.0
+const HISTORY_LIMIT := 100
 
-@onready var _holder: Control = $VBox/CanvasScroll/CanvasHolder
-@onready var _canvas_container: SubViewportContainer = $VBox/CanvasScroll/CanvasHolder/CanvasContainer
-@onready var _viewport: SubViewport = $VBox/CanvasScroll/CanvasHolder/CanvasContainer/Canvas
-@onready var _board: Node2D = $VBox/CanvasScroll/CanvasHolder/CanvasContainer/Canvas/Board
-@onready var _overlay: Control = $VBox/CanvasScroll/CanvasHolder/Overlay
-@onready var _terrain_option: OptionButton = $VBox/Toolbar/TerrainOption
-@onready var _close_btn: Button = $VBox/Toolbar/CloseShapeButton
-@onready var _undo_btn: Button = $VBox/Toolbar/UndoButton
-@onready var _clear_btn: Button = $VBox/Toolbar/ClearButton
-@onready var _radius_spin: SpinBox = $VBox/Toolbar/RadiusSpin
-@onready var _seed_spin: SpinBox = $VBox/Toolbar/SeedSpin
-@onready var _export_btn: Button = $VBox/Toolbar/ExportButton
-@onready var _save_btn: Button = $VBox/Toolbar/SaveButton
-@onready var _selection_label: Label = $VBox/SelectionBar/SelectionLabel
-@onready var _area_seed_spin: SpinBox = $VBox/SelectionBar/AreaSeedSpin
-@onready var _density_spin: SpinBox = $VBox/SelectionBar/DensitySpin
-@onready var _delete_btn: Button = $VBox/SelectionBar/DeleteButton
-@onready var _hint: Label = $VBox/HintLabel
+const ICON_SELECT := preload("res://assets/ui/forge/pointer.svg")
+const ICON_BRUSH := preload("res://assets/ui/tabler/brush.svg")
+const ICON_POLYGON := preload("res://assets/ui/forge/polygon.svg")
+const ICON_STROKE := preload("res://assets/ui/forge/route.svg")
+const ICON_UNDO := preload("res://assets/ui/forge/undo.svg")
+const ICON_EYE := preload("res://assets/ui/tabler/eye.svg")
+const ICON_EYE_OFF := preload("res://assets/ui/forge/eye-off.svg")
+const ICON_TRASH := preload("res://assets/ui/tabler/trash.svg")
+const ICON_REROLL := preload("res://assets/ui/tabler/dice-5.svg")
+
+const TOOLS := ["select", "brush", "polygon", "stroke"]
+
+@onready var _holder: Control = %CanvasHolder
+@onready var _canvas_container: SubViewportContainer = %CanvasContainer
+@onready var _viewport: SubViewport = %Canvas
+@onready var _board: Node2D = %Board
+@onready var _overlay: Control = %Overlay
+@onready var _tool_buttons := {
+	"select": $VBox/TopBar/ToolGroup/Tools/SelectTool,
+	"brush": $VBox/TopBar/ToolGroup/Tools/BrushTool,
+	"polygon": $VBox/TopBar/ToolGroup/Tools/PolygonTool,
+	"stroke": $VBox/TopBar/ToolGroup/Tools/StrokeTool,
+}
+@onready var _palette: HBoxContainer = $VBox/TopBar/PaletteGroup/Palette
+@onready var _size_spin: SpinBox = $VBox/TopBar/SizeSpin
+@onready var _undo_btn: Button = $VBox/TopBar/UndoButton
+@onready var _export_btn: Button = $VBox/TopBar/ExportButton
+@onready var _save_btn: Button = $VBox/TopBar/SaveButton
+@onready var _workspace: HSplitContainer = $VBox/Workspace
+@onready var _inner_split: HSplitContainer = $VBox/Workspace/InnerSplit
+@onready var _element_rows: VBoxContainer = $VBox/Workspace/LeftPanel/ElementScroll/ElementRows
+@onready var _empty_list: Label = $VBox/Workspace/LeftPanel/EmptyListLabel
+@onready var _no_selection: Label = $VBox/Workspace/InnerSplit/RightPanel/NoSelectionLabel
+@onready var _properties: GridContainer = $VBox/Workspace/InnerSplit/RightPanel/Properties
+@onready var _type_option: OptionButton = $VBox/Workspace/InnerSplit/RightPanel/Properties/TypeOption
+@onready var _density_spin: SpinBox = $VBox/Workspace/InnerSplit/RightPanel/Properties/DensitySpin
+@onready var _seed_spin: SpinBox = $VBox/Workspace/InnerSplit/RightPanel/Properties/SeedRow/SeedSpin
+@onready var _reroll_btn: Button = $VBox/Workspace/InnerSplit/RightPanel/Properties/SeedRow/RerollButton
+@onready var _hint: Label = $VBox/Workspace/InnerSplit/Center/HintLabel
 @onready var _export_dialog: FileDialog = $ExportDialog
 
 ## The master pressed "Add to project" / "Update map" (feature 025). Whoever
@@ -72,19 +97,35 @@ var editing_map := false :
 ## The document as last saved, to tell whether there is anything to lose.
 var _saved_snapshot := ""
 var _selected_index := -1
+## Earlier states of the drawing, for undo (snapshots, newest last).
+var _history: Array[String] = []
 
-## Outline being clicked out with the area/path tool, not yet committed.
+var _tool := "brush"
+## The terrain the brush and the polygon paint, and the stroke type.
+var _area_key := "forest"
+var _stroke_key := "road"
+
+## The painting in progress (brush), null when there is none; the element it
+## repaints (-1 for new areas) and the terrain it is for.
+var _mask: ForgeMask = null
+var _mask_target := -1
+var _mask_key := ""
+var _mask_preview: Array[PackedVector2Array] = []
+## The brush stroke under the mouse, and whether it adds or erases.
+var _brushing := false
+var _brush_adds := true
+var _brush_last := Vector2.ZERO
+## Corners clicked with the polygon tool.
 var _draft := PackedVector2Array()
-
-## Freehand stroke in progress. Only the overlay follows it while the mouse is
-## down; the board is rebuilt once, on release, because regenerating every
-## scatter on every mouse motion would be pointless work.
-var _painting := false
-var _paint_path := PackedVector2Array()
+## A freehand stroke drawn and not yet confirmed, and whether it is being drawn.
+var _freehand := PackedVector2Array()
+var _drawing_freehand := false
 
 var _drag_anchor := -1
+var _drag_moved := false
 var _cursor := Vector2.ZERO
 var _cursor_on := false
+var _syncing := false
 
 ## The look every map is rendered with (feature 026). The board is drawn in
 ## drawing coordinates (CANVAS_SIZE) but rendered at the style's resolution:
@@ -108,12 +149,13 @@ var _relief_smooth: SubViewport = null
 ## Trees, rocks, reeds: over every terrain, so no ground drawn later slices a
 ## crown in half. Added to the board last.
 var _props_layer: Node2D = null
+var _swatches := {}
 
 var _noise := FastNoiseLite.new()
 var _rng := RandomNumberGenerator.new()
-var _syncing := false
 
 func _ready() -> void:
+	theme = AppTheme.build()
 	# One source of truth for the margin: the holder is the map plus a working
 	# border on every side, with the map itself inset into the middle of it.
 	var margin := Vector2(CANVAS_MARGIN, CANVAS_MARGIN)
@@ -135,27 +177,33 @@ func _ready() -> void:
 	_noise.noise_type = FastNoiseLite.TYPE_SIMPLEX
 	_noise.frequency = NOISE_FREQUENCY
 
-	_populate_tools()
+	_build_tool_bar()
+	_build_palette()
 	_overlay.gui_input.connect(_on_canvas_input)
 	_overlay.draw.connect(_draw_overlay)
 	_overlay.mouse_exited.connect(_on_canvas_exited)
-	_close_btn.pressed.connect(_commit_draft)
-	_undo_btn.pressed.connect(_undo)
-	_clear_btn.pressed.connect(_clear)
 	_export_btn.pressed.connect(func() -> void: _export_dialog.popup_centered_ratio(0.6))
 	_export_dialog.file_selected.connect(_export_png)
 	_save_btn.pressed.connect(func() -> void: save_requested.emit())
 	_retranslate_save_button()
-	_area_seed_spin.value_changed.connect(_on_selection_edited)
-	_density_spin.value_changed.connect(_on_selection_edited)
-	_delete_btn.pressed.connect(_delete_selected)
-	_select(-1)
-	_rebuild()
+	_type_option.item_selected.connect(_on_type_chosen)
+	_density_spin.value_changed.connect(_on_density_changed)
+	_seed_spin.value_changed.connect(_on_seed_changed)
+	_reroll_btn.pressed.connect(func() -> void: reroll_seed())
+	_restore_layout()
+	_workspace.dragged.connect(func(_offset: int) -> void: _save_layout())
+	_inner_split.dragged.connect(func(_offset: int) -> void: _save_layout())
+	set_tool("brush")
+	_changed()
 	_saved_snapshot = _snapshot()
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_TRANSLATION_CHANGED and _save_btn != null:
 		_retranslate_save_button()
+		_build_palette()
+		_refresh_list()
+		_refresh_properties()
+		_refresh_hint()
 
 func _retranslate_save_button() -> void:
 	_save_btn.text = tr("Update map") if editing_map else tr("Add to project")
@@ -165,9 +213,12 @@ func _retranslate_save_button() -> void:
 ## Start editing this drawing (a copy: nothing reaches the project until saved).
 func open_document(document: ForgeDocument) -> void:
 	_features = document.features.duplicate()
+	_mask = null
 	_draft = PackedVector2Array()
-	_select(-1)
-	_rebuild()
+	_freehand = PackedVector2Array()
+	_history.clear()
+	_selected_index = -1
+	_changed()
 	_saved_snapshot = _snapshot()
 
 ## The drawing as it is now, detached from the board.
@@ -197,35 +248,330 @@ func render_image() -> Image:
 	_overlay.visible = true
 	return image
 
-func _populate_tools() -> void:
-	# Selection comes first: it is the tool the master returns to between edits.
-	_terrain_option.add_item(tr("Select / Edit"))
-	_terrain_option.set_item_metadata(0, {"mode": "select", "key": ""})
-	for key in ForgePalette.regions():
-		_terrain_option.add_item(tr("Area: %s") % _palette_label(ForgePalette.regions(), key))
-		_terrain_option.set_item_metadata(_terrain_option.item_count - 1, {"mode": "area", "key": key})
-	for key in ForgePalette.regions():
-		_terrain_option.add_item(tr("Brush: %s") % _palette_label(ForgePalette.regions(), key))
-		_terrain_option.set_item_metadata(_terrain_option.item_count - 1, {"mode": "brush", "key": key})
-	for key in ForgePalette.paths():
-		_terrain_option.add_item(tr("Stroke: %s") % _palette_label(ForgePalette.paths(), key))
-		_terrain_option.set_item_metadata(_terrain_option.item_count - 1, {"mode": "path", "key": key})
-	_terrain_option.select(0)
-	_terrain_option.item_selected.connect(func(_i: int) -> void:
-		# Switching tool abandons a half-drawn outline rather than committing it
-		# to the wrong terrain.
+# --- Public editing API (what the widgets call, and the tests drive) -----------
+
+## The elements of the drawing, bottom (drawn first) to top.
+func elements() -> Array[ForgeFeature]:
+	return _features
+
+func selected_index() -> int:
+	return _selected_index
+
+func current_tool() -> String:
+	return _tool
+
+## "select", "brush", "polygon" or "stroke". A painting, polygon or stroke in
+## progress is confirmed first rather than lost.
+func set_tool(tool_name: String) -> void:
+	if not TOOLS.has(tool_name):
+		return
+	if tool_name != _tool:
+		confirm()
+	_tool = tool_name
+	for key in _tool_buttons:
+		(_tool_buttons[key] as Button).set_pressed_no_signal(key == _tool)
+	_size_spin.editable = _tool == "brush"
+	_refresh_hint()
+	_overlay.queue_redraw()
+
+## What the brush and polygon paint (an area type), or what the stroke tool
+## draws (a stroke type). Choosing a terrain means drawing something new: the
+## selection is dropped, and the tool follows the kind of terrain.
+func set_terrain(key: String) -> void:
+	confirm()
+	if ForgePalette.regions().has(key):
+		_area_key = key
+		if _tool != "brush" and _tool != "polygon":
+			set_tool("brush")
+	elif ForgePalette.paths().has(key):
+		_stroke_key = key
+		set_tool("stroke")
+	else:
+		return
+	select_element(-1)
+	_sync_swatches()
+
+func brush_radius() -> float:
+	return float(_size_spin.value)
+
+func set_brush_radius(radius: float) -> void:
+	_size_spin.value = radius
+
+## Paint (or erase) along `points` with the brush. With an area selected the
+## painting repaints that area; otherwise it makes new ones. Nothing changes in
+## the drawing until confirm().
+func paint(points: PackedVector2Array, add := true) -> void:
+	if points.is_empty():
+		return
+	if _mask == null:
+		_start_painting()
+	_mask.stroke(points, brush_radius(), add)
+	_mask_preview = _mask.rings()
+	_refresh_hint()
+	_overlay.queue_redraw()
+
+func is_painting() -> bool:
+	return _mask != null
+
+## A freehand stroke (road, river, trail), pending until confirm().
+func draw_stroke(points: PackedVector2Array) -> void:
+	_freehand = points
+	_refresh_hint()
+	_overlay.queue_redraw()
+
+## A corner of the polygon in progress.
+func add_corner(point: Vector2) -> void:
+	_draft.append(point)
+	_refresh_hint()
+	_overlay.queue_redraw()
+
+## Enter: whatever is in progress becomes part of the drawing.
+func confirm() -> void:
+	if _mask != null:
+		_confirm_painting()
+	elif not _draft.is_empty():
+		_confirm_polygon()
+	elif not _freehand.is_empty():
+		_confirm_stroke()
+
+## Esc: whatever is in progress is dropped; with nothing in progress, the
+## selection is.
+func cancel() -> void:
+	if _mask != null or not _draft.is_empty() or not _freehand.is_empty():
+		_mask = null
+		_mask_preview.clear()
+		_brushing = false
 		_draft = PackedVector2Array()
+		_freehand = PackedVector2Array()
+		_drawing_freehand = false
+	else:
+		select_element(-1)
+	_refresh_hint()
+	_overlay.queue_redraw()
+
+func select_element(index: int) -> void:
+	if index >= _features.size() or (index >= 0 and not _features[index].visible):
+		index = -1
+	_selected_index = index
+	_drag_anchor = -1
+	_refresh_list()
+	_refresh_properties()
+	_refresh_hint()
+	_overlay.queue_redraw()
+
+func delete_element(index: int) -> void:
+	if index < 0 or index >= _features.size():
+		return
+	_remember()
+	_features.remove_at(index)
+	if _selected_index == index:
+		_selected_index = -1
+	elif _selected_index > index:
+		_selected_index -= 1
+	_changed()
+
+func rename_element(index: int, new_name: String) -> void:
+	if index < 0 or index >= _features.size():
+		return
+	var feature := _features[index]
+	var clean := new_name.strip_edges()
+	if clean == "":
+		# An empty name falls back to the default one, not to nothing.
+		feature.name = ""
+		var others: Array[ForgeFeature] = _features.duplicate()
+		others.remove_at(index)
+		var doc := ForgeDocument.new()
+		doc.features = others
+		clean = doc.next_name(feature.key)
+	if clean == feature.name:
+		_refresh_list()
+		return
+	_remember()
+	feature.name = clean
+	_refresh_list()
+
+func set_element_visible(index: int, shown: bool) -> void:
+	if index < 0 or index >= _features.size() or _features[index].visible == shown:
+		return
+	_remember()
+	_features[index].visible = shown
+	if not shown and _selected_index == index:
+		_selected_index = -1
+	_changed()
+
+## Move an element to another place in the drawing order (indices count from
+## the bottom: the last element is drawn on top).
+func move_element(from: int, to: int) -> void:
+	if from < 0 or from >= _features.size():
+		return
+	to = clampi(to, 0, _features.size() - 1)
+	if from == to:
+		return
+	_remember()
+	var selected := _selected()
+	var feature := _features[from]
+	_features.remove_at(from)
+	_features.insert(to, feature)
+	_selected_index = _features.find(selected) if selected != null else -1
+	_changed()
+
+func set_element_type(index: int, key: String) -> void:
+	if index < 0 or index >= _features.size():
+		return
+	var feature := _features[index]
+	var table := ForgePalette.regions() if feature.mode == "area" else ForgePalette.paths()
+	if not table.has(key) or feature.key == key:
+		return
+	_remember()
+	feature.key = key
+	_changed()
+
+func set_element_density(index: int, density: float) -> void:
+	if index < 0 or index >= _features.size() or is_equal_approx(_features[index].density, density):
+		return
+	_remember()
+	_features[index].density = density
+	_changed()
+
+func set_element_seed(index: int, value: int) -> void:
+	if index < 0 or index >= _features.size() or _features[index].seed == value:
+		return
+	_remember()
+	_features[index].seed = value
+	_changed()
+
+## A new random seed for the selection: same shape, different details.
+func reroll_seed() -> void:
+	if _selected() == null:
+		return
+	var value := _features[_selected_index].seed
+	while value == _features[_selected_index].seed:
+		value = randi_range(1, 99999)
+	set_element_seed(_selected_index, value)
+
+func undo() -> void:
+	if _mask != null or not _draft.is_empty() or not _freehand.is_empty():
+		# Undoing a painting in progress drops it: nothing was committed yet.
+		cancel()
+		return
+	if _history.is_empty():
+		return
+	var state: Dictionary = JSON.parse_string(_history.pop_back())
+	_features = ForgeDocument.from_dict(state["document"]).features
+	_selected_index = int(state["selected"])
+	_changed()
+
+# --- Painting, polygons and strokes --------------------------------------------
+
+func _start_painting() -> void:
+	_mask = ForgeMask.new(-Vector2(CANVAS_MARGIN, CANVAS_MARGIN),
+		Vector2(CANVAS_SIZE) + Vector2(CANVAS_MARGIN, CANVAS_MARGIN) * 2.0)
+	var target := _selected()
+	if target != null and target.mode == "area":
+		# Painting with an area selected repaints that area.
+		_mask_target = _selected_index
+		_mask_key = target.key
+		_mask.fill(target.outline())
+	else:
+		_mask_target = -1
+		_mask_key = _area_key
+
+func _confirm_painting() -> void:
+	var mask := _mask
+	_mask = null
+	_mask_preview.clear()
+	_brushing = false
+	var holes := mask.has_holes()
+	var rings := mask.rings()
+	var shapes: Array[PackedVector2Array] = []
+	for ring in rings:
+		var simplified := ForgeGeometry.simplify(ring, OUTLINE_TOLERANCE)
+		if simplified.size() >= 3:
+			shapes.append(simplified)
+	# The biggest part keeps the element being repainted; the rest are new.
+	shapes.sort_custom(func(a, b) -> bool: return absf(_ring_area(a)) > absf(_ring_area(b)))
+	if _mask_target >= 0 and _mask_target < _features.size():
+		_remember()
+		var target := _features[_mask_target]
+		if shapes.is_empty():
+			_features.remove_at(_mask_target)
+			_selected_index = -1
+		else:
+			target.anchors = shapes.pop_front()
+			_selected_index = _mask_target
+		for shape in shapes:
+			_add_area(shape, target.key)
+	elif not shapes.is_empty():
+		_remember()
+		for shape in shapes:
+			_add_area(shape, _mask_key)
+		_selected_index = _features.size() - shapes.size()
+	_changed()
+	if holes:
+		_hint.text = tr("Areas have no holes: to open one, draw another area (a clearing) over it.")
+
+func _confirm_polygon() -> void:
+	var corners := _draft
+	_draft = PackedVector2Array()
+	if corners.size() < 3:
 		_refresh_hint()
-		_overlay.queue_redraw())
+		_hint.text = tr("A polygon needs at least 3 corners.")
+		_overlay.queue_redraw()
+		return
+	_remember()
+	_add_area(corners, _area_key)
+	_selected_index = _features.size() - 1
+	_changed()
 
-func _tool() -> Dictionary:
-	var idx := _terrain_option.selected
-	if idx < 0:
-		return {"mode": "select", "key": ""}
-	return _terrain_option.get_item_metadata(idx)
+func _confirm_stroke() -> void:
+	var line := ForgeGeometry.simplify(_freehand, STROKE_TOLERANCE)
+	_freehand = PackedVector2Array()
+	_drawing_freehand = false
+	if line.size() < 2 or line[0].distance_to(line[line.size() - 1]) < PAINT_STEP:
+		_changed()
+		return
+	_remember()
+	var feature := ForgeFeature.make("path", _stroke_key, line, randi_range(1, 99999))
+	feature.name = _free_name(_stroke_key)
+	_features.append(feature)
+	_selected_index = _features.size() - 1
+	_changed()
 
-func _tool_mode() -> String:
-	return str(_tool()["mode"])
+func _add_area(ring: PackedVector2Array, key: String) -> void:
+	var feature := ForgeFeature.make("area", key, ring, randi_range(1, 99999))
+	feature.name = _free_name(key)
+	_features.append(feature)
+
+func _free_name(key: String) -> String:
+	var doc := ForgeDocument.new()
+	doc.features = _features
+	return doc.next_name(key)
+
+static func _ring_area(points: PackedVector2Array) -> float:
+	var total := 0.0
+	for i in points.size():
+		var a := points[i]
+		var b := points[(i + 1) % points.size()]
+		total += a.x * b.y - b.x * a.y
+	return total * 0.5
+
+## Remember the drawing as it is, before a change, for undo.
+func _remember() -> void:
+	var doc := ForgeDocument.new()
+	doc.features = _features
+	_history.append(JSON.stringify({"document": doc.to_dict(), "selected": _selected_index}))
+	if _history.size() > HISTORY_LIMIT:
+		_history.pop_front()
+
+## After any change to the drawing: redraw it and every view of it.
+func _changed() -> void:
+	if _selected_index >= _features.size():
+		_selected_index = -1
+	_rebuild()
+	_refresh_list()
+	_refresh_properties()
+	_refresh_hint()
+	_undo_btn.disabled = _history.is_empty() and _mask == null
 
 func _selected() -> ForgeFeature:
 	if _selected_index < 0 or _selected_index >= _features.size():
@@ -241,59 +587,100 @@ func _to_canvas(position: Vector2) -> Vector2:
 	return position - Vector2(CANVAS_MARGIN, CANVAS_MARGIN)
 
 func _on_canvas_input(event: InputEvent) -> void:
-	var mode := _tool_mode()
-
 	if event is InputEventMouseMotion:
-		_cursor = _to_canvas((event as InputEventMouseMotion).position)
-		_cursor_on = true
-		# A button released outside the window never comes back as a release
-		# here, which would otherwise leave a handle stuck to the mouse.
-		if (_drag_anchor >= 0 or _painting) and not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
-			_drag_anchor = -1
-			if _painting:
-				_painting = false
-				_commit_stroke()
-			_overlay.queue_redraw()
-			return
-		if _drag_anchor >= 0:
-			_move_anchor(_cursor)
-		elif _painting:
-			_extend_stroke(_cursor)
-		_overlay.queue_redraw()
-		return
-
-	if not (event is InputEventMouseButton):
+		_on_mouse_moved(_to_canvas((event as InputEventMouseMotion).position))
 		return
 	var mb := event as InputEventMouseButton
+	if mb == null:
+		return
 	var at := _to_canvas(mb.position)
 	_cursor = at
-
-	if mb.button_index == MOUSE_BUTTON_LEFT:
-		if mode == "select":
-			if mb.pressed:
-				if mb.double_click:
-					_insert_anchor(at)
-				else:
-					_press_select(at)
-			else:
-				_drag_anchor = -1
-		elif mode == "brush":
-			if mb.pressed:
-				_painting = true
-				_paint_path = PackedVector2Array([at])
-			else:
-				_painting = false
-				_commit_stroke()
-		elif mb.pressed:
-			_draft.append(at)
-			_refresh_hint()
+	# Ctrl + wheel sizes the brush; the plain wheel keeps scrolling the canvas.
+	if mb.pressed and mb.ctrl_pressed and (mb.button_index == MOUSE_BUTTON_WHEEL_UP or mb.button_index == MOUSE_BUTTON_WHEEL_DOWN):
+		var step := 2.0 if mb.button_index == MOUSE_BUTTON_WHEEL_UP else -2.0
+		set_brush_radius(brush_radius() + step)
+		_overlay.accept_event()
 		_overlay.queue_redraw()
+		return
+	if mb.pressed:
+		_overlay.grab_focus()
+	match _tool:
+		"select": _select_button(mb, at)
+		"brush": _brush_button(mb, at)
+		"polygon": _polygon_button(mb, at)
+		"stroke": _stroke_button(mb, at)
+	_overlay.queue_redraw()
 
-	elif mb.button_index == MOUSE_BUTTON_RIGHT and mb.pressed:
-		if mode == "select":
-			_remove_anchor(at)
+func _on_mouse_moved(at: Vector2) -> void:
+	_cursor = at
+	_cursor_on = true
+	# A button released outside the window never comes back as a release here,
+	# which would otherwise leave a handle or a brush stuck to the mouse.
+	var held := Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) or Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT)
+	if not held:
+		_end_drag()
+	if _drag_anchor >= 0:
+		_move_anchor(at)
+	elif _brushing:
+		paint(PackedVector2Array([_brush_last, at]), _brush_adds)
+		_brush_last = at
+	elif _drawing_freehand:
+		if _freehand.is_empty() or at.distance_to(_freehand[_freehand.size() - 1]) >= PAINT_STEP:
+			_freehand.append(at)
+	_overlay.queue_redraw()
+
+func _end_drag() -> void:
+	if _drag_anchor >= 0 and _drag_moved:
+		_changed()
+	_drag_anchor = -1
+	_drag_moved = false
+	_brushing = false
+	_drawing_freehand = false
+
+func _select_button(mb: InputEventMouseButton, at: Vector2) -> void:
+	if mb.button_index == MOUSE_BUTTON_LEFT:
+		if not mb.pressed:
+			_end_drag()
+		elif mb.double_click:
+			_insert_anchor(at)
 		else:
-			_commit_draft()
+			_press_select(at)
+	elif mb.button_index == MOUSE_BUTTON_RIGHT and mb.pressed:
+		_remove_anchor(at)
+
+func _brush_button(mb: InputEventMouseButton, at: Vector2) -> void:
+	if mb.button_index != MOUSE_BUTTON_LEFT and mb.button_index != MOUSE_BUTTON_RIGHT:
+		return
+	if not mb.pressed:
+		_brushing = false
+		return
+	_brushing = true
+	_brush_adds = mb.button_index == MOUSE_BUTTON_LEFT and not mb.shift_pressed
+	_brush_last = at
+	paint(PackedVector2Array([at]), _brush_adds)
+
+func _polygon_button(mb: InputEventMouseButton, at: Vector2) -> void:
+	if not mb.pressed:
+		return
+	if mb.button_index == MOUSE_BUTTON_LEFT:
+		# Clicking the first corner again closes the shape.
+		if _draft.size() >= 3 and at.distance_to(_draft[0]) <= HANDLE_RADIUS:
+			confirm()
+		else:
+			add_corner(at)
+	elif mb.button_index == MOUSE_BUTTON_RIGHT:
+		confirm()
+
+func _stroke_button(mb: InputEventMouseButton, at: Vector2) -> void:
+	if mb.button_index != MOUSE_BUTTON_LEFT:
+		return
+	if mb.pressed:
+		# A new gesture replaces a stroke drawn but not confirmed.
+		_drawing_freehand = true
+		_freehand = PackedVector2Array([at])
+	else:
+		_drawing_freehand = false
+	_refresh_hint()
 
 func _on_canvas_exited() -> void:
 	_cursor_on = false
@@ -301,80 +688,33 @@ func _on_canvas_exited() -> void:
 
 func _unhandled_key_input(event: InputEvent) -> void:
 	var ke := event as InputEventKey
-	if ke == null or not ke.pressed:
+	if ke == null or not ke.pressed or ke.echo:
 		return
+	# Typing a name in the list owns the keyboard.
+	var focused := get_viewport().gui_get_focus_owner()
+	if focused is LineEdit or focused is SpinBox:
+		return
+	var handled := true
 	if ke.keycode == KEY_ENTER or ke.keycode == KEY_KP_ENTER:
-		_commit_draft()
-		accept_event()
+		confirm()
 	elif ke.keycode == KEY_ESCAPE:
-		if not _draft.is_empty():
-			_draft = PackedVector2Array()
-		else:
-			_select(-1)
-		_refresh_hint()
-		_overlay.queue_redraw()
+		cancel()
+	elif ke.keycode == KEY_Z and ke.ctrl_pressed:
+		undo()
+	elif ke.keycode == KEY_DELETE and _selected() != null and not is_painting():
+		delete_element(_selected_index)
+	elif ke.keycode == KEY_V and not ke.ctrl_pressed:
+		set_tool("select")
+	elif ke.keycode == KEY_B and not ke.ctrl_pressed:
+		set_tool("brush")
+	elif ke.keycode == KEY_P and not ke.ctrl_pressed:
+		set_tool("polygon")
+	elif ke.keycode == KEY_S and not ke.ctrl_pressed:
+		set_tool("stroke")
+	else:
+		handled = false
+	if handled:
 		accept_event()
-	elif ke.keycode == KEY_DELETE and _selected() != null and _draft.is_empty():
-		_delete_selected()
-		accept_event()
-
-# --- Clicked outlines (area / path tools) ------------------------------------
-
-func _commit_draft() -> void:
-	var tool_ := _tool()
-	var mode := str(tool_["mode"])
-	if mode != "area" and mode != "path":
-		return
-	var feature := ForgeFeature.make(mode, str(tool_["key"]), _draft, int(_seed_spin.value))
-	if _draft.size() < feature.min_anchors():
-		_refresh_hint()
-		return
-	_features.append(feature)
-	_draft = PackedVector2Array()
-	_select(_features.size() - 1)
-	_rebuild()
-
-# --- Freehand painting -------------------------------------------------------
-
-func _extend_stroke(at: Vector2) -> void:
-	if _paint_path.is_empty() or at.distance_to(_paint_path[_paint_path.size() - 1]) >= PAINT_STEP:
-		_paint_path.append(at)
-
-## Turn the painted stroke into an editable area.
-##
-## The stroke is the path swept by a disc, so offsetting the polyline by the
-## brush radius gives exactly the shape that was painted. That hull has hundreds
-## of vertices, which would be useless as handles, so it is simplified down to
-## the points that actually carry the shape.
-func _commit_stroke() -> void:
-	var radius := float(_radius_spin.value)
-	var hull := ForgeGeometry.stroke_hull(_paint_path, radius)
-	_paint_path = PackedVector2Array()
-	if hull.size() < 3:
-		return
-	var key := str(_tool()["key"])
-	var epsilon := maxf(6.0, radius * 0.35)
-
-	# Painting over an area of the same terrain extends it, instead of stacking a
-	# second one on top with a seam down the middle.
-	for i in _features.size():
-		var existing := _features[i]
-		if existing.mode != "area" or existing.key != key:
-			continue
-		var merged := ForgeGeometry.union_rings(existing.outline(), hull)
-		if merged.is_empty():
-			continue
-		existing.anchors = ForgeGeometry.simplify(merged, epsilon)
-		_select(i)
-		_rebuild()
-		return
-
-	var simplified := ForgeGeometry.simplify(hull, epsilon)
-	if simplified.size() < 3:
-		return
-	_features.append(ForgeFeature.make("area", key, simplified, int(_seed_spin.value)))
-	_select(_features.size() - 1)
-	_rebuild()
 
 # --- Selection and anchor editing --------------------------------------------
 
@@ -385,20 +725,23 @@ func _press_select(at: Vector2) -> void:
 	if current != null:
 		var anchor := current.anchor_at(at, HANDLE_RADIUS)
 		if anchor >= 0:
+			_remember()
 			_drag_anchor = anchor
+			_drag_moved = false
 			return
 	# Topmost first: pick what the master can actually see at that point.
 	for i in range(_features.size() - 1, -1, -1):
-		if _features[i].contains(at, _path_width(_features[i])):
-			_select(i)
+		if _features[i].visible and _features[i].contains(at, _path_width(_features[i])):
+			select_element(i)
 			return
-	_select(-1)
+	select_element(-1)
 
 func _move_anchor(to: Vector2) -> void:
 	var feature := _selected()
 	if feature == null or _drag_anchor < 0 or _drag_anchor >= feature.anchors.size():
 		return
 	feature.anchors[_drag_anchor] = to
+	_drag_moved = true
 	_rebuild()
 
 func _insert_anchor(at: Vector2) -> void:
@@ -408,8 +751,9 @@ func _insert_anchor(at: Vector2) -> void:
 	var index := feature.edge_insert_index(at, EDGE_GRAB)
 	if index < 0:
 		return
+	_remember()
 	feature.insert_anchor(index, at)
-	_rebuild()
+	_changed()
 
 func _remove_anchor(at: Vector2) -> void:
 	var feature := _selected()
@@ -418,55 +762,9 @@ func _remove_anchor(at: Vector2) -> void:
 	var index := feature.anchor_at(at, HANDLE_RADIUS)
 	if index < 0 or feature.anchors.size() <= feature.min_anchors():
 		return
+	_remember()
 	feature.remove_anchor(index)
-	_rebuild()
-
-func _select(index: int) -> void:
-	_selected_index = index
-	_drag_anchor = -1
-	_sync_selection_controls()
-
-func _delete_selected() -> void:
-	if _selected_index < 0 or _selected_index >= _features.size():
-		return
-	_features.remove_at(_selected_index)
-	_select(-1)
-	_rebuild()
-
-func _sync_selection_controls() -> void:
-	var feature := _selected()
-	var has := feature != null
-	var is_area: bool = has and feature.mode == "area"
-	_area_seed_spin.editable = has
-	_density_spin.editable = is_area
-	_delete_btn.disabled = not has
-	if not has:
-		_selection_label.text = tr("nothing selected")
-		return
-	_selection_label.text = tr("%s · %d anchors") % [_label_of(feature), feature.anchors.size()]
-	# Writing the widgets back must not look like the master editing them.
-	_syncing = true
-	_area_seed_spin.set_value_no_signal(feature.seed)
-	_density_spin.set_value_no_signal(feature.density)
-	_syncing = false
-
-func _on_selection_edited(_value: float) -> void:
-	var feature := _selected()
-	if feature == null or _syncing:
-		return
-	feature.seed = int(_area_seed_spin.value)
-	feature.density = float(_density_spin.value)
-	_rebuild()
-
-func _label_of(feature: ForgeFeature) -> String:
-	var table: Dictionary = ForgePalette.regions() if feature.mode == "area" else ForgePalette.paths()
-	var cfg: Dictionary = table.get(feature.key, {})
-	var label_text := tr(str(cfg.get("label", feature.key)))
-	return tr("Area: %s") % label_text if feature.mode == "area" else tr("Stroke: %s") % label_text
-
-## A palette entry's name, in the interface language (feature 023).
-func _palette_label(table: Dictionary, key: String) -> String:
-	return tr(str(table[key]["label"]))
+	_changed()
 
 func _path_width(feature: ForgeFeature) -> float:
 	if feature.mode != "path":
@@ -474,21 +772,237 @@ func _path_width(feature: ForgeFeature) -> float:
 	var cfg: Dictionary = ForgePalette.paths().get(feature.key, {})
 	return float(cfg.get("width", 20.0))
 
-# --- History -----------------------------------------------------------------
+# --- Tool bar and palette ------------------------------------------------------
 
-func _undo() -> void:
-	if not _draft.is_empty():
-		_draft = PackedVector2Array()
-	elif not _features.is_empty():
-		_features.pop_back()
-		_select(-1)
-	_rebuild()
+func _build_tool_bar() -> void:
+	var icons := {"select": ICON_SELECT, "brush": ICON_BRUSH, "polygon": ICON_POLYGON, "stroke": ICON_STROKE}
+	for key in _tool_buttons:
+		var button: Button = _tool_buttons[key]
+		button.icon = icons[key]
+		button.pressed.connect(func() -> void: set_tool(key))
+	_undo_btn.icon = ICON_UNDO
+	_undo_btn.pressed.connect(undo)
+	_reroll_btn.icon = ICON_REROLL
+	_size_spin.value_changed.connect(func(_v: float) -> void: _overlay.queue_redraw())
 
-func _clear() -> void:
-	_features.clear()
-	_draft = PackedVector2Array()
-	_select(-1)
-	_rebuild()
+## A swatch per area type, then per stroke type: a small piece of what it looks
+## like in the current style.
+func _build_palette() -> void:
+	for child in _palette.get_children():
+		child.queue_free()
+	_swatches.clear()
+	var first := true
+	for table in [ForgePalette.regions(), ForgePalette.paths()]:
+		if not first:
+			_palette.add_child(VSeparator.new())
+		first = false
+		for key in table:
+			var swatch := Button.new()
+			swatch.theme_type_variation = &"ToolButton"
+			swatch.toggle_mode = true
+			swatch.icon = swatch_texture(key)
+			swatch.expand_icon = true
+			swatch.custom_minimum_size = Vector2(30, 30)
+			swatch.add_theme_constant_override("icon_max_width", 24)
+			swatch.tooltip_text = ForgeDocument.type_label(key)
+			swatch.pressed.connect(func() -> void: set_terrain(key))
+			_palette.add_child(swatch)
+			_swatches[key] = swatch
+	_sync_swatches()
+
+func _sync_swatches() -> void:
+	for key in _swatches:
+		var current := _stroke_key if ForgePalette.paths().has(key) else _area_key
+		(_swatches[key] as Button).set_pressed_no_signal(key == current)
+
+## A small picture of a terrain or stroke type, from the style's own texture.
+func swatch_texture(key: String) -> Texture2D:
+	var look := _style.look(key)
+	if bool(look.get("water", false)):
+		var gradient := Gradient.new()
+		gradient.set_color(0, look["shallow"])
+		gradient.set_color(1, look["deep"])
+		var water := GradientTexture2D.new()
+		water.gradient = gradient
+		water.fill = GradientTexture2D.FILL_RADIAL
+		water.fill_from = Vector2(1, 1)
+		water.fill_to = Vector2(0, 0)
+		water.width = 48
+		water.height = 48
+		return water
+	var albedo: Texture2D = load(str(look["albedo"]))
+	var piece := AtlasTexture.new()
+	piece.atlas = albedo
+	# A corner of the photo, about as much as a few cells of the map.
+	var side := minf(albedo.get_width(), 360.0)
+	piece.region = Rect2(0, 0, side, side)
+	return piece
+
+# --- Element list ----------------------------------------------------------------
+
+## One row per element, topmost-drawn first: [swatch] name [eye] [bin].
+func _refresh_list() -> void:
+	if _element_rows == null:
+		return
+	for child in _element_rows.get_children():
+		_element_rows.remove_child(child)
+		child.queue_free()
+	for index in range(_features.size() - 1, -1, -1):
+		_element_rows.add_child(_make_row(index))
+	_empty_list.visible = _features.is_empty()
+
+func _make_row(index: int) -> PanelContainer:
+	var feature := _features[index]
+	var frame := PanelContainer.new()
+	frame.add_theme_stylebox_override("panel", _row_style(index == _selected_index))
+	frame.mouse_filter = Control.MOUSE_FILTER_STOP
+	frame.tooltip_text = tr("Drag to change what is drawn on top")
+	var row := HBoxContainer.new()
+	row.mouse_filter = Control.MOUSE_FILTER_PASS
+	frame.add_child(row)
+
+	var icon := TextureRect.new()
+	icon.texture = swatch_texture(feature.key)
+	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	icon.custom_minimum_size = Vector2(18, 18)
+	icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	icon.mouse_filter = Control.MOUSE_FILTER_PASS
+	icon.modulate.a = 1.0 if feature.visible else 0.4
+	row.add_child(icon)
+
+	var name_edit := LineEdit.new()
+	name_edit.text = feature.name
+	name_edit.flat = true
+	name_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	name_edit.select_all_on_focus = true
+	name_edit.tooltip_text = tr("Click to rename")
+	name_edit.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+	if not feature.visible:
+		name_edit.add_theme_color_override("font_color", AppTheme.TEXT_DIM)
+	name_edit.focus_entered.connect(func() -> void:
+		if _selected_index != index and feature.visible:
+			_select_from_list(index))
+	name_edit.text_submitted.connect(func(text: String) -> void:
+		rename_element(index, text)
+		name_edit.release_focus())
+	name_edit.focus_exited.connect(func() -> void:
+		if index < _features.size() and _features[index] == feature and name_edit.text != feature.name:
+			rename_element(index, name_edit.text))
+	row.add_child(name_edit)
+
+	var eye := Button.new()
+	eye.theme_type_variation = &"ToolButton"
+	eye.icon = ICON_EYE if feature.visible else ICON_EYE_OFF
+	eye.tooltip_text = tr("Hide") if feature.visible else tr("Show")
+	eye.pressed.connect(func() -> void: set_element_visible(index, not feature.visible))
+	row.add_child(eye)
+
+	var bin := Button.new()
+	bin.theme_type_variation = &"ToolButton"
+	bin.icon = ICON_TRASH
+	bin.tooltip_text = tr("Delete")
+	bin.pressed.connect(func() -> void: delete_element(index))
+	row.add_child(bin)
+
+	frame.gui_input.connect(func(event: InputEvent) -> void:
+		var mb := event as InputEventMouseButton
+		if mb != null and mb.pressed and mb.button_index == MOUSE_BUTTON_LEFT and feature.visible:
+			_select_from_list(index))
+	frame.set_drag_forwarding(
+		func(_at: Vector2) -> Variant:
+			var preview := Label.new()
+			preview.text = feature.name
+			frame.set_drag_preview(preview)
+			return {"forge_element": index},
+		func(_at: Vector2, data: Variant) -> bool:
+			return data is Dictionary and data.has("forge_element"),
+		func(at: Vector2, data: Variant) -> void:
+			var from := int(data["forge_element"])
+			# Rows run top (drawn last) to bottom: dropping on the top half of
+			# a row puts the element above it in the drawing.
+			var to := index if at.y >= frame.size.y * 0.5 else index + 1
+			if from < to:
+				to -= 1
+			move_element(from, to))
+	return frame
+
+func _select_from_list(index: int) -> void:
+	confirm()
+	if _tool != "select":
+		set_tool("select")
+	select_element(index)
+
+## Same as the master window's map list: the selected row is lit, with an
+## accent edge.
+func _row_style(selected: bool) -> StyleBox:
+	var style: StyleBox
+	if selected:
+		var flat := StyleBoxFlat.new()
+		flat.bg_color = AppTheme.PANEL_HI
+		flat.border_color = AppTheme.ACCENT
+		flat.border_width_left = 3
+		flat.corner_radius_top_right = 3
+		flat.corner_radius_bottom_right = 3
+		style = flat
+	else:
+		style = StyleBoxEmpty.new()
+	style.content_margin_left = 5
+	style.content_margin_right = 2
+	style.content_margin_top = 1
+	style.content_margin_bottom = 1
+	return style
+
+# --- Properties ------------------------------------------------------------------
+
+func _refresh_properties() -> void:
+	if _properties == null:
+		return
+	var feature := _selected()
+	_no_selection.visible = feature == null
+	_properties.visible = feature != null
+	if feature == null:
+		return
+	_syncing = true
+	_type_option.clear()
+	var table := ForgePalette.regions() if feature.mode == "area" else ForgePalette.paths()
+	for key in table:
+		_type_option.add_icon_item(swatch_texture(key), ForgeDocument.type_label(key))
+		_type_option.set_item_metadata(_type_option.item_count - 1, key)
+		if key == feature.key:
+			_type_option.select(_type_option.item_count - 1)
+	_density_spin.value = feature.density
+	_density_spin.editable = feature.mode == "area"
+	_seed_spin.value = feature.seed
+	_syncing = false
+
+func _on_type_chosen(item: int) -> void:
+	if not _syncing:
+		set_element_type(_selected_index, str(_type_option.get_item_metadata(item)))
+
+func _on_density_changed(value: float) -> void:
+	if not _syncing:
+		set_element_density(_selected_index, value)
+
+func _on_seed_changed(value: float) -> void:
+	if not _syncing:
+		set_element_seed(_selected_index, int(value))
+
+# --- Layout ----------------------------------------------------------------------
+
+## The side panels' sizes, per computer, like the master window's.
+func _restore_layout() -> void:
+	var layout := UILayoutStore.load_layout()
+	if layout.has("forge_left_split"):
+		_workspace.split_offset = int(layout["forge_left_split"])
+	if layout.has("forge_inner_split"):
+		_inner_split.split_offset = int(layout["forge_inner_split"])
+
+func _save_layout() -> void:
+	UILayoutStore.save_layout({
+		"forge_left_split": _workspace.split_offset,
+		"forge_inner_split": _inner_split.split_offset,
+	})
 
 # --- Rendering ---------------------------------------------------------------
 
@@ -1028,8 +1542,11 @@ func _stroke_line(stroke: PackedVector2Array, cfg: Dictionary, width: float) -> 
 
 # --- Overlay (editing aids, never exported) ----------------------------------
 
+const _PAINT := Color(0.4, 0.9, 1.0)
+const _ERASE := Color(1.0, 0.45, 0.4)
+const _DRAFT := Color(1.0, 0.85, 0.2)
+
 func _draw_overlay() -> void:
-	var mode := _tool_mode()
 	# Draw in map coordinates, so every shape below can ignore the margin.
 	_overlay.draw_set_transform(Vector2(CANVAS_MARGIN, CANVAS_MARGIN))
 	_draw_margin()
@@ -1037,40 +1554,48 @@ func _draw_overlay() -> void:
 	# Every shape keeps a faint outline whatever tool is active: an area you
 	# cannot see is an area you cannot go back and edit.
 	for i in _features.size():
-		if i == _selected_index:
+		if i == _selected_index or not _features[i].visible:
+			continue
+		if _mask != null and i == _mask_target:
 			continue
 		_stroke_shape(_features[i], Color(1, 1, 1, 0.22), 1.0)
 
 	var feature := _selected()
-	if feature != null:
+	if feature != null and not (_mask != null and _selected_index == _mask_target):
 		if feature.mode == "area":
 			var shape := feature.outline()
 			if shape.size() >= 3:
 				_overlay.draw_colored_polygon(shape, Color(0.35, 0.75, 1.0, 0.10))
 		_stroke_shape(feature, Color(0.45, 0.85, 1.0, 0.95), 2.0)
-		for p in feature.anchors:
-			var hot: bool = _cursor_on and p.distance_to(_cursor) <= HANDLE_RADIUS
-			_overlay.draw_circle(p, 6.5, Color(0, 0, 0, 0.6))
-			_overlay.draw_circle(p, 5.0,
-				Color(1.0, 0.9, 0.35) if hot else Color(0.45, 0.85, 1.0))
+		if _tool == "select":
+			for p in feature.anchors:
+				var hot: bool = _cursor_on and p.distance_to(_cursor) <= HANDLE_RADIUS
+				_overlay.draw_circle(p, 6.5, Color(0, 0, 0, 0.6))
+				_overlay.draw_circle(p, 5.0, Color(1.0, 0.9, 0.35) if hot else Color(0.45, 0.85, 1.0))
+
+	# The painting in progress: what Enter will make of it.
+	for ring in _mask_preview:
+		if ring.size() >= 3:
+			_overlay.draw_colored_polygon(ring, Color(_PAINT, 0.18))
+			_overlay.draw_polyline(ring + PackedVector2Array([ring[0]]), Color(_PAINT, 0.9), 1.5)
 
 	if not _draft.is_empty():
-		var accent := Color(1.0, 0.85, 0.2)
-		if _draft.size() >= 2:
-			var pts := _draft
-			if mode == "area" and _draft.size() >= 3:
-				pts = _draft + PackedVector2Array([_draft[0]])
-			_overlay.draw_polyline(pts, accent, 2.0)
+		var pts := _draft
+		if _draft.size() >= 3:
+			pts = _draft + PackedVector2Array([_draft[0]])
+		if pts.size() >= 2:
+			_overlay.draw_polyline(pts, _DRAFT, 2.0)
 		for p in _draft:
-			_overlay.draw_circle(p, 4.0, accent)
+			_overlay.draw_circle(p, 4.0, _DRAFT)
 
-	if mode == "brush":
-		if _paint_path.size() >= 2:
-			_overlay.draw_polyline(_paint_path, Color(0.4, 0.9, 1.0, 0.45),
-				float(_radius_spin.value) * 2.0)
-		if _cursor_on:
-			_overlay.draw_arc(_cursor, float(_radius_spin.value), 0.0, TAU, 48,
-				Color(0.4, 0.9, 1.0), 1.5)
+	if _freehand.size() >= 2:
+		var width := float(ForgePalette.paths().get(_stroke_key, {}).get("width", 20.0))
+		_overlay.draw_polyline(_freehand, Color(_DRAFT, 0.35), width)
+		_overlay.draw_polyline(_freehand, _DRAFT, 1.5)
+
+	if _tool == "brush" and _cursor_on:
+		var erasing := Input.is_key_pressed(KEY_SHIFT) or (_brushing and not _brush_adds)
+		_overlay.draw_arc(_cursor, brush_radius(), 0.0, TAU, 48, _ERASE if erasing else _PAINT, 1.5)
 
 ## Dim everything outside the map and outline the edge, so it is obvious both
 ## that work can continue out here and exactly where the export will cut.
@@ -1093,13 +1618,27 @@ func _stroke_shape(feature: ForgeFeature, color: Color, width: float) -> void:
 	_overlay.draw_polyline(shape, color, width)
 
 func _refresh_hint() -> void:
+	if _hint == null:
+		return
 	var help := ""
-	match _tool_mode():
-		"select": help = tr("Click: select · Drag an anchor: move it · Double click on the edge: add an anchor · Right click on an anchor: remove it · Del: delete")
-		"area": help = tr("Click: add a point · Right click/Enter: close the area (min 3 points) · Esc: cancel")
-		"path": help = tr("Click: add a point · Right click/Enter: finish the stroke (min 2 points) · Esc: cancel")
-		"brush": help = tr("Drag to paint · the stroke becomes an area with editable anchors · Brush = radius")
-	_hint.text = tr("%s · elements: %d") % [help, _features.size()]
+	match _tool:
+		"select":
+			help = tr("Click: select · Drag a point: move it · Double click on the edge: add a point · Right click on a point: remove it · Del: delete")
+		"brush":
+			if _mask != null:
+				help = tr("Enter: confirm · Esc: cancel · Right button or Shift: erase")
+			elif _selected() != null and _selected().mode == "area":
+				help = tr("Paint to grow the selected area, right button or Shift to shrink it, then Enter")
+			else:
+				help = tr("Paint an area, right button or Shift to erase, then Enter · Ctrl + wheel: brush size")
+		"polygon":
+			help = tr("Click the corners · Enter or click the first corner: close · Esc: cancel")
+		"stroke":
+			if _freehand.is_empty():
+				help = tr("Draw the stroke in one go, then Enter · Esc: cancel")
+			else:
+				help = tr("Enter: confirm · Esc: cancel · Draw again to replace it")
+	_hint.text = help
 
 # --- Export ------------------------------------------------------------------
 
