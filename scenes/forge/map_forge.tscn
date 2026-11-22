@@ -219,6 +219,16 @@ layout_mode = 2
 size_flags_horizontal = 3
 tooltip_text = "Height of the map, in cells"
 
+[node name="BiomeLabel" type="Label" parent="VBox/Workspace/InnerSplit/RightPanel/MapProperties"]
+layout_mode = 2
+theme_type_variation = &"DimLabel"
+text = "Biome"
+
+[node name="BiomeOption" type="OptionButton" parent="VBox/Workspace/InnerSplit/RightPanel/MapProperties"]
+layout_mode = 2
+size_flags_horizontal = 3
+tooltip_text = "The world the map is drawn in: the same drawing, another season or land"
+
 [node name="Properties" type="GridContainer" parent="VBox/Workspace/InnerSplit/RightPanel"]
 layout_mode = 2
 columns = 2

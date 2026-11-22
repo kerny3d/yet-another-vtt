@@ -21,6 +21,8 @@ const MAX_CELLS := 50
 var size_cells := DEFAULT_SIZE_CELLS
 var px_per_cell := DEFAULT_PX_PER_CELL
 var features: Array[ForgeFeature] = []
+## The world it is drawn in (feature 030): a ForgeStyle biome.
+var biome := "temperate"
 
 ## The board in pixels.
 func canvas_size() -> Vector2i:
@@ -43,6 +45,7 @@ func to_dict() -> Dictionary:
 		"format": FORMAT,
 		"size_cells": [size_cells.x, size_cells.y],
 		"px_per_cell": px_per_cell,
+		"biome": biome,
 		"features": list,
 	}
 
@@ -53,6 +56,8 @@ static func from_dict(data: Dictionary) -> ForgeDocument:
 		doc.size_cells = Vector2i(clampi(int(size[0]), MIN_CELLS, MAX_CELLS),
 			clampi(int(size[1]), MIN_CELLS, MAX_CELLS))
 	doc.px_per_cell = maxi(1, int(data.get("px_per_cell", DEFAULT_PX_PER_CELL)))
+	var biome_name := str(data.get("biome", "temperate"))
+	doc.biome = biome_name if ForgeStyle.BIOMES.has(biome_name) else "temperate"
 	for entry in data.get("features", []):
 		if not entry is Dictionary:
 			continue

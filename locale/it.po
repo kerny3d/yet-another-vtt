@@ -763,3 +763,27 @@ msgstr "Impossibile riaprire l'ultimo progetto '%s'.\n\n%s"
 
 msgid "Hidden"
 msgstr "Nascosto"
+
+# --- Biomes (feature 030) ---
+
+msgid "Biome"
+msgstr "Bioma"
+
+msgid "The world the map is drawn in: the same drawing, another season or land"
+msgstr "Il mondo in cui è disegnata la mappa: lo stesso disegno, un'altra stagione o terra"
+
+msgid "Temperate"
+msgstr "Temperato"
+
+msgid "Autumn"
+msgstr "Autunno"
+
+msgid "Winter"
+msgstr "Inverno"
+
+msgid "Arid"
+msgstr "Arido"
+
+msgid "Swamp"
+msgstr "Palude"
+

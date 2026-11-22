@@ -14,8 +14,23 @@ extends RefCounted
 ## Baking is deterministic - one seed, one tree - and runs offline:
 ## tools/style/bake_props.gd writes the PNGs the style uses.
 
+## Leaf colours per season (feature 030). "autumn" mixes clumps of two of its
+## colours in one crown, the way a turning tree does.
+const LEAVES := {
+	"summer": [Color(0.2, 0.33, 0.12), Color(0.25, 0.36, 0.13), Color(0.17, 0.3, 0.14),
+		Color(0.29, 0.37, 0.15), Color(0.21, 0.33, 0.17), Color(0.24, 0.31, 0.11)],
+	# In order from yellow to red: a turning crown mixes neighbours.
+	"autumn": [Color(0.66, 0.58, 0.16), Color(0.7, 0.48, 0.1), Color(0.68, 0.36, 0.08),
+		Color(0.6, 0.24, 0.07), Color(0.5, 0.15, 0.07)],
+	"swamp": [Color(0.16, 0.22, 0.1), Color(0.2, 0.24, 0.1), Color(0.14, 0.2, 0.12),
+		Color(0.22, 0.25, 0.12)],
+	"dry": [Color(0.36, 0.34, 0.18), Color(0.42, 0.36, 0.2), Color(0.32, 0.3, 0.17)],
+	"bush": [Color(0.17, 0.28, 0.11), Color(0.21, 0.3, 0.12), Color(0.19, 0.27, 0.14),
+		Color(0.26, 0.31, 0.13)],
+}
+
 ## A tree in deciduous leaf: a crown of overlapping domes, clumped leaves.
-static func bake_tree(seed: int, size: int, light: Vector3) -> Image:
+static func bake_tree(seed: int, size: int, light: Vector3, season := "summer") -> Image:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed
 	var c := Vector2(size, size) * 0.5
@@ -30,12 +45,10 @@ static func bake_tree(seed: int, size: int, light: Vector3) -> Image:
 			radius * rng.randf_range(0.3, 0.4), radius * 0.05])
 	for i in rng.randi_range(3, 5):
 		lobes.append([c + _jitter(rng, radius * 0.35), radius * rng.randf_range(0.28, 0.4), radius * 0.3])
-	var greens := [Color(0.2, 0.33, 0.12), Color(0.25, 0.36, 0.13), Color(0.17, 0.3, 0.14),
-		Color(0.29, 0.37, 0.15), Color(0.21, 0.33, 0.17), Color(0.24, 0.31, 0.11)]
-	return _crown(seed, size, light, rng, radius, lobes, greens)
+	return _crown(seed, size, light, rng, radius, lobes, LEAVES[season], season == "autumn")
 
 ## A bush: a low, uneven mound of a few clumps, darker than a tree's crown.
-static func bake_bush(seed: int, size: int, light: Vector3) -> Image:
+static func bake_bush(seed: int, size: int, light: Vector3, season := "bush", snow := 0.0) -> Image:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed
 	var c := Vector2(size, size) * 0.5
@@ -46,17 +59,18 @@ static func bake_bush(seed: int, size: int, light: Vector3) -> Image:
 		var reach := radius - r
 		lobes.append([c + Vector2.from_angle(rng.randf() * TAU) * reach * rng.randf_range(0.2, 1.0),
 			r, radius * 0.1])
-	var greens := [Color(0.17, 0.28, 0.11), Color(0.21, 0.3, 0.12), Color(0.19, 0.27, 0.14),
-		Color(0.26, 0.31, 0.13)]
-	return _crown(seed, size, light, rng, radius, lobes, greens)
+	return _crown(seed, size, light, rng, radius, lobes, LEAVES[season], season == "autumn", snow)
 
 ## Leaves over a cluster of domes: the shared body of trees and bushes.
 static func _crown(seed: int, size: int, light: Vector3, rng: RandomNumberGenerator,
-		radius: float, lobes: Array, greens: Array) -> Image:
+		radius: float, lobes: Array, greens: Array, mixed := false, snow := 0.0) -> Image:
 	# A leaf is a few pixels whatever the size of the plant.
 	var leaf := maxf(radius * 0.035, 3.0)
-	var base: Color = greens[rng.randi() % greens.size()]
+	var pick := rng.randi() % greens.size()
+	var base: Color = greens[pick]
 	base = base.lerp(Color(base.r * 1.2, base.g * 1.1, base.b * 0.8), rng.randf() * 0.5)
+	# A turning tree's clumps shade into the next colour along, not a random one.
+	var other: Color = greens[mini(pick + 1, greens.size() - 1)] if mixed else base
 
 	var n := size * size
 	var height := PackedFloat32Array()
@@ -92,11 +106,12 @@ static func _crown(seed: int, size: int, light: Vector3, rng: RandomNumberGenera
 			# Clumps differ a little in colour (younger leaves, more sun), and so
 			# does every leaf.
 			var tone := (0.86 + big.z * 0.28) * (0.88 + leaves.z * 0.24)
-			albedo[i] = Color(base.r * tone * (0.95 + small.z * 0.1), base.g * tone, base.b * tone * (1.1 - big.z * 0.2))
-	return _shade(size, height, alpha, albedo, hollow, light, 0.26)
+			var clump := base.lerp(other, smoothstep(0.15, 0.95, big.z))
+			albedo[i] = Color(clump.r * tone * (0.95 + small.z * 0.1), clump.g * tone, clump.b * tone * (1.1 - big.z * 0.2))
+	return _shade(size, height, alpha, albedo, hollow, light, 0.26, snow)
 
 ## A conifer: a cone of radiating branches, darker and bluer than a broadleaf.
-static func bake_conifer(seed: int, size: int, light: Vector3) -> Image:
+static func bake_conifer(seed: int, size: int, light: Vector3, snow := 0.0) -> Image:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed
 	var c := Vector2(size, size) * 0.5 + _jitter(rng, size * 0.02)
@@ -147,10 +162,10 @@ static func bake_conifer(seed: int, size: int, light: Vector3) -> Image:
 			hollow[i] = nb * 0.8 + branch * 0.2
 			var tone := 0.85 + needles.z * 0.3
 			albedo[i] = Color(base.r * tone, base.g * tone, base.b * tone)
-	return _shade(size, height, alpha, albedo, hollow, light, 0.26)
+	return _shade(size, height, alpha, albedo, hollow, light, 0.26, snow)
 
 ## A boulder: a block of weathered stone, broken or rounded, lichen on top.
-static func bake_boulder(seed: int, size: int, light: Vector3) -> Image:
+static func bake_boulder(seed: int, size: int, light: Vector3, snow := 0.0) -> Image:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed
 	var c := Vector2(size, size) * 0.5 + _jitter(rng, size * 0.03)
@@ -212,11 +227,11 @@ static func bake_boulder(seed: int, size: int, light: Vector3) -> Image:
 			# Lichen keeps to the top, in patches.
 			var patch := smoothstep(0.6, 0.8, _worley(p, a * 0.3, seed + 11).z) * smoothstep(0.4, 0.8, dome)
 			albedo[i] = col.lerp(lichen, patch * 0.32)
-	return _shade(size, height, alpha, albedo, hollow, light, 0.24)
+	return _shade(size, height, alpha, albedo, hollow, light, 0.24, snow)
 
 ## A clump of reeds: thin blades fanning out from a tuft, leaning outwards,
 ## green below and straw-coloured towards the tips; a few dead ones.
-static func bake_reeds(seed: int, size: int, light: Vector3) -> Image:
+static func bake_reeds(seed: int, size: int, light: Vector3, dry := false) -> Image:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed
 	var c := Vector2(size, size) * 0.5
@@ -231,6 +246,9 @@ static func bake_reeds(seed: int, size: int, light: Vector3) -> Image:
 	hollow.resize(n)
 	hollow.fill(1.0)
 	var green := Color(0.33, 0.42, 0.17).lerp(Color(0.4, 0.45, 0.2), rng.randf())
+	if dry:
+		# Winter, drought: the whole clump has gone to straw.
+		green = Color(0.56, 0.5, 0.32).lerp(Color(0.5, 0.42, 0.28), rng.randf())
 	var straw := Color(0.62, 0.58, 0.36)
 	var dead := Color(0.45, 0.38, 0.26)
 	for blade in rng.randi_range(45, 75):
@@ -262,13 +280,80 @@ static func bake_reeds(seed: int, size: int, light: Vector3) -> Image:
 					alpha[i] = maxf(alpha[i], cover)
 	return _shade(size, height, alpha, albedo, hollow, light, 0.3)
 
+## A dead tree: no leaves, only the branches, forking out from the trunk and
+## thinning towards the tips, grey-brown and weathered.
+static func bake_dead_tree(seed: int, size: int, light: Vector3) -> Image:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed
+	var n := size * size
+	var height := PackedFloat32Array()
+	height.resize(n)
+	var alpha := PackedFloat32Array()
+	alpha.resize(n)
+	var albedo := PackedColorArray()
+	albedo.resize(n)
+	var hollow := PackedFloat32Array()
+	hollow.resize(n)
+	hollow.fill(1.0)
+	var bark := Color(0.42, 0.37, 0.32).lerp(Color(0.5, 0.46, 0.4), rng.randf())
+	var c := Vector2(size, size) * 0.5 + _jitter(rng, size * 0.03)
+	var reach := size * 0.44
+	# [start, angle, length, width, height at start]
+	var stack: Array = []
+	var arms := rng.randi_range(5, 8)
+	var phase := rng.randf() * TAU
+	for i in arms:
+		stack.append([c, phase + TAU * i / arms + rng.randf_range(-0.3, 0.3),
+			reach * rng.randf_range(0.6, 1.0), size * 0.035, size * 0.32])
+	while not stack.is_empty():
+		var b: Array = stack.pop_back()
+		var start: Vector2 = b[0]
+		var angle: float = b[1]
+		var length: float = b[2]
+		var width: float = b[3]
+		var top: float = b[4]
+		var bend := rng.randf_range(-0.4, 0.4)
+		var steps := int(length / 0.6)
+		var tip := start
+		for step in steps:
+			var t := float(step) / steps
+			tip = start + Vector2.from_angle(angle + bend * t) * length * t
+			var r := lerpf(width, width * 0.45, t)
+			var h := lerpf(top, top * 0.55, t)
+			_stamp(tip, r, h, bark * (0.9 + rng.randf() * 0.04), size, height, alpha, albedo)
+		# Forks: two thinner branches from the far part of this one.
+		if width > 1.2 and length > size * 0.06:
+			for f in 2:
+				var at := start + Vector2.from_angle(angle + bend * 0.7) * length * rng.randf_range(0.55, 0.85)
+				stack.append([at, angle + bend * 0.7 + rng.randf_range(0.35, 0.8) * (1.0 if f == 0 else -1.0),
+					length * rng.randf_range(0.45, 0.65), width * 0.62, top * 0.75])
+	# The trunk's top, seen from above, at the centre.
+	_stamp(c, size * 0.05, size * 0.36, bark * 0.85, size, height, alpha, albedo)
+	return _shade(size, height, alpha, albedo, hollow, light, 0.32)
+
+## A round blob of height into a picture: a branch segment, a blade of reed.
+static func _stamp(at: Vector2, r: float, h: float, colour: Color, size: int,
+		height: PackedFloat32Array, alpha: PackedFloat32Array, albedo: PackedColorArray) -> void:
+	for y in range(maxi(int(at.y - r - 1.0), 0), mini(int(at.y + r + 2.0), size)):
+		for x in range(maxi(int(at.x - r - 1.0), 0), mini(int(at.x + r + 2.0), size)):
+			var d := Vector2(x + 0.5, y + 0.5).distance_to(at)
+			var cover := clampf(r + 0.5 - d, 0.0, 1.0)
+			if cover <= 0.0:
+				continue
+			var i := y * size + x
+			var here := h + sqrt(maxf(r * r - d * d, 0.0))
+			if alpha[i] == 0.0 or here > height[i]:
+				height[i] = here
+				albedo[i] = colour
+			alpha[i] = maxf(alpha[i], cover)
+
 # --- Shading -------------------------------------------------------------------
 
 ## Light a height field: slope towards the sun, the shadows it casts on itself,
 ## darker hollows. 1.0 is flat ground in full sun, like the terrain shader.
 static func _shade(size: int, height: PackedFloat32Array, alpha: PackedFloat32Array,
 		albedo: PackedColorArray, hollow: PackedFloat32Array, light: Vector3,
-		ambient: float) -> Image:
+		ambient: float, snow := 0.0) -> Image:
 	var sun := light.normalized()
 	var toward := Vector2(sun.x, sun.y).normalized()
 	var rise := sun.z / maxf(Vector2(sun.x, sun.y).length(), 0.001)
@@ -306,6 +391,11 @@ static func _shade(size: int, height: PackedFloat32Array, alpha: PackedFloat32Ar
 			# Sunlight is warm, the shade takes the blue of the sky.
 			var tint := Color(0.86, 0.93, 1.06).lerp(Color(1.04, 1.01, 0.92), clampf(sunlit, 0.0, 1.0))
 			var col := albedo[i]
+			if snow > 0.0:
+				# Snow settles on what faces up, more on the upper parts, and
+				# not in the deepest hollows.
+				var settle := smoothstep(0.3, 0.7, normal.z) * smoothstep(0.05, 0.4, h / maxf(top, 0.001))
+				col = col.lerp(Color(0.93, 0.95, 0.98), clampf(settle * snow * lerpf(0.6, 1.0, hollow[i]), 0.0, 1.0))
 			data[i * 4] = _byte(col.r * tint.r * amount)
 			data[i * 4 + 1] = _byte(col.g * tint.g * amount)
 			data[i * 4 + 2] = _byte(col.b * tint.b * amount)
