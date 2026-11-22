@@ -3,6 +3,10 @@
 	"size_cells": [28, 20],
 	"px_per_cell": 50,
 	"features": [
+		{"mode": "area", "key": "hills", "seed": 51, "density": 1.0,
+			"anchors": [[780, 860], [1100, 820], [1440, 860], [1440, 1040], [760, 1040]]},
+		{"mode": "area", "key": "hills", "seed": 52, "density": 1.0,
+			"anchors": [[40, 860], [260, 900], [380, 1040], [-40, 1040], [-40, 900]]},
 		{"mode": "area", "key": "mountain", "seed": 31, "density": 1.0,
 			"anchors": [[980, -40], [1440, -40], [1440, 330], [1260, 300], [1100, 210], [1010, 120]]},
 		{"mode": "area", "key": "forest", "seed": 11, "density": 1.0,
