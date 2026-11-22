@@ -16,6 +16,8 @@ extends RefCounted
 ## not of the drawing.
 
 const TERRAIN_DIR := "res://assets/forge/terrain/"
+## Trees and boulders, baked from the style's light by tools/style/bake_props.gd.
+const PROPS_DIR := "res://assets/forge/props/"
 
 var style_name := ""
 ## Resolution of the rendered map. The drawing keeps its own (50 px per cell):
@@ -31,12 +33,17 @@ var ground := "grass"
 ##   scale:             map pixels covered by one repeat of the texture
 ##   tint:              multiplied into the texture, to pull a set of photos
 ##                      shot in different light towards one palette
+##   saturation:        how much of the photo's own colour is kept (0-1), before
+##                      the tint
 ##   relief:            how strongly the normal map catches the light (0-1)
 ##   variation:         a second texture blended in by large patches, so a big
 ##                      field does not look like carpet
 ##   variation_amount:  how much of it (0-1); variation_patch: patch size in px
 ##   feather:           width of the soft blend into whatever lies around it
 ##   ragged:            how irregular that blend is (0 = a soft straight edge)
+##   rise:              how high the terrain stands above what is around it, in
+##                      map pixels (0 = flat): its border becomes a slope, lit
+##                      or shaded by which way it faces, and it casts a shadow
 ##   shore:             another terrain laid around this one first, `shore_width`
 ##                      px wide (wet sand around a lake)
 ##   water:             painted as water over its texture (the bed), with:
@@ -44,9 +51,20 @@ var ground := "grass"
 ##     depth:           map pixels from the shore to full depth
 ##     clarity:         how much of the bed shows through the shallows
 ##     sky_sheen, glint: the sky's pale reflection, the sun on the ripples
-##   props:             whether the terrain's scattered stamps (trees, rocks)
-##                      are drawn: off where the stamps do not fit the style yet
+##   props:             the prop pictures scattered over it, in PROPS_DIR (none
+##                      for an empty list), picked at random for each spot
+##   prop_spacing:      average distance between two props, in DRAWING pixels
+##                      (where they are is the drawing's business)
+##   prop_scale:        [min, max] size of a prop against its picture
+##   prop_fringe:       how far past the border stray props still appear
+##   prop_height:       how tall a prop stands, in map pixels at scale 1: how far
+##                      its shadow reaches
 var terrains := {}
+## The shadows props cast: how dark, and how soft (a mipmap level).
+var shadow_opacity := 0.55
+var shadow_blur := 2.5
+## A faint shade right round every prop, where it meets the ground.
+var contact_opacity := 0.35
 ## Colour grade applied to the finished map: one camera, one film.
 var grade := {"contrast": 1.0, "saturation": 1.0, "warmth": 0.0, "brightness": 1.0}
 
@@ -65,6 +83,12 @@ func render_size(document: ForgeDocument) -> Vector2i:
 func light_direction() -> Vector3:
 	return light.normalized()
 
+## Where the shadow of something `height` map pixels tall falls, from its foot:
+## away from the sun, longer the taller it is.
+func shadow_offset(height: float) -> Vector2:
+	var sun := light_direction()
+	return -Vector2(sun.x, sun.y) / sun.z * height
+
 ## The look of a terrain, falling back to the ground for unknown keys.
 func look(key: String) -> Dictionary:
 	return terrains.get(key, terrains.get(ground, {}))
@@ -75,20 +99,28 @@ static func _tex(name: String, kind: String) -> String:
 static func _photo(name: String, scale: float, extra := {}) -> Dictionary:
 	var look := {
 		"albedo": _tex(name, "diff"), "normal": _tex(name, "nor_gl"),
-		"scale": scale, "tint": Color.WHITE, "relief": 0.8,
+		"scale": scale, "tint": Color.WHITE, "saturation": 1.0, "relief": 0.8,
 		"variation": "", "variation_amount": 0.0, "variation_patch": 900.0,
 		"feather": 70.0, "ragged": 0.7,
-		"shore": "", "shore_width": 0.0, "props": true, "water": false,
+		"shore": "", "shore_width": 0.0, "water": false, "rise": 0.0,
+		"props": [], "prop_spacing": 60.0, "prop_scale": [1.0, 1.0],
+		"prop_fringe": 0.0, "prop_height": 0.0,
 	}
 	look.merge(extra, true)
 	return look
+
+## name_01.png ... name_NN.png
+static func _numbered(name: String, count: int) -> Array:
+	var files := []
+	for i in count:
+		files.append("%s_%02d.png" % [name, i + 1])
+	return files
 
 static func _water(extra := {}) -> Dictionary:
 	var look := _photo("damp_beach_sand", 500.0, {
 		"water": true, "tint": Color(0.85, 0.8, 0.7), "ragged": 0.35, "feather": 24.0,
 		"shallow": Color(0.38, 0.52, 0.46), "deep": Color(0.06, 0.16, 0.21),
-		"depth": 260.0, "clarity": 0.65, "sky_sheen": 0.07, "glint": 0.3,
-		"props": false})
+		"depth": 260.0, "clarity": 0.65, "sky_sheen": 0.07, "glint": 0.3})
 	look.merge(extra, true)
 	return look
 
@@ -101,23 +133,29 @@ static func semi_realistic() -> ForgeStyle:
 		"grass": _photo("grass004", 700.0, {
 			"tint": Color(0.92, 0.97, 0.86), "relief": 0.6,
 			"variation": _tex("grass_ground", "diff"), "variation_amount": 0.5,
-			"variation_patch": 3200.0, "props": false}),
+			"variation_patch": 3200.0}),
 		"forest": _photo("forrest_ground_01", 650.0, {
-			"tint": Color(0.72, 0.78, 0.66), "feather": 60.0}),
+			"tint": Color(0.62, 0.68, 0.56), "feather": 60.0,
+			"props": _numbered("tree", 10) + _numbered("conifer", 4),
+			"prop_spacing": 52.0, "prop_scale": [0.7, 1.08], "prop_fringe": 34.0,
+			"prop_height": 110.0}),
 		"sand": _photo("coast_sand_01", 500.0, {
 			"tint": Color(1.08, 1.0, 0.86), "relief": 0.6}),
 		"shore": _photo("damp_beach_sand", 500.0, {
 			"tint": Color(0.92, 0.9, 0.84), "feather": 80.0, "ragged": 0.9}),
 		"water": _water({"feather": 30.0, "shore": "shore", "shore_width": 55.0}),
 		"rocks": _photo("aerial_ground_rock", 650.0, {
-			"tint": Color(0.95, 0.92, 0.9), "relief": 1.0}),
+			"tint": Color(0.95, 0.92, 0.9), "relief": 1.0,
+			"props": _numbered("boulder", 10),
+			"prop_spacing": 58.0, "prop_scale": [0.3, 0.95], "prop_fringe": 30.0,
+			"prop_height": 40.0}),
 		"mountain": _photo("aerial_rocks_02", 900.0, {
-			"relief": 1.0, "feather": 100.0, "props": false}),
+			"relief": 1.0, "feather": 200.0, "ragged": 0.5, "rise": 160.0}),
 		"river": _water({"depth": 1.0, "clarity": 0.75, "shore": "shore", "shore_width": 22.0}),
 		"road": _photo("dirt_aerial_02", 450.0, {
-			"tint": Color(0.95, 0.9, 0.84), "ragged": 0.7}),
-		"trail": _photo("grass_path_2", 400.0, {
-			"ragged": 0.8}),
+			"tint": Color(0.86, 0.8, 0.7), "saturation": 0.45, "ragged": 0.8}),
+		"trail": _photo("dirt_aerial_02", 420.0, {
+			"tint": Color(0.8, 0.76, 0.64), "saturation": 0.4, "ragged": 1.0}),
 	}
 	s.grade = {"contrast": 1.06, "saturation": 0.9, "warmth": 0.03, "brightness": 1.0}
 	return s

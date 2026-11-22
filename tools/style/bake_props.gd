@@ -1,0 +1,40 @@
+extends SceneTree
+## Bakes the props of the Map Forge style (feature 026) into assets/forge/props/.
+##
+## Trees and boulders are made by ForgeProps from the style's sun, so after
+## changing ForgeStyle.light - or ForgeProps itself - bake them again:
+##
+##   godot --headless --path . -s res://tools/style/bake_props.gd
+##
+## then `godot --headless --path . --import`. Takes a few minutes: it is plain
+## GDScript, run once, and the PNGs are versioned with their import settings
+## (mipmaps on: the shadows are drawn from a blurred mipmap).
+
+const OUT := "res://assets/forge/props/"
+## Picture size per kind, in map pixels: drawn 1:1 at prop scale 1.
+const KINDS := {
+	"tree": {"count": 10, "size": 320, "seed": 1000},
+	"conifer": {"count": 4, "size": 256, "seed": 2000},
+	"boulder": {"count": 10, "size": 192, "seed": 3000},
+}
+
+func _init() -> void:
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(OUT))
+	var light := ForgeStyle.current().light_direction()
+	for kind in KINDS:
+		var spec: Dictionary = KINDS[kind]
+		for i in int(spec["count"]):
+			var seed := int(spec["seed"]) + i
+			var size := int(spec["size"])
+			var image: Image
+			match kind:
+				"tree":
+					image = ForgeProps.bake_tree(seed, size, light)
+				"conifer":
+					image = ForgeProps.bake_conifer(seed, size, light)
+				_:
+					image = ForgeProps.bake_boulder(seed, size, light)
+			var file := OUT + "%s_%02d.png" % [kind, i + 1]
+			image.save_png(ProjectSettings.globalize_path(file))
+			print("baked ", file)
+	quit()
