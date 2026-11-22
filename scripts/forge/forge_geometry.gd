@@ -213,6 +213,39 @@ static func scatter(outline: PackedVector2Array, spacing: float, fringe: float,
 	out.sort_custom(func(a: Placement, b: Placement) -> bool: return a.position.y < b.position.y)
 	return out
 
+## Props along a border rather than over an area: reeds at the water's edge.
+## Walks the ring every `spacing` or so and places each one up to `inside`
+## within the border or `outside` beyond it; noise leaves gaps, so they grow
+## in patches rather than as a hedge.
+static func along_edge(ring: PackedVector2Array, spacing: float, inside: float,
+		outside: float, scale_range: Array, stamp_count: int, noise: FastNoiseLite,
+		rng: RandomNumberGenerator) -> Array[Placement]:
+	var out: Array[Placement] = []
+	var n := ring.size()
+	if n < 3 or spacing <= 0.0 or stamp_count <= 0:
+		return out
+	var outward := -1.0 if _is_clockwise(ring) else 1.0
+	var next_at := rng.randf() * spacing
+	var walked := 0.0
+	for i in n:
+		var a := ring[i]
+		var b := ring[(i + 1) % n]
+		var length := a.distance_to(b)
+		if length <= 0.0:
+			continue
+		var along := (b - a) / length
+		var normal := Vector2(along.y, -along.x) * outward
+		while next_at <= walked + length:
+			var p := a + along * (next_at - walked)
+			next_at += spacing * rng.randf_range(0.6, 1.4)
+			if noise.get_noise_2d(p.x * 2.0, p.y * 2.0) < 0.0:
+				continue
+			p += normal * rng.randf_range(-inside, outside)
+			var s: float = rng.randf_range(float(scale_range[0]), float(scale_range[1]))
+			out.append(Placement.new(p, s, rng.randi_range(0, stamp_count - 1)))
+		walked += length
+	return out
+
 ## Whether a prop at `point` keeps out of every stroke: each stroke is
 ## [points, half width], and the prop wants `clearance` more than that (its own
 ## reach). Trees stand back from a road instead of growing on it.

@@ -696,6 +696,15 @@ func _build_area(feature: ForgeFeature) -> void:
 		if bool(look.get("water", false)):
 			_add_depth_source(ring)
 
+	var edge_props: Array = look["edge_props"]
+	if not edge_props.is_empty():
+		var reach: Array = look["edge_reach"]
+		var along: Array = []
+		for ring in rings:
+			along.append_array(ForgeGeometry.along_edge(ring, float(look["edge_spacing"]),
+				float(reach[0]), float(reach[1]), look["edge_scale"], edge_props.size(),
+				_noise, _rng))
+		_add_props(edge_props, along, float(look["edge_height"]))
 	var props: Array = look.get("props", [])
 	if props.is_empty():
 		return
@@ -706,14 +715,14 @@ func _build_area(feature: ForgeFeature) -> void:
 		places.append_array(ForgeGeometry.scatter(
 			ring, spacing, float(look["prop_fringe"]),
 			look["prop_scale"], props.size(), _noise, _rng))
-	_add_props(props, places, float(look["prop_height"]))
+	_add_props(props, places, float(look["prop_height"]), look["prop_tint"])
 
 ## The props of one shape: their shadows first, all in one CanvasGroup so that
 ## overlapping shadows do not darken twice, then the props.
 ##
 ## One MultiMesh per picture: thousands of trees in a handful of draw calls.
 ## Pictures are drawn at the map's resolution, one pixel for one pixel at scale 1.
-func _add_props(files: Array, places: Array, height: float) -> void:
+func _add_props(files: Array, places: Array, height: float, tint := Color.WHITE) -> void:
 	var by_picture := {}
 	for place in places:
 		by_picture.get_or_add(place.stamp, []).append(place)
@@ -770,6 +779,7 @@ func _add_props(files: Array, places: Array, height: float) -> void:
 		var node := MultiMeshInstance2D.new()
 		node.multimesh = drawn
 		node.texture = texture
+		node.self_modulate = tint
 		node.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 		_board.add_child(node)
 
