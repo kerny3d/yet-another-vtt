@@ -71,3 +71,32 @@ func test_the_whole_ground_gets_a_scatter_of_stones() -> void:
 	for file in props:
 		check(ResourceLoader.exists(ForgeStyle.PROPS_DIR + str(file)), "'%s' esiste" % file)
 	check(float(clutter["scale"][1]) < 0.3, "piccoli: sassi, non massi")
+
+func test_reeds_grow_along_the_shore() -> void:
+	var look := ForgeStyle.current().look("water")
+	var props: Array = look.get("edge_props", [])
+	check(not props.is_empty(), "il lago ha le canne lungo la riva")
+	for file in props:
+		check(ResourceLoader.exists(ForgeStyle.PROPS_DIR + str(file)), "'%s' esiste" % file)
+	var ring := PackedVector2Array()
+	for i in 64:
+		ring.append(Vector2(300, 300) + Vector2.from_angle(TAU * i / 64) * 200.0)
+	var noise := FastNoiseLite.new()
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 1
+	var places := ForgeGeometry.along_edge(ring, 12.0, 15.0, 5.0, [1.0, 1.0], 3, noise, rng)
+	check(places.size() > 10, "una fila di ciuffi (%d)" % places.size())
+	var near := true
+	var some_inside := false
+	for place in places:
+		var d: float = place.position.distance_to(Vector2(300, 300))
+		if d < 200.0 - 15.5 or d > 200.0 + 5.5:
+			near = false
+		if d < 199.0:
+			some_inside = true
+	check(near, "tutti a ridosso della riva")
+	check(some_inside, "in acqua bassa, dentro il bordo")
+
+func test_mountains_carry_boulders() -> void:
+	check(not (ForgeStyle.current().look("mountain").get("props", []) as Array).is_empty(),
+		"massi sparsi sulla montagna")

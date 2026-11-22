@@ -57,6 +57,11 @@ var ground := "grass"
 ##                      (where they are is the drawing's business)
 ##   prop_scale:        [min, max] size of a prop against its picture
 ##   prop_fringe:       how far past the border stray props still appear
+##   edge_props:        props along the border instead (reeds at a lake's
+##                      edge), with edge_spacing (drawing px), edge_scale,
+##                      edge_reach [inside, outside] (drawing px), edge_height
+##   prop_tint:         multiplied into the props, so stones take the colour
+##                      of the ground they lie on
 ##   prop_height:       how tall a prop stands, in map pixels at scale 1: how far
 ##                      its shadow reaches
 var terrains := {}
@@ -108,7 +113,9 @@ static func _photo(name: String, scale: float, extra := {}) -> Dictionary:
 		"feather": 70.0, "ragged": 0.7,
 		"shore": "", "shore_width": 0.0, "water": false, "rise": 0.0,
 		"props": [], "prop_spacing": 60.0, "prop_scale": [1.0, 1.0],
-		"prop_fringe": 0.0, "prop_height": 0.0,
+		"prop_fringe": 0.0, "prop_height": 0.0, "prop_tint": Color.WHITE,
+		"edge_props": [], "edge_spacing": 16.0, "edge_scale": [1.0, 1.0],
+		"edge_reach": [0.0, 0.0], "edge_height": 0.0,
 	}
 	look.merge(extra, true)
 	return look
@@ -153,14 +160,19 @@ static func semi_realistic() -> ForgeStyle:
 			"tint": Color(1.08, 1.0, 0.86), "relief": 0.6}),
 		"shore": _photo("damp_beach_sand", 500.0, {
 			"tint": Color(0.92, 0.9, 0.84), "feather": 80.0, "ragged": 0.9}),
-		"water": _water({"feather": 30.0, "shore": "shore", "shore_width": 55.0}),
+		"water": _water({"feather": 30.0, "shore": "shore", "shore_width": 55.0,
+			"edge_props": _numbered("reeds", 5), "edge_spacing": 9.0,
+			"edge_scale": [0.5, 0.95], "edge_reach": [20.0, 3.0], "edge_height": 28.0}),
 		"rocks": _photo("aerial_ground_rock", 650.0, {
 			"tint": Color(0.95, 0.92, 0.9), "relief": 1.0,
 			"props": _numbered("boulder", 10),
 			"prop_spacing": 58.0, "prop_scale": [0.3, 0.95], "prop_fringe": 30.0,
 			"prop_height": 40.0}),
 		"mountain": _photo("aerial_rocks_02", 900.0, {
-			"relief": 1.0, "feather": 200.0, "ragged": 0.5, "rise": 160.0}),
+			"relief": 1.0, "feather": 200.0, "ragged": 0.5, "rise": 160.0,
+			"props": _numbered("boulder", 10), "prop_spacing": 175.0,
+			"prop_scale": [0.35, 0.95], "prop_height": 40.0,
+			"prop_tint": Color(0.95, 0.9, 0.78)}),
 		"river": _water({"depth": 1.0, "clarity": 0.75, "shore": "shore", "shore_width": 22.0}),
 		"road": _photo("dirt_aerial_02", 450.0, {
 			"tint": Color(0.86, 0.8, 0.7), "saturation": 0.45, "ragged": 0.8}),

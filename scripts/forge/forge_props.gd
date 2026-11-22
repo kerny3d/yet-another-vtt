@@ -214,6 +214,54 @@ static func bake_boulder(seed: int, size: int, light: Vector3) -> Image:
 			albedo[i] = col.lerp(lichen, patch * 0.5)
 	return _shade(size, height, alpha, albedo, hollow, light, 0.24)
 
+## A clump of reeds: thin blades fanning out from a tuft, leaning outwards,
+## green below and straw-coloured towards the tips; a few dead ones.
+static func bake_reeds(seed: int, size: int, light: Vector3) -> Image:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed
+	var c := Vector2(size, size) * 0.5
+	var n := size * size
+	var height := PackedFloat32Array()
+	height.resize(n)
+	var alpha := PackedFloat32Array()
+	alpha.resize(n)
+	var albedo := PackedColorArray()
+	albedo.resize(n)
+	var hollow := PackedFloat32Array()
+	hollow.resize(n)
+	hollow.fill(1.0)
+	var green := Color(0.33, 0.42, 0.17).lerp(Color(0.4, 0.45, 0.2), rng.randf())
+	var straw := Color(0.62, 0.58, 0.36)
+	var dead := Color(0.45, 0.38, 0.26)
+	for blade in rng.randi_range(45, 75):
+		var root := c + _jitter(rng, size * 0.1)
+		var angle := rng.randf() * TAU
+		var bend := rng.randf_range(-0.6, 0.6)
+		var length := size * rng.randf_range(0.2, 0.42)
+		var top := size * rng.randf_range(0.18, 0.28)
+		var colour := dead if rng.randf() < 0.12 else green
+		var width := rng.randf_range(1.2, 2.0)
+		var steps := int(length / 0.5)
+		for step in steps:
+			var t := float(step) / steps
+			var p := root + Vector2.from_angle(angle + bend * t * t) * length * t
+			var r := lerpf(width, 0.5, t)
+			var h := lerpf(top, top * 0.15, t * t)
+			var tint := colour.lerp(straw, smoothstep(0.5, 1.0, t) * 0.7)
+			for y in range(maxi(int(p.y - r - 1.0), 0), mini(int(p.y + r + 2.0), size)):
+				for x in range(maxi(int(p.x - r - 1.0), 0), mini(int(p.x + r + 2.0), size)):
+					var d := Vector2(x + 0.5, y + 0.5).distance_to(p)
+					var cover := clampf(r + 0.5 - d, 0.0, 1.0)
+					if cover <= 0.0:
+						continue
+					var i := y * size + x
+					var here := h + sqrt(maxf(r * r - d * d, 0.0))
+					if alpha[i] == 0.0 or here > height[i]:
+						height[i] = here
+						albedo[i] = tint
+					alpha[i] = maxf(alpha[i], cover)
+	return _shade(size, height, alpha, albedo, hollow, light, 0.3)
+
 # --- Shading -------------------------------------------------------------------
 
 ## Light a height field: slope towards the sun, the shadows it casts on itself,
