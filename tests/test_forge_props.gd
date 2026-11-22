@@ -100,3 +100,53 @@ func test_reeds_grow_along_the_shore() -> void:
 func test_mountains_carry_boulders() -> void:
 	check(not (ForgeStyle.current().look("mountain").get("props", []) as Array).is_empty(),
 		"massi sparsi sulla montagna")
+
+func test_a_clearing_drawn_over_a_wood_clears_its_trees() -> void:
+	var forge := preload("res://scenes/forge/map_forge.tscn").instantiate() as MapForge
+	host.add_child(forge)
+	_views.append(forge)
+	await frame()
+	var clearing := [[500, 300], [900, 300], [900, 700], [500, 700]]
+	forge.open_document(ForgeDocument.from_dict({"format": 1, "size_cells": [28, 20], "features": [
+		{"mode": "area", "key": "forest", "seed": 1, "density": 1.0,
+			"anchors": [[-40, -40], [1440, -40], [1440, 1040], [-40, 1040]]},
+		{"mode": "area", "key": "sand", "seed": 2, "density": 1.0, "anchors": clearing}]}))
+	var board: Node2D = forge.get_node("VBox/CanvasScroll/CanvasHolder/CanvasContainer/Canvas/Board")
+	var outline := PackedVector2Array([Vector2(500, 300), Vector2(900, 300), Vector2(900, 700), Vector2(500, 700)])
+	check(not ForgeGeometry.outside_all(Vector2(700, 500), [outline]), "nella radura niente alberi")
+	check(ForgeGeometry.outside_all(Vector2(300, 500), [outline]), "fuori si'")
+	check(ForgeGeometry.outside_all(Vector2(700, 500), []), "senza aree sopra, ovunque")
+	# Props are drawn over every terrain, so no later ground slices a crown.
+	var last_ground := -1
+	var first_prop := board.get_child_count()
+	for i in board.get_child_count():
+		var child := board.get_child(i)
+		if child is Polygon2D or child is MeshInstance2D:
+			last_ground = i
+		elif _holds_trees(child):
+			first_prop = mini(first_prop, i)
+	check(first_prop < board.get_child_count(), "gli alberi ci sono")
+	check(first_prop > last_ground, "gli alberi stanno sopra ogni terreno")
+
+func _holds_trees(node: Node) -> bool:
+	var found := node.find_children("*", "MultiMeshInstance2D", true, false)
+	if node is MultiMeshInstance2D:
+		found.append(node)
+	for mmi in found:
+		if (mmi as MultiMeshInstance2D).texture.resource_path.contains("tree_"):
+			return true
+	return false
+
+func test_a_road_crossing_a_river_gets_a_bridge() -> void:
+	var road := PackedVector2Array([Vector2(0, 100), Vector2(200, 100), Vector2(400, 100)])
+	var river := PackedVector2Array([Vector2(300, 0), Vector2(300, 400)])
+	var found := ForgeGeometry.crossings(road, river)
+	check_eq(found.size(), 1, "un incrocio")
+	if found.size() == 1:
+		var crossing: Dictionary = found[0]
+		check(crossing["point"].is_equal_approx(Vector2(300, 100)), "dove si incrociano")
+		check(absf(crossing["direction"].dot(Vector2.RIGHT)) > 0.99, "il ponte segue la strada")
+		check(is_equal_approx(crossing["along"], 0.25), "a un quarto del fiume (che lì è più stretto)")
+	check(ForgeGeometry.crossings(road, PackedVector2Array([Vector2(0, 300), Vector2(400, 300)])).is_empty(),
+		"strade che non toccano il fiume, nessun ponte")
+	check(ForgeStyle.current().bridge.has("wood"), "lo stile sa com'è fatto un ponte")

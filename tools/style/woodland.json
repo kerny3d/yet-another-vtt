@@ -1,0 +1,21 @@
+{
+	"format": 1,
+	"size_cells": [28, 20],
+	"px_per_cell": 50,
+	"features": [
+		{"mode": "area", "key": "forest", "seed": 101, "density": 1.0,
+			"anchors": [[-40, -40], [1440, -40], [1440, 1040], [-40, 1040]]},
+		{"mode": "area", "key": "grass", "seed": 102, "density": 1.0,
+			"anchors": [[420, 360], [700, 300], [880, 420], [860, 640], [620, 720], [400, 600]]},
+		{"mode": "area", "key": "rocks", "seed": 103, "density": 1.5,
+			"anchors": [[1080, 640], [1260, 600], [1340, 760], [1220, 900], [1060, 840]]},
+		{"mode": "area", "key": "mountain", "seed": 104, "density": 1.0,
+			"anchors": [[-40, 700], [180, 680], [300, 820], [280, 1040], [-40, 1040]]},
+		{"mode": "path", "key": "road", "seed": 105, "density": 1.0,
+			"anchors": [[-40, 300], [400, 460], [900, 520], [1440, 420]]},
+		{"mode": "path", "key": "river", "seed": 106, "density": 1.0,
+			"anchors": [[980, -40], [1000, 300], [940, 620], [1020, 1040]]},
+		{"mode": "path", "key": "trail", "seed": 107, "density": 1.0,
+			"anchors": [[640, 520], [700, 800], [880, 1040]]}
+	]
+}

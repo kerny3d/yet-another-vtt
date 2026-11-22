@@ -65,6 +65,10 @@ var ground := "grass"
 ##   prop_height:       how tall a prop stands, in map pixels at scale 1: how far
 ##                      its shadow reaches
 var terrains := {}
+## The bridge laid where a road or trail crosses a river: plank colour, plank
+## width and how far it reaches onto each bank (map px), how high it stands
+## (its shadow on the water).
+var bridge := {}
 ## Small things strewn over the whole ground before anything is drawn on it,
 ## so open ground is never bare: props, spacing (drawing px), scale, height.
 ## Whatever is drawn later covers them.
@@ -179,6 +183,8 @@ static func semi_realistic() -> ForgeStyle:
 		"trail": _photo("dirt_aerial_02", 420.0, {
 			"tint": Color(0.8, 0.76, 0.64), "saturation": 0.4, "ragged": 1.0}),
 	}
+	s.bridge = {"wood": Color(0.47, 0.38, 0.28), "plank": 16.0, "reach": 34.0,
+		"height": 22.0}
 	s.clutter = {"props": _numbered("boulder", 10), "spacing": 115.0,
 		"scale": [0.06, 0.14], "height": 8.0}
 	s.grade = {"contrast": 1.06, "saturation": 0.9, "warmth": 0.03, "brightness": 1.0}
