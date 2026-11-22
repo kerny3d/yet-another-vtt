@@ -187,6 +187,9 @@ func _ready() -> void:
 	_save_btn.pressed.connect(func() -> void: save_requested.emit())
 	_retranslate_save_button()
 	_type_option.item_selected.connect(_on_type_chosen)
+	# Swatches are photos: shown small, in the button and in its list.
+	_type_option.add_theme_constant_override("icon_max_width", 18)
+	_type_option.get_popup().add_theme_constant_override("icon_max_width", 18)
 	_density_spin.value_changed.connect(_on_density_changed)
 	_seed_spin.value_changed.connect(_on_seed_changed)
 	_reroll_btn.pressed.connect(func() -> void: reroll_seed())
@@ -196,6 +199,13 @@ func _ready() -> void:
 	set_tool("brush")
 	_changed()
 	_saved_snapshot = _snapshot()
+	_show_map_corner.call_deferred()
+
+## Open on the map itself, not on the empty working margin around it.
+func _show_map_corner() -> void:
+	var scroll := _holder.get_parent() as ScrollContainer
+	scroll.scroll_horizontal = int(CANVAS_MARGIN) - 16
+	scroll.scroll_vertical = int(CANVAS_MARGIN) - 16
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_TRANSLATION_CHANGED and _save_btn != null:

@@ -39,6 +39,19 @@ becomes a map of the project (the drawing is kept with it and can be reopened).
    at every edit (~45 ms) in a SubViewport at 100 px per cell; the same code path
    produces what is seen and what is saved.
 
+### The editor (027)
+
+Works like the rest of the app (AppTheme, icon tool bar, resizable remembered
+panels). Elements are listed on the left, topmost first (rename, hide, delete,
+drag to reorder: the list IS the drawing order); the selection's properties on
+the right. Areas are painted with a brush into a ForgeMask (a grid of cells:
+strokes add, right button / Shift erases) and Enter turns it into one area per
+blob; strokes are drawn freehand and reduced to a few anchors; the polygon tool
+clicks corners. Areas have no holes: a clearing is another area drawn on top.
+Every change goes through a small public API (set_tool, paint, confirm,
+move_element...) used by both the widgets and the tests, and is undoable
+(snapshots of the document).
+
 ### Rendering, in order
 
 - Ground and strewn stones; areas and strokes in drawing order, each a fill plus
@@ -67,8 +80,7 @@ are the fixed point for judging every visual change.
 
 In order; each step builds on the previous one.
 
-1. **Map Forge editor** (027): brush painting confirmed with Enter, entity list,
-   properties panel, the app's look.
+1. ~~**Map Forge editor** (027)~~ - done.
 2. **Biomes**: variants of the style (temperate, autumn, snow, arid, swamp)
    chosen per map; props are variants of the same generators.
 3. **Dungeons**: tools for rooms, corridors, walls, doors; walls as high relief
