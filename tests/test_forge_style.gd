@@ -74,3 +74,12 @@ func test_a_feather_works_both_ways_round() -> void:
 		if colors[i].a > 0.5:
 			check(Geometry2D.is_point_in_polygon(points[i], square), "anche in senso antiorario")
 			return
+
+func test_lakes_and_rivers_are_water() -> void:
+	var style := ForgeStyle.current()
+	for key in ["water", "river"]:
+		var look := style.look(key)
+		check(bool(look.get("water", false)), "'%s' e' acqua, non un fondale colorato" % key)
+		check(look.get("deep") is Color and look.get("shallow") is Color, "'%s' ha i colori del fondo e della riva" % key)
+		check(float(look.get("depth", 0.0)) > 0.0, "'%s' si fa profonda allontanandosi dalla riva" % key)
+	check(not bool(style.look("sand").get("water", false)), "la sabbia no")
