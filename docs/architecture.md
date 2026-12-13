@@ -30,8 +30,11 @@ physical miniatures on it). Godot 4.6, GDScript.
   hostile (square, red edge, name secret), neutral (rounded, gold) or ally
   (rounded, blue) - the players read the names of the last two. "Players" in
   the code and the texts means the people at the table and their screen.
-  PG and PNG rows share one style (037): icon buttons first, the name edited
-  in place, a bin at the end. The pin places a token by click - MapView
+  PG and PNG rows share the same columns at the same widths (039): eye,
+  miniature, name, size, dead, place, clone (a PC's own picture), bin; a PC
+  leaves eye, size and dead as empty slots so the two lists line up, and the
+  NPC add row follows them. The miniature (TokenSwatch) is drawn like the token
+  on the map and opens one editor for colour, icon and attitude. The pin places a token by click - MapView
   begin_placement() waits for the next left click, puts an N x N block
   centred on it inside the map, and lets the right button or Esc give up; a
   note on the map says so. Side panel order: PG, PNG, Dice, Audio, Grid,
