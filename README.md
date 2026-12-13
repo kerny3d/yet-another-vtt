@@ -4,6 +4,10 @@ A virtual tabletop for a game master playing at a real table: one window for
 the master (preparation and control) and one for the players, shown on a TV or
 a screen laid flat under the miniatures. Made with Godot 4, in GDScript.
 
+![The master's window: the map with fog, tokens, an attack area and a ruler; the NPC list and the players' preview on the right](docs/screenshots/master-window.jpg)
+
+![The players' screen at night: the same area and ruler, hidden NPCs left out](docs/screenshots/players-screen.jpg)
+
 ## What it does
 
 - **Maps** from images or Universal VTT files (.uvtt, .dd2vtt, .df2vtt), on a
@@ -15,8 +19,8 @@ a screen laid flat under the miniatures. Made with Godot 4, in GDScript.
 - **The players' screen** follows the master: which map, framing, zoom,
   rotation; a double click on the map pings a spot for the players.
 - **Range and area previews** from 3 to 18 m, on a token or a cell, and a
-  **ruler** arrow counting metres the way the group counts diagonals - both
-  seen by the players, both moved by a handle.
+  **ruler** arrow with the circle of its length, counting diagonals
+  alternately 1.5 and 3 m - both seen by the players, both moved by a handle.
 - **3D dice**, public on the players' screen or secret on the master's.
 - **Ambient audio** mixer.
 - **Time of day** on every map: dawn, day, dusk, night.
