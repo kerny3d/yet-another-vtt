@@ -55,3 +55,44 @@ func test_dice_neither_cross_nor_jump_the_miniatures() -> void:
 		crossings += await _crossings(tray, centres, radius_px / tray.px_per_cm)
 	check_eq(crossings, 0, "un dado e' passato sopra o dentro una miniatura")
 	tray.queue_free()
+
+# --- Which tokens are obstacles -------------------------------------------------
+
+func _map_on_both_views() -> void:
+	var path := work_path("dice_map.png")
+	Image.create(1400, 1000, false, Image.FORMAT_RGB8).save_png(path)
+	var map := MapData.new()
+	map.image_path = path
+	map.map_scale = 1.0
+	Session.add_map(map)
+	Session.switch_master_map(0)
+	Session.set_player_map(0)
+
+func test_dice_bounce_off_enemies_too() -> void:
+	_map_on_both_views()
+	var player := PlayerData.create("Aria", "")
+	Session.add_player(player)
+	Session.move_player(player, Session.maps[0].map_id, Vector2i(2, 2))
+	var goblin := Session.add_enemy(0, "Goblin", Color.RED)
+	Session.move_enemy(goblin, Vector2i(6, 4))
+	var ogre := Session.add_enemy(0, "Ogre", Color.GREEN, 2)
+	Session.move_enemy(ogre, Vector2i(9, 5))
+	var view := make_view(FogLayer.RenderMode.PLAYER)
+	await frame()
+	var circles := view.miniature_circles()
+	check_eq(circles.size(), 3, "il giocatore e i due nemici sono ostacoli")
+	var radii: Array = circles.map(func(c): return snappedf(float(c["radius"]), 0.01))
+	radii.sort()
+	check(radii[2] > radii[0] * 1.9, "un nemico 2x2 e' un ostacolo largo il doppio (%s)" % [radii])
+
+func test_dice_ignore_what_the_players_cannot_see() -> void:
+	_map_on_both_views()
+	var hidden := Session.add_enemy(0, "Spy", Color.BLACK)
+	Session.move_enemy(hidden, Vector2i(3, 3))
+	Session.set_enemy_hidden(hidden, true)
+	var fogged := Session.add_enemy(0, "Lurker", Color.BLACK)
+	Session.move_enemy(fogged, Vector2i(8, 8))
+	Session.paint_fog(0, Vector2i(8, 8), true)
+	var view := make_view(FogLayer.RenderMode.PLAYER)
+	await frame()
+	check(view.miniature_circles().is_empty(), "un nemico nascosto o sotto la nebbia non ferma i dadi")

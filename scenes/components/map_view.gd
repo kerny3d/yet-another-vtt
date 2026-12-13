@@ -54,6 +54,12 @@ var _stroke_tool: FogTool = FogTool.NONE
 ## dragging tokens or painting fog.
 var ping_mode: bool = false
 
+## Feature 032: with no fog tool chosen, a plain click on an empty spot pings.
+## A press that moves further than this (in screen pixels) is a drag instead.
+const CLICK_SLOP_PX := 6.0
+var _click_pending := false
+var _click_start := Vector2.ZERO
+
 ## Feature 017: when true (master Align tool active), dragging moves the map image
 ## under the fixed grid and the wheel scales it, instead of the usual editing
 ## interactions. Strictly opt-in: with it off, nothing can move the image.
@@ -912,6 +918,7 @@ func _handle_left_press(global_pos: Vector2) -> void:
 	# No fog tool — try token drag.
 	if _current_map_index < 0 or _current_map_index >= Session.maps.size():
 		return
+	_click_pending = false
 	var map_id := Session.maps[_current_map_index].map_id
 	for child in _token_layer.get_children():
 		var t := child as TokenNode
@@ -929,6 +936,10 @@ func _handle_left_press(global_pos: Vector2) -> void:
 				_has_drag_start = t.data.positions.has(map_id)
 				_drag_start_cell = t.data.positions.get(map_id, Vector2i.ZERO)
 			return
+	# Nothing to pick up here: if the button comes back up where it went down,
+	# it was a click, and a click points the spot out to the players.
+	_click_pending = true
+	_click_start = global_pos
 
 func _handle_left_drag(global_pos: Vector2) -> void:
 	var local_pos := to_local(global_pos)
@@ -963,7 +974,16 @@ func _handle_left_drag(global_pos: Vector2) -> void:
 	if _dragging_token != null:
 		_dragging_token.position = local_pos - _drag_offset
 
+	if _click_pending and global_pos.distance_to(_click_start) > CLICK_SLOP_PX:
+		_click_pending = false
+
 func _handle_left_release() -> void:
+	if _click_pending:
+		_click_pending = false
+		if _map_size_px != Vector2.ZERO:
+			Session.ping(_current_map_index, (to_local(_click_start) - _map_origin) / _map_size_px)
+		return
+
 	if _align_dragging:
 		_align_dragging = false
 		var aligned := _current_map()

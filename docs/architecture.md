@@ -25,6 +25,10 @@ physical miniatures on it). Godot 4.6, GDScript.
 - **Tokens**: players (circles) and enemies (N x N squares). Automatic placement
   aims at the centre of the master's view (TokenPlacement.nearest_free_cell).
   Enemies can be hidden: faded on the master's view, absent for the players.
+- **Ping** (013, 032): with no fog tool chosen, a plain left click on an empty
+  spot of the master's map (released within a few pixels of where it was
+  pressed) pings it for the players; pressing on a token picks it up instead.
+  The Ping button remains for when a fog tool is in use.
 - **Interface**: code-built dark compact theme, Tabler icons, English source
   texts translated through tr() (locale/it.po, Italian by default).
 - **Feature flags** (scripts/feature_flags.gd): work in progress ships off.
