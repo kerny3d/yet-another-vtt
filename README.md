@@ -16,6 +16,7 @@ a screen laid flat under the miniatures. Made with Godot 4, in GDScript.
   rotation; a double click on the map pings a spot for the players.
 - **Range and area previews** from 3 to 18 m, on a token or a cell, seen by
   master and players.
+- **Ruler** counting metres and cells the way the group counts diagonals.
 - **3D dice**, public on the players' screen or secret on the master's.
 - **Ambient audio** mixer.
 - **Time of day** on every map: dawn, day, dusk, night.

@@ -23,6 +23,8 @@ signal map_image_changed(map_index: int)
 signal ping_placed(map_index: int, norm_pos: Vector2)
 ## Feature 040: the range or area preview changed - set, cleared, or its rule.
 signal area_changed()
+## Feature 041: the ruler was drawn, moved or taken away.
+signal ruler_changed()
 signal player_map_changed(index: int, map: MapData)
 signal fog_changed(map_index: int, cell: Vector2i, is_hidden: bool)
 signal fog_rect_changed(map_index: int)
@@ -74,6 +76,9 @@ var is_dirty: bool = false
 var area: Dictionary = {}
 ## How diagonals count for ranges and areas (AreaOfEffect.RULES). Saved.
 var diagonal_rule: String = AreaOfEffect.DEFAULT_RULE
+## Feature 041: the ruler on show, or empty: map_index, from and to (cells).
+## Not part of the project.
+var ruler: Dictionary = {}
 ## The framing (master's per map, the players') moved since the project was
 ## last saved or opened (feature 028). Framing is not an edit - it never marks
 ## the project dirty - but it is kept: see keep_framing().
@@ -91,6 +96,7 @@ func new_project() -> void:
 	area = {}
 	diagonal_rule = AreaOfEffect.DEFAULT_RULE
 	area_changed.emit()
+	clear_ruler()
 	_mark_clean()
 	framing_moved = false
 	player_zoom_factor = 1.0
@@ -160,6 +166,7 @@ func remove_map(index: int) -> void:
 		return
 	# Map indices shift: a preview would point at another map.
 	clear_area()
+	clear_ruler()
 
 	var player_was_on_removed := (player_map_index == index)
 	var player_was_above_removed := (player_map_index > index)
@@ -360,6 +367,18 @@ func clear_area() -> void:
 		return
 	area = {}
 	area_changed.emit()
+
+func set_ruler(map_index: int, from: Vector2i, to: Vector2i) -> void:
+	if map_index < 0 or map_index >= maps.size():
+		return
+	ruler = {"map_index": map_index, "from": from, "to": to}
+	ruler_changed.emit()
+
+func clear_ruler() -> void:
+	if ruler.is_empty():
+		return
+	ruler = {}
+	ruler_changed.emit()
 
 func set_diagonal_rule(rule: String) -> void:
 	if not AreaOfEffect.is_rule(rule) or rule == diagonal_rule:
