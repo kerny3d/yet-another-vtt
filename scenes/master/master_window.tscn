@@ -1,42 +1,46 @@
-[gd_scene load_steps=8 format=3]
+[gd_scene format=3 uid="uid://dkpytn7wbe5po"]
 
-[ext_resource type="Script" path="res://scenes/master/master_window.gd" id="1"]
-[ext_resource type="PackedScene" path="res://scenes/components/map_view.tscn" id="3"]
-[ext_resource type="PackedScene" path="res://scenes/components/audio_panel.tscn" id="4"]
+[ext_resource type="Script" uid="uid://crmfkrxflh4yx" path="res://scenes/master/master_window.gd" id="1"]
+[ext_resource type="PackedScene" uid="uid://mlu126sh5gtu" path="res://scenes/components/map_view.tscn" id="3"]
+[ext_resource type="PackedScene" uid="uid://dqwr2idt3jb4m" path="res://scenes/components/audio_panel.tscn" id="4"]
 
-[node name="MasterWindow" type="Control"]
+[node name="MasterWindow" type="Control" unique_id=1451783909]
 layout_mode = 3
 anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
 script = ExtResource("1")
 
-[node name="VBox" type="VBoxContainer" parent="."]
+[node name="VBox" type="VBoxContainer" parent="." unique_id=1140909235]
 layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
 
-[node name="TopBar" type="HBoxContainer" parent="VBox"]
-layout_mode = 2
+[node name="TopBar" type="HBoxContainer" parent="VBox" unique_id=1390225172]
 custom_minimum_size = Vector2(0, 40)
-
-[node name="AppIcon" type="TextureRect" parent="VBox/TopBar"]
 layout_mode = 2
+
+[node name="AppIcon" type="TextureRect" parent="VBox/TopBar" unique_id=2038689624]
 custom_minimum_size = Vector2(22, 22)
+layout_mode = 2
 expand_mode = 1
 stretch_mode = 5
 
-[node name="AppTitle" type="Label" parent="VBox/TopBar"]
+[node name="AppTitle" type="Label" parent="VBox/TopBar" unique_id=2022311378]
 layout_mode = 2
 text = "Godot VTT"
 
-[node name="MenuBar" type="MenuBar" parent="VBox/TopBar"]
+[node name="MenuBar" type="MenuBar" parent="VBox/TopBar" unique_id=1646814292]
 layout_mode = 2
 size_flags_vertical = 4
 flat = true
 
-[node name="FileMenu" type="PopupMenu" parent="VBox/TopBar/MenuBar"]
+[node name="FileMenu" type="PopupMenu" parent="VBox/TopBar/MenuBar" unique_id=1386627949]
 title = "File"
 item_count = 8
 item_0/text = "New"
@@ -57,445 +61,462 @@ item_6/id = 9
 item_7/text = "Exit"
 item_7/id = 4
 
-[node name="ToolsSeparator" type="VSeparator" parent="VBox/TopBar"]
+[node name="ToolsSeparator" type="VSeparator" parent="VBox/TopBar" unique_id=543864748]
 layout_mode = 2
 
-[node name="ToolGroup" type="PanelContainer" parent="VBox/TopBar"]
-layout_mode = 2
-size_flags_vertical = 4
-theme_type_variation = &"Segment"
-
-[node name="Tools" type="HBoxContainer" parent="VBox/TopBar/ToolGroup"]
-layout_mode = 2
-
-[node name="BrushButton" type="Button" parent="VBox/TopBar/ToolGroup/Tools"]
-layout_mode = 2
-theme_type_variation = &"ToolButton"
-toggle_mode = true
-
-[node name="AreaButton" type="Button" parent="VBox/TopBar/ToolGroup/Tools"]
-layout_mode = 2
-theme_type_variation = &"ToolButton"
-toggle_mode = true
-
-[node name="ModeGroup" type="PanelContainer" parent="VBox/TopBar"]
+[node name="ToolGroup" type="PanelContainer" parent="VBox/TopBar" unique_id=930693359]
 layout_mode = 2
 size_flags_vertical = 4
 theme_type_variation = &"Segment"
 
-[node name="Modes" type="HBoxContainer" parent="VBox/TopBar/ModeGroup"]
+[node name="Tools" type="HBoxContainer" parent="VBox/TopBar/ToolGroup" unique_id=404874274]
 layout_mode = 2
 
-[node name="CoverButton" type="Button" parent="VBox/TopBar/ModeGroup/Modes"]
+[node name="BrushButton" type="Button" parent="VBox/TopBar/ToolGroup/Tools" unique_id=670166803]
+layout_mode = 2
+theme_type_variation = &"ToolButton"
+toggle_mode = true
+
+[node name="AreaButton" type="Button" parent="VBox/TopBar/ToolGroup/Tools" unique_id=1937864906]
+layout_mode = 2
+theme_type_variation = &"ToolButton"
+toggle_mode = true
+
+[node name="ModeGroup" type="PanelContainer" parent="VBox/TopBar" unique_id=425010853]
+layout_mode = 2
+size_flags_vertical = 4
+theme_type_variation = &"Segment"
+
+[node name="Modes" type="HBoxContainer" parent="VBox/TopBar/ModeGroup" unique_id=1753188165]
+layout_mode = 2
+
+[node name="CoverButton" type="Button" parent="VBox/TopBar/ModeGroup/Modes" unique_id=1602285663]
 layout_mode = 2
 theme_type_variation = &"ToolButton"
 toggle_mode = true
 button_pressed = true
 text = "Cover"
 
-[node name="RevealButton" type="Button" parent="VBox/TopBar/ModeGroup/Modes"]
+[node name="RevealButton" type="Button" parent="VBox/TopBar/ModeGroup/Modes" unique_id=214797979]
 layout_mode = 2
 theme_type_variation = &"ToolButton"
 toggle_mode = true
 text = "Reveal"
 
-[node name="PingButton" type="Button" parent="VBox/TopBar"]
+[node name="PingButton" type="Button" parent="VBox/TopBar" unique_id=1667787521]
 layout_mode = 2
 size_flags_vertical = 4
 theme_type_variation = &"ToolButton"
 toggle_mode = true
 
-[node name="Spacer" type="Control" parent="VBox/TopBar"]
+[node name="Spacer" type="Control" parent="VBox/TopBar" unique_id=2058193169]
 layout_mode = 2
 size_flags_horizontal = 3
 
-[node name="SessionLabel" type="Label" parent="VBox/TopBar"]
+[node name="SessionLabel" type="Label" parent="VBox/TopBar" unique_id=588421897]
 auto_translate_mode = 2
 layout_mode = 2
 theme_type_variation = &"DimLabel"
 
-[node name="DirtyDot" type="Label" parent="VBox/TopBar"]
+[node name="DirtyDot" type="Label" parent="VBox/TopBar" unique_id=82284753]
 layout_mode = 2
 tooltip_text = "Unsaved changes"
 mouse_filter = 0
 text = "●"
 
-[node name="MapFileDialog" type="FileDialog" parent="."]
-access = 2
-filters = PackedStringArray("*.jpg,*.jpeg,*.png,*.webp")
-file_mode = 0
-
-[node name="SaveFileDialog" type="FileDialog" parent="."]
-access = 2
-filters = PackedStringArray("*.yavtt")
-file_mode = 4
-
-[node name="OpenFileDialog" type="FileDialog" parent="."]
-access = 2
-filters = PackedStringArray("*.yavtt")
-file_mode = 0
-
-[node name="TokenPickerDialog" type="AcceptDialog" parent="."]
-title = "Choose an icon"
-
-[node name="PickerScroll" type="ScrollContainer" parent="TokenPickerDialog"]
-custom_minimum_size = Vector2(560, 420)
-
-[node name="PickerGrid" type="GridContainer" parent="TokenPickerDialog/PickerScroll"]
-columns = 6
-size_flags_horizontal = 3
-
-[node name="CreditsDialog" type="AcceptDialog" parent="."]
-title = "Icon credits"
-
-[node name="CreditsText" type="Label" parent="CreditsDialog"]
-custom_minimum_size = Vector2(520, 0)
-autowrap_mode = 3
-
-[node name="UvttFileDialog" type="FileDialog" parent="."]
-title = "Import a Universal VTT map"
-access = 2
-filters = PackedStringArray("*.uvtt,*.dd2vtt,*.df2vtt ; Universal VTT")
-file_mode = 0
-
-[node name="TabRenameDialog" type="AcceptDialog" parent="."]
-title = "Rename map"
-
-[node name="TabRenameEdit" type="LineEdit" parent="TabRenameDialog"]
-placeholder_text = "Map name"
-
-[node name="RemoveMapDialog" type="ConfirmationDialog" parent="."]
-title = "Remove map"
-dialog_text = "Remove this map from the project? This cannot be undone."
-ok_button_text = "Remove"
-
-[node name="DiscardDialog" type="ConfirmationDialog" parent="."]
-title = "Unsaved changes"
-dialog_text = "You have unsaved changes. Discard them?"
-ok_button_text = "Discard"
-
-[node name="ErrorDialog" type="AcceptDialog" parent="."]
-title = "Error"
-
-[node name="PlayerNameDialog" type="AcceptDialog" parent="."]
-title = "Add player"
-size = Vector2i(320, 160)
-
-[node name="PlayerAddVBox" type="VBoxContainer" parent="PlayerNameDialog"]
-layout_mode = 2
-
-[node name="NameLabel" type="Label" parent="PlayerNameDialog/PlayerAddVBox"]
-layout_mode = 2
-text = "Player name:"
-
-[node name="PlayerNameEdit" type="LineEdit" parent="PlayerNameDialog/PlayerAddVBox"]
-layout_mode = 2
-placeholder_text = "Enter player name"
-
-[node name="TokenLabel" type="Label" parent="PlayerNameDialog/PlayerAddVBox"]
-layout_mode = 2
-text = "Token image (optional):"
-
-[node name="PlayerTokenRow" type="HBoxContainer" parent="PlayerNameDialog/PlayerAddVBox"]
-layout_mode = 2
-
-[node name="PlayerTokenPathLabel" type="Label" parent="PlayerNameDialog/PlayerAddVBox/PlayerTokenRow"]
-layout_mode = 2
-size_flags_horizontal = 3
-text = "(none)"
-
-[node name="PlayerTokenBrowseBtn" type="Button" parent="PlayerNameDialog/PlayerAddVBox/PlayerTokenRow"]
-layout_mode = 2
-text = "Browse..."
-
-[node name="PlayerIconLabel" type="Label" parent="PlayerNameDialog/PlayerAddVBox"]
-layout_mode = 2
-text = "Icon (optional):"
-
-[node name="PlayerIconRow" type="HBoxContainer" parent="PlayerNameDialog/PlayerAddVBox"]
-layout_mode = 2
-
-[node name="PlayerIconName" type="Label" parent="PlayerNameDialog/PlayerAddVBox/PlayerIconRow"]
-layout_mode = 2
-size_flags_horizontal = 3
-text = "(none)"
-
-[node name="PlayerIconButton" type="Button" parent="PlayerNameDialog/PlayerAddVBox/PlayerIconRow"]
-layout_mode = 2
-custom_minimum_size = Vector2(34, 0)
-text = "?"
-
-[node name="PlayerTokenFileDialog" type="FileDialog" parent="."]
-access = 2
-filters = PackedStringArray("*.png,*.jpg,*.jpeg,*.webp")
-file_mode = 0
-
-[node name="RemovePlayerDialog" type="ConfirmationDialog" parent="."]
-title = "Remove player"
-dialog_text = "Remove this player from the project? Their token will disappear from all maps."
-ok_button_text = "Remove"
-
-[node name="AudioTrackFileDialog" type="FileDialog" parent="."]
-access = 2
-filters = PackedStringArray("*.mp3,*.ogg,*.wav ; Audio")
-file_mode = 0
-
-[node name="Workspace" type="HSplitContainer" parent="VBox"]
+[node name="Workspace" type="HSplitContainer" parent="VBox" unique_id=1735580745]
 layout_mode = 2
 size_flags_vertical = 3
 
-[node name="LeftPanel" type="VBoxContainer" parent="VBox/Workspace"]
-layout_mode = 2
+[node name="LeftPanel" type="VBoxContainer" parent="VBox/Workspace" unique_id=1343463656]
 custom_minimum_size = Vector2(160, 0)
-
-[node name="MapHeader" type="HBoxContainer" parent="VBox/Workspace/LeftPanel"]
 layout_mode = 2
 
-[node name="MapListLabel" type="Label" parent="VBox/Workspace/LeftPanel/MapHeader"]
+[node name="MapHeader" type="HBoxContainer" parent="VBox/Workspace/LeftPanel" unique_id=1892648437]
+layout_mode = 2
+
+[node name="MapListLabel" type="Label" parent="VBox/Workspace/LeftPanel/MapHeader" unique_id=619296434]
 layout_mode = 2
 size_flags_horizontal = 3
 text = "Maps"
 
-[node name="AddMapButton" type="Button" parent="VBox/Workspace/LeftPanel/MapHeader"]
+[node name="AddMapButton" type="Button" parent="VBox/Workspace/LeftPanel/MapHeader" unique_id=1993514684]
 layout_mode = 2
-theme_type_variation = &"PrimaryButton"
 tooltip_text = "Add a map from an image"
+theme_type_variation = &"PrimaryButton"
 
-[node name="AddMapMenu" type="MenuButton" parent="VBox/Workspace/LeftPanel/MapHeader"]
+[node name="AddMapMenu" type="MenuButton" parent="VBox/Workspace/LeftPanel/MapHeader" unique_id=2096574866]
 layout_mode = 2
+tooltip_text = "More ways to add a map"
 theme_type_variation = &"PrimaryMenuButton"
 flat = false
-tooltip_text = "More ways to add a map"
 
-[node name="MapScroll" type="ScrollContainer" parent="VBox/Workspace/LeftPanel"]
+[node name="MapScroll" type="ScrollContainer" parent="VBox/Workspace/LeftPanel" unique_id=1332286242]
 layout_mode = 2
 size_flags_vertical = 3
 horizontal_scroll_mode = 0
 
-[node name="MapRows" type="VBoxContainer" parent="VBox/Workspace/LeftPanel/MapScroll"]
+[node name="MapRows" type="VBoxContainer" parent="VBox/Workspace/LeftPanel/MapScroll" unique_id=1761987175]
 layout_mode = 2
 size_flags_horizontal = 3
 
-[node name="InnerSplit" type="HSplitContainer" parent="VBox/Workspace"]
+[node name="InnerSplit" type="HSplitContainer" parent="VBox/Workspace" unique_id=2121162618]
 layout_mode = 2
 size_flags_horizontal = 3
 size_flags_vertical = 3
 
-[node name="MapContainer" type="SubViewportContainer" parent="VBox/Workspace/InnerSplit"]
-layout_mode = 2
+[node name="MapContainer" type="SubViewportContainer" parent="VBox/Workspace/InnerSplit" unique_id=1116539998]
 custom_minimum_size = Vector2(240, 0)
+layout_mode = 2
 size_flags_horizontal = 3
 size_flags_vertical = 3
 stretch = true
 
-[node name="SubViewport" type="SubViewport" parent="VBox/Workspace/InnerSplit/MapContainer"]
+[node name="SubViewport" type="SubViewport" parent="VBox/Workspace/InnerSplit/MapContainer" unique_id=732173513]
+handle_input_locally = false
+size = Vector2i(856, 756)
+render_target_update_mode = 4
 
-[node name="MapView" parent="VBox/Workspace/InnerSplit/MapContainer/SubViewport" instance=ExtResource("3")]
+[node name="MapView" parent="VBox/Workspace/InnerSplit/MapContainer/SubViewport" unique_id=1607197534 instance=ExtResource("3")]
 
-[node name="SidePanel" type="VBoxContainer" parent="VBox/Workspace/InnerSplit"]
-layout_mode = 2
+[node name="SidePanel" type="VBoxContainer" parent="VBox/Workspace/InnerSplit" unique_id=819161637]
 custom_minimum_size = Vector2(240, 0)
+layout_mode = 2
 
-[node name="RightPanelTabs" type="TabContainer" parent="VBox/Workspace/InnerSplit/SidePanel"]
+[node name="RightPanelTabs" type="TabContainer" parent="VBox/Workspace/InnerSplit/SidePanel" unique_id=562382972]
+layout_mode = 2
+size_flags_vertical = 3
+current_tab = 0
+
+[node name="Audio" type="VBoxContainer" parent="VBox/Workspace/InnerSplit/SidePanel/RightPanelTabs" unique_id=1120196544]
+layout_mode = 2
+metadata/_tab_index = 0
+
+[node name="AudioPanel" parent="VBox/Workspace/InnerSplit/SidePanel/RightPanelTabs/Audio" unique_id=17425524 instance=ExtResource("4")]
 layout_mode = 2
 size_flags_vertical = 3
 
-[node name="Audio" type="VBoxContainer" parent="VBox/Workspace/InnerSplit/SidePanel/RightPanelTabs"]
-layout_mode = 2
-
-[node name="AudioPanel" parent="VBox/Workspace/InnerSplit/SidePanel/RightPanelTabs/Audio" instance=ExtResource("4")]
-layout_mode = 2
-size_flags_vertical = 3
-
-[node name="AddTrackButton" type="Button" parent="VBox/Workspace/InnerSplit/SidePanel/RightPanelTabs/Audio"]
+[node name="AddTrackButton" type="Button" parent="VBox/Workspace/InnerSplit/SidePanel/RightPanelTabs/Audio" unique_id=1491749479]
 layout_mode = 2
 text = "Add track"
 
-[node name="Grid" type="VBoxContainer" parent="VBox/Workspace/InnerSplit/SidePanel/RightPanelTabs"]
+[node name="Grid" type="VBoxContainer" parent="VBox/Workspace/InnerSplit/SidePanel/RightPanelTabs" unique_id=201193582]
+visible = false
 layout_mode = 2
+metadata/_tab_index = 1
 
-[node name="GridSettingsPanel" type="GridContainer" parent="VBox/Workspace/InnerSplit/SidePanel/RightPanelTabs/Grid"]
+[node name="GridSettingsPanel" type="GridContainer" parent="VBox/Workspace/InnerSplit/SidePanel/RightPanelTabs/Grid" unique_id=601460422]
 layout_mode = 2
 columns = 2
 
-[node name="OffsetXLabel" type="Label" parent="VBox/Workspace/InnerSplit/SidePanel/RightPanelTabs/Grid/GridSettingsPanel"]
+[node name="OffsetXLabel" type="Label" parent="VBox/Workspace/InnerSplit/SidePanel/RightPanelTabs/Grid/GridSettingsPanel" unique_id=1733623786]
 layout_mode = 2
 size_flags_horizontal = 3
 text = "Image offset X (px)"
 
-[node name="OffsetXSpinBox" type="SpinBox" parent="VBox/Workspace/InnerSplit/SidePanel/RightPanelTabs/Grid/GridSettingsPanel"]
+[node name="OffsetXSpinBox" type="SpinBox" parent="VBox/Workspace/InnerSplit/SidePanel/RightPanelTabs/Grid/GridSettingsPanel" unique_id=1481537095]
 layout_mode = 2
 min_value = -99999.0
 max_value = 99999.0
 step = 0.1
 
-[node name="OffsetYLabel" type="Label" parent="VBox/Workspace/InnerSplit/SidePanel/RightPanelTabs/Grid/GridSettingsPanel"]
+[node name="OffsetYLabel" type="Label" parent="VBox/Workspace/InnerSplit/SidePanel/RightPanelTabs/Grid/GridSettingsPanel" unique_id=450247373]
 layout_mode = 2
 size_flags_horizontal = 3
 text = "Image offset Y (px)"
 
-[node name="OffsetYSpinBox" type="SpinBox" parent="VBox/Workspace/InnerSplit/SidePanel/RightPanelTabs/Grid/GridSettingsPanel"]
+[node name="OffsetYSpinBox" type="SpinBox" parent="VBox/Workspace/InnerSplit/SidePanel/RightPanelTabs/Grid/GridSettingsPanel" unique_id=1671552248]
 layout_mode = 2
 min_value = -99999.0
 max_value = 99999.0
 step = 0.1
 
-[node name="CellSizeLabel" type="Label" parent="VBox/Workspace/InnerSplit/SidePanel/RightPanelTabs/Grid/GridSettingsPanel"]
+[node name="CellSizeLabel" type="Label" parent="VBox/Workspace/InnerSplit/SidePanel/RightPanelTabs/Grid/GridSettingsPanel" unique_id=577832331]
 layout_mode = 2
 size_flags_horizontal = 3
 text = "Image px per cell"
 
-[node name="CellSizeSpinBox" type="SpinBox" parent="VBox/Workspace/InnerSplit/SidePanel/RightPanelTabs/Grid/GridSettingsPanel"]
+[node name="CellSizeSpinBox" type="SpinBox" parent="VBox/Workspace/InnerSplit/SidePanel/RightPanelTabs/Grid/GridSettingsPanel" unique_id=1263124250]
 layout_mode = 2
 min_value = 1.0
 max_value = 9999.0
 step = 0.01
 value = 70.0
 
-[node name="MapTypeLabel" type="Label" parent="VBox/Workspace/InnerSplit/SidePanel/RightPanelTabs/Grid/GridSettingsPanel"]
+[node name="MapTypeLabel" type="Label" parent="VBox/Workspace/InnerSplit/SidePanel/RightPanelTabs/Grid/GridSettingsPanel" unique_id=304617884]
 layout_mode = 2
 size_flags_horizontal = 3
 text = "Map type"
 
-[node name="MapTypeOption" type="OptionButton" parent="VBox/Workspace/InnerSplit/SidePanel/RightPanelTabs/Grid/GridSettingsPanel"]
+[node name="MapTypeOption" type="OptionButton" parent="VBox/Workspace/InnerSplit/SidePanel/RightPanelTabs/Grid/GridSettingsPanel" unique_id=1519525822]
 layout_mode = 2
 
-[node name="RotationLabel" type="Label" parent="VBox/Workspace/InnerSplit/SidePanel/RightPanelTabs/Grid/GridSettingsPanel"]
+[node name="RotationLabel" type="Label" parent="VBox/Workspace/InnerSplit/SidePanel/RightPanelTabs/Grid/GridSettingsPanel" unique_id=486300944]
 layout_mode = 2
 size_flags_horizontal = 3
 text = "Rotation"
 
-[node name="RotationOption" type="OptionButton" parent="VBox/Workspace/InnerSplit/SidePanel/RightPanelTabs/Grid/GridSettingsPanel"]
+[node name="RotationOption" type="OptionButton" parent="VBox/Workspace/InnerSplit/SidePanel/RightPanelTabs/Grid/GridSettingsPanel" unique_id=1633396181]
 layout_mode = 2
 
-[node name="Players" type="VBoxContainer" parent="VBox/Workspace/InnerSplit/SidePanel/RightPanelTabs"]
+[node name="Players" type="VBoxContainer" parent="VBox/Workspace/InnerSplit/SidePanel/RightPanelTabs" unique_id=1656571962]
+visible = false
 layout_mode = 2
+metadata/_tab_index = 2
 
-[node name="PlayerScrollContainer" type="ScrollContainer" parent="VBox/Workspace/InnerSplit/SidePanel/RightPanelTabs/Players"]
+[node name="PlayerScrollContainer" type="ScrollContainer" parent="VBox/Workspace/InnerSplit/SidePanel/RightPanelTabs/Players" unique_id=606373432]
 layout_mode = 2
 size_flags_vertical = 3
 
-[node name="PlayerListVBox" type="VBoxContainer" parent="VBox/Workspace/InnerSplit/SidePanel/RightPanelTabs/Players/PlayerScrollContainer"]
+[node name="PlayerListVBox" type="VBoxContainer" parent="VBox/Workspace/InnerSplit/SidePanel/RightPanelTabs/Players/PlayerScrollContainer" unique_id=1515559895]
 layout_mode = 2
 size_flags_horizontal = 3
 
-[node name="AddPlayerButton" type="Button" parent="VBox/Workspace/InnerSplit/SidePanel/RightPanelTabs/Players"]
+[node name="AddPlayerButton" type="Button" parent="VBox/Workspace/InnerSplit/SidePanel/RightPanelTabs/Players" unique_id=799681810]
 layout_mode = 2
 text = "Add player"
 
-[node name="Calibration" type="VBoxContainer" parent="VBox/Workspace/InnerSplit/SidePanel/RightPanelTabs"]
+[node name="Calibration" type="VBoxContainer" parent="VBox/Workspace/InnerSplit/SidePanel/RightPanelTabs" unique_id=1928492009]
+visible = false
 layout_mode = 2
+metadata/_tab_index = 3
 
-[node name="CalibrationStatusLabel" type="Label" parent="VBox/Workspace/InnerSplit/SidePanel/RightPanelTabs/Calibration"]
+[node name="CalibrationStatusLabel" type="Label" parent="VBox/Workspace/InnerSplit/SidePanel/RightPanelTabs/Calibration" unique_id=610288263]
 layout_mode = 2
-autowrap_mode = 2
 text = "Screen not calibrated"
-
-[node name="CalibrationHint" type="Label" parent="VBox/Workspace/InnerSplit/SidePanel/RightPanelTabs/Calibration"]
-layout_mode = 2
 autowrap_mode = 2
-text = "Show the reference on the player screen, measure it with a ruler, then set pixels/cm until it reads 10 cm."
 
-[node name="ShowReferenceButton" type="CheckButton" parent="VBox/Workspace/InnerSplit/SidePanel/RightPanelTabs/Calibration"]
+[node name="CalibrationHint" type="Label" parent="VBox/Workspace/InnerSplit/SidePanel/RightPanelTabs/Calibration" unique_id=252606610]
+layout_mode = 2
+text = "Show the reference on the player screen, measure it with a ruler, then set pixels/cm until it reads 10 cm."
+autowrap_mode = 2
+
+[node name="ShowReferenceButton" type="CheckButton" parent="VBox/Workspace/InnerSplit/SidePanel/RightPanelTabs/Calibration" unique_id=1578818844]
 layout_mode = 2
 text = "Show reference"
 
-[node name="PpcmRow" type="HBoxContainer" parent="VBox/Workspace/InnerSplit/SidePanel/RightPanelTabs/Calibration"]
+[node name="PpcmRow" type="HBoxContainer" parent="VBox/Workspace/InnerSplit/SidePanel/RightPanelTabs/Calibration" unique_id=1070526904]
 layout_mode = 2
 
-[node name="PpcmLabel" type="Label" parent="VBox/Workspace/InnerSplit/SidePanel/RightPanelTabs/Calibration/PpcmRow"]
+[node name="PpcmLabel" type="Label" parent="VBox/Workspace/InnerSplit/SidePanel/RightPanelTabs/Calibration/PpcmRow" unique_id=868588343]
 layout_mode = 2
 size_flags_horizontal = 3
 text = "Pixels / cm"
 
-[node name="PpcmSpinBox" type="SpinBox" parent="VBox/Workspace/InnerSplit/SidePanel/RightPanelTabs/Calibration/PpcmRow"]
+[node name="PpcmSpinBox" type="SpinBox" parent="VBox/Workspace/InnerSplit/SidePanel/RightPanelTabs/Calibration/PpcmRow" unique_id=1688185371]
 layout_mode = 2
 min_value = 1.0
 max_value = 2000.0
 step = 0.1
+value = 1.0
 
-[node name="SaveCalibrationButton" type="Button" parent="VBox/Workspace/InnerSplit/SidePanel/RightPanelTabs/Calibration"]
+[node name="SaveCalibrationButton" type="Button" parent="VBox/Workspace/InnerSplit/SidePanel/RightPanelTabs/Calibration" unique_id=1922896707]
 layout_mode = 2
 text = "Save calibration"
 
-[node name="Enemies" type="VBoxContainer" parent="VBox/Workspace/InnerSplit/SidePanel/RightPanelTabs"]
+[node name="Enemies" type="VBoxContainer" parent="VBox/Workspace/InnerSplit/SidePanel/RightPanelTabs" unique_id=1447558514]
+visible = false
+layout_mode = 2
+metadata/_tab_index = 4
+
+[node name="AddEnemyRow" type="HBoxContainer" parent="VBox/Workspace/InnerSplit/SidePanel/RightPanelTabs/Enemies" unique_id=1064147784]
 layout_mode = 2
 
-[node name="AddEnemyRow" type="HBoxContainer" parent="VBox/Workspace/InnerSplit/SidePanel/RightPanelTabs/Enemies"]
-layout_mode = 2
-
-[node name="EnemyNameEdit" type="LineEdit" parent="VBox/Workspace/InnerSplit/SidePanel/RightPanelTabs/Enemies/AddEnemyRow"]
+[node name="EnemyNameEdit" type="LineEdit" parent="VBox/Workspace/InnerSplit/SidePanel/RightPanelTabs/Enemies/AddEnemyRow" unique_id=1510599706]
 layout_mode = 2
 size_flags_horizontal = 3
 placeholder_text = "Enemy name"
 
-[node name="EnemyColorButton" type="ColorPickerButton" parent="VBox/Workspace/InnerSplit/SidePanel/RightPanelTabs/Enemies/AddEnemyRow"]
-layout_mode = 2
+[node name="EnemyColorButton" type="ColorPickerButton" parent="VBox/Workspace/InnerSplit/SidePanel/RightPanelTabs/Enemies/AddEnemyRow" unique_id=246244995]
 custom_minimum_size = Vector2(40, 0)
+layout_mode = 2
 color = Color(0.75, 0.15, 0.15, 1)
 
-[node name="EnemySizeSpin" type="SpinBox" parent="VBox/Workspace/InnerSplit/SidePanel/RightPanelTabs/Enemies/AddEnemyRow"]
+[node name="EnemySizeSpin" type="SpinBox" parent="VBox/Workspace/InnerSplit/SidePanel/RightPanelTabs/Enemies/AddEnemyRow" unique_id=131293476]
 layout_mode = 2
 min_value = 1.0
 max_value = 20.0
 value = 1.0
 prefix = "×"
 
-[node name="EnemyIconButton" type="Button" parent="VBox/Workspace/InnerSplit/SidePanel/RightPanelTabs/Enemies/AddEnemyRow"]
-layout_mode = 2
+[node name="EnemyIconButton" type="Button" parent="VBox/Workspace/InnerSplit/SidePanel/RightPanelTabs/Enemies/AddEnemyRow" unique_id=442392385]
 custom_minimum_size = Vector2(34, 0)
-text = "?"
-tooltip_text = "Next enemy's icon"
-
-[node name="EnemyHiddenButton" type="Button" parent="VBox/Workspace/InnerSplit/SidePanel/RightPanelTabs/Enemies/AddEnemyRow"]
 layout_mode = 2
+tooltip_text = "Next enemy's icon"
+text = "?"
+
+[node name="EnemyHiddenButton" type="Button" parent="VBox/Workspace/InnerSplit/SidePanel/RightPanelTabs/Enemies/AddEnemyRow" unique_id=2095029841]
+layout_mode = 2
+tooltip_text = "New enemies start hidden from the players"
 theme_type_variation = &"ToolButton"
 toggle_mode = true
-tooltip_text = "New enemies start hidden from the players"
 text = "Hidden"
 
-[node name="AddEnemyButton" type="Button" parent="VBox/Workspace/InnerSplit/SidePanel/RightPanelTabs/Enemies/AddEnemyRow"]
+[node name="AddEnemyButton" type="Button" parent="VBox/Workspace/InnerSplit/SidePanel/RightPanelTabs/Enemies/AddEnemyRow" unique_id=271063603]
 layout_mode = 2
 text = "Add"
 
-[node name="EnemyScroll" type="ScrollContainer" parent="VBox/Workspace/InnerSplit/SidePanel/RightPanelTabs/Enemies"]
+[node name="EnemyScroll" type="ScrollContainer" parent="VBox/Workspace/InnerSplit/SidePanel/RightPanelTabs/Enemies" unique_id=1671433660]
 layout_mode = 2
 size_flags_vertical = 3
 
-[node name="EnemyListVBox" type="VBoxContainer" parent="VBox/Workspace/InnerSplit/SidePanel/RightPanelTabs/Enemies/EnemyScroll"]
+[node name="EnemyListVBox" type="VBoxContainer" parent="VBox/Workspace/InnerSplit/SidePanel/RightPanelTabs/Enemies/EnemyScroll" unique_id=1037193204]
 layout_mode = 2
 size_flags_horizontal = 3
 
-[node name="PlayerPreviewLabel" type="Label" parent="VBox/Workspace/InnerSplit/SidePanel"]
+[node name="PlayerPreviewLabel" type="Label" parent="VBox/Workspace/InnerSplit/SidePanel" unique_id=686586393]
 layout_mode = 2
 text = "Player preview"
 
-[node name="PlayerResolutionLabel" type="Label" parent="VBox/Workspace/InnerSplit/SidePanel"]
+[node name="PlayerResolutionLabel" type="Label" parent="VBox/Workspace/InnerSplit/SidePanel" unique_id=1486517781]
 layout_mode = 2
 text = "—"
 
-[node name="PreviewAspect" type="AspectRatioContainer" parent="VBox/Workspace/InnerSplit/SidePanel"]
-layout_mode = 2
+[node name="PreviewAspect" type="AspectRatioContainer" parent="VBox/Workspace/InnerSplit/SidePanel" unique_id=1346387384]
 custom_minimum_size = Vector2(0, 180)
+layout_mode = 2
 size_flags_vertical = 3
 ratio = 1.7778
 
-[node name="PlayerPreviewContainer" type="SubViewportContainer" parent="VBox/Workspace/InnerSplit/SidePanel/PreviewAspect"]
+[node name="PlayerPreviewContainer" type="SubViewportContainer" parent="VBox/Workspace/InnerSplit/SidePanel/PreviewAspect" unique_id=489764863]
 layout_mode = 2
 size_flags_vertical = 3
 stretch = true
 
-[node name="PreviewViewport" type="SubViewport" parent="VBox/Workspace/InnerSplit/SidePanel/PreviewAspect/PlayerPreviewContainer"]
+[node name="PreviewViewport" type="SubViewport" parent="VBox/Workspace/InnerSplit/SidePanel/PreviewAspect/PlayerPreviewContainer" unique_id=837176187]
+handle_input_locally = false
+size = Vector2i(240, 134)
+render_target_update_mode = 4
 
-[node name="PreviewMapView" parent="VBox/Workspace/InnerSplit/SidePanel/PreviewAspect/PlayerPreviewContainer/PreviewViewport" instance=ExtResource("3")]
+[node name="PreviewMapView" parent="VBox/Workspace/InnerSplit/SidePanel/PreviewAspect/PlayerPreviewContainer/PreviewViewport" unique_id=2046573723 instance=ExtResource("3")]
 fog_render_mode = 1
 is_master_preview = true
 
-[node name="CenterPlayersButton" type="Button" parent="VBox/Workspace/InnerSplit/SidePanel"]
+[node name="CenterPlayersButton" type="Button" parent="VBox/Workspace/InnerSplit/SidePanel" unique_id=475645606]
 layout_mode = 2
 tooltip_text = "Move the players' view to the centre of the group"
 text = "Centre on players"
 
-[node name="PlayerWindow" type="Window" parent="."]
+[node name="MapFileDialog" type="FileDialog" parent="." unique_id=205893052]
+file_mode = 0
+access = 2
+filters = PackedStringArray("*.jpg,*.jpeg,*.png,*.webp")
+
+[node name="SaveFileDialog" type="FileDialog" parent="." unique_id=1386575348]
+access = 2
+filters = PackedStringArray("*.yavtt")
+
+[node name="OpenFileDialog" type="FileDialog" parent="." unique_id=362241013]
+file_mode = 0
+access = 2
+filters = PackedStringArray("*.yavtt")
+
+[node name="TokenPickerDialog" type="AcceptDialog" parent="." unique_id=1400928395]
+title = "Choose an icon"
+
+[node name="PickerScroll" type="ScrollContainer" parent="TokenPickerDialog" unique_id=1880668391]
+custom_minimum_size = Vector2(560, 420)
+
+[node name="PickerGrid" type="GridContainer" parent="TokenPickerDialog/PickerScroll" unique_id=992344477]
+layout_mode = 2
+size_flags_horizontal = 3
+columns = 6
+
+[node name="CreditsDialog" type="AcceptDialog" parent="." unique_id=616628086]
+title = "Icon credits"
+
+[node name="CreditsText" type="Label" parent="CreditsDialog" unique_id=1980186880]
+custom_minimum_size = Vector2(520, 0)
+autowrap_mode = 3
+
+[node name="UvttFileDialog" type="FileDialog" parent="." unique_id=466360961]
+title = "Import a Universal VTT map"
+file_mode = 0
+access = 2
+filters = PackedStringArray("*.uvtt,*.dd2vtt,*.df2vtt ; Universal VTT")
+
+[node name="TabRenameDialog" type="AcceptDialog" parent="." unique_id=1824316662]
+title = "Rename map"
+
+[node name="TabRenameEdit" type="LineEdit" parent="TabRenameDialog" unique_id=327770782]
+placeholder_text = "Map name"
+
+[node name="RemoveMapDialog" type="ConfirmationDialog" parent="." unique_id=540914273]
+title = "Remove map"
+ok_button_text = "Remove"
+dialog_text = "Remove this map from the project? This cannot be undone."
+
+[node name="DiscardDialog" type="ConfirmationDialog" parent="." unique_id=194432743]
+title = "Unsaved changes"
+ok_button_text = "Discard"
+dialog_text = "You have unsaved changes. Discard them?"
+
+[node name="ErrorDialog" type="AcceptDialog" parent="." unique_id=851963265]
+title = "Error"
+
+[node name="PlayerNameDialog" type="AcceptDialog" parent="." unique_id=531719342]
+title = "Add player"
+size = Vector2i(320, 160)
+
+[node name="PlayerAddVBox" type="VBoxContainer" parent="PlayerNameDialog" unique_id=2025060110]
+
+[node name="NameLabel" type="Label" parent="PlayerNameDialog/PlayerAddVBox" unique_id=1969426498]
+layout_mode = 2
+text = "Player name:"
+
+[node name="PlayerNameEdit" type="LineEdit" parent="PlayerNameDialog/PlayerAddVBox" unique_id=16301111]
+layout_mode = 2
+placeholder_text = "Enter player name"
+
+[node name="TokenLabel" type="Label" parent="PlayerNameDialog/PlayerAddVBox" unique_id=1867051317]
+layout_mode = 2
+text = "Token image (optional):"
+
+[node name="PlayerTokenRow" type="HBoxContainer" parent="PlayerNameDialog/PlayerAddVBox" unique_id=1754854206]
+layout_mode = 2
+
+[node name="PlayerTokenPathLabel" type="Label" parent="PlayerNameDialog/PlayerAddVBox/PlayerTokenRow" unique_id=575251746]
+layout_mode = 2
+size_flags_horizontal = 3
+text = "(none)"
+
+[node name="PlayerTokenBrowseBtn" type="Button" parent="PlayerNameDialog/PlayerAddVBox/PlayerTokenRow" unique_id=505828814]
+layout_mode = 2
+text = "Browse..."
+
+[node name="PlayerIconLabel" type="Label" parent="PlayerNameDialog/PlayerAddVBox" unique_id=1620686074]
+layout_mode = 2
+text = "Icon (optional):"
+
+[node name="PlayerIconRow" type="HBoxContainer" parent="PlayerNameDialog/PlayerAddVBox" unique_id=563959142]
+layout_mode = 2
+
+[node name="PlayerIconName" type="Label" parent="PlayerNameDialog/PlayerAddVBox/PlayerIconRow" unique_id=305291305]
+layout_mode = 2
+size_flags_horizontal = 3
+text = "(none)"
+
+[node name="PlayerIconButton" type="Button" parent="PlayerNameDialog/PlayerAddVBox/PlayerIconRow" unique_id=812798840]
+custom_minimum_size = Vector2(34, 0)
+layout_mode = 2
+text = "?"
+
+[node name="PlayerTokenFileDialog" type="FileDialog" parent="." unique_id=1630418654]
+file_mode = 0
+access = 2
+filters = PackedStringArray("*.png,*.jpg,*.jpeg,*.webp")
+
+[node name="RemovePlayerDialog" type="ConfirmationDialog" parent="." unique_id=1229220119]
+title = "Remove player"
+ok_button_text = "Remove"
+dialog_text = "Remove this player from the project? Their token will disappear from all maps."
+
+[node name="AudioTrackFileDialog" type="FileDialog" parent="." unique_id=44885924]
+file_mode = 0
+access = 2
+filters = PackedStringArray("*.mp3,*.ogg,*.wav ; Audio")
+
+[node name="PlayerWindow" type="Window" parent="." unique_id=1190727989]
+oversampling_override = 1.0
 title = "Player display"
 size = Vector2i(1280, 800)

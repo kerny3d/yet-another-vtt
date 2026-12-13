@@ -1,6 +1,6 @@
-[gd_scene load_steps=2 format=3]
+[gd_scene format=3 uid="uid://dkkypw6host0i"]
 
-[ext_resource type="Script" path="res://scenes/components/ping_marker.gd" id="1"]
+[ext_resource type="Script" uid="uid://cs6lh1j0p55sn" path="res://scenes/components/ping_marker.gd" id="1"]
 
-[node name="PingMarker" type="Node2D"]
+[node name="PingMarker" type="Node2D" unique_id=1626416936]
 script = ExtResource("1")

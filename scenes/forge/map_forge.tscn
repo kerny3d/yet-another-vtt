@@ -1,23 +1,27 @@
-[gd_scene load_steps=2 format=3]
+[gd_scene format=3 uid="uid://by1t8n1ppscts"]
 
-[ext_resource type="Script" path="res://scenes/forge/map_forge.gd" id="1"]
+[ext_resource type="Script" uid="uid://cbrfruh2h5vf5" path="res://scenes/forge/map_forge.gd" id="1"]
 
-[node name="MapForge" type="Control"]
+[node name="MapForge" type="Control" unique_id=933051081]
 layout_mode = 3
 anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
 script = ExtResource("1")
 
-[node name="Backdrop" type="ColorRect" parent="."]
+[node name="Backdrop" type="ColorRect" parent="." unique_id=2104084544]
 layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
 mouse_filter = 2
 color = Color(0.117647, 0.121569, 0.133333, 1)
 
-[node name="VBox" type="VBoxContainer" parent="."]
+[node name="VBox" type="VBoxContainer" parent="." unique_id=702140888]
 layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
@@ -26,234 +30,238 @@ offset_left = 4.0
 offset_top = 4.0
 offset_right = -4.0
 offset_bottom = -4.0
+grow_horizontal = 2
+grow_vertical = 2
 
-[node name="TopBar" type="HBoxContainer" parent="VBox"]
+[node name="TopBar" type="HBoxContainer" parent="VBox" unique_id=504780055]
 layout_mode = 2
 
-[node name="ToolGroup" type="PanelContainer" parent="VBox/TopBar"]
+[node name="ToolGroup" type="PanelContainer" parent="VBox/TopBar" unique_id=298983312]
 layout_mode = 2
 theme_type_variation = &"Segment"
 
-[node name="Tools" type="HBoxContainer" parent="VBox/TopBar/ToolGroup"]
+[node name="Tools" type="HBoxContainer" parent="VBox/TopBar/ToolGroup" unique_id=921999753]
 layout_mode = 2
 
-[node name="SelectTool" type="Button" parent="VBox/TopBar/ToolGroup/Tools"]
+[node name="SelectTool" type="Button" parent="VBox/TopBar/ToolGroup/Tools" unique_id=307948021]
 layout_mode = 2
-theme_type_variation = &"ToolButton"
-toggle_mode = true
 tooltip_text = "Select and edit (V)"
-
-[node name="BrushTool" type="Button" parent="VBox/TopBar/ToolGroup/Tools"]
-layout_mode = 2
 theme_type_variation = &"ToolButton"
 toggle_mode = true
+
+[node name="BrushTool" type="Button" parent="VBox/TopBar/ToolGroup/Tools" unique_id=679069688]
+layout_mode = 2
 tooltip_text = "Brush: paint an area, right button or Shift to erase, Enter to confirm (B)"
-
-[node name="PolygonTool" type="Button" parent="VBox/TopBar/ToolGroup/Tools"]
-layout_mode = 2
 theme_type_variation = &"ToolButton"
 toggle_mode = true
+
+[node name="PolygonTool" type="Button" parent="VBox/TopBar/ToolGroup/Tools" unique_id=1945832647]
+layout_mode = 2
 tooltip_text = "Polygon: click the corners, Enter to close (P)"
-
-[node name="StrokeTool" type="Button" parent="VBox/TopBar/ToolGroup/Tools"]
-layout_mode = 2
 theme_type_variation = &"ToolButton"
 toggle_mode = true
+
+[node name="StrokeTool" type="Button" parent="VBox/TopBar/ToolGroup/Tools" unique_id=1098338385]
+layout_mode = 2
 tooltip_text = "Stroke: draw a road, river or trail, Enter to confirm (S)"
-
-[node name="PlaceTool" type="Button" parent="VBox/TopBar/ToolGroup/Tools"]
-layout_mode = 2
 theme_type_variation = &"ToolButton"
 toggle_mode = true
-tooltip_text = "Place: put a fire on the map with a click (L)"
 
-[node name="PaletteGroup" type="PanelContainer" parent="VBox/TopBar"]
+[node name="PlaceTool" type="Button" parent="VBox/TopBar/ToolGroup/Tools" unique_id=1978576244]
+layout_mode = 2
+tooltip_text = "Place: put a fire on the map with a click (L)"
+theme_type_variation = &"ToolButton"
+toggle_mode = true
+
+[node name="PaletteGroup" type="PanelContainer" parent="VBox/TopBar" unique_id=340289979]
 layout_mode = 2
 theme_type_variation = &"Segment"
 
-[node name="Palette" type="HBoxContainer" parent="VBox/TopBar/PaletteGroup"]
+[node name="Palette" type="HBoxContainer" parent="VBox/TopBar/PaletteGroup" unique_id=1454181186]
 layout_mode = 2
 
-[node name="SizeLabel" type="Label" parent="VBox/TopBar"]
+[node name="SizeLabel" type="Label" parent="VBox/TopBar" unique_id=690005345]
 layout_mode = 2
 theme_type_variation = &"DimLabel"
 text = "Size"
 
-[node name="SizeSpin" type="SpinBox" parent="VBox/TopBar"]
+[node name="SizeSpin" type="SpinBox" parent="VBox/TopBar" unique_id=1135339492]
 layout_mode = 2
 tooltip_text = "Brush size (Ctrl + wheel)"
 min_value = 4.0
 max_value = 160.0
 value = 28.0
 
-[node name="UndoButton" type="Button" parent="VBox/TopBar"]
+[node name="UndoButton" type="Button" parent="VBox/TopBar" unique_id=1325174464]
 layout_mode = 2
-theme_type_variation = &"ToolButton"
 tooltip_text = "Undo (Ctrl+Z)"
+theme_type_variation = &"ToolButton"
 
-[node name="GridButton" type="Button" parent="VBox/TopBar"]
+[node name="GridButton" type="Button" parent="VBox/TopBar" unique_id=1351744461]
 layout_mode = 2
+tooltip_text = "Show the grid (one square per cell)"
 theme_type_variation = &"ToolButton"
 toggle_mode = true
 button_pressed = true
-tooltip_text = "Show the grid (one square per cell)"
 
-[node name="Spacer" type="Control" parent="VBox/TopBar"]
+[node name="Spacer" type="Control" parent="VBox/TopBar" unique_id=440674651]
 layout_mode = 2
 size_flags_horizontal = 3
 
-[node name="ExportButton" type="Button" parent="VBox/TopBar"]
+[node name="ExportButton" type="Button" parent="VBox/TopBar" unique_id=348295850]
 layout_mode = 2
 text = "Export PNG"
 
-[node name="SaveButton" type="Button" parent="VBox/TopBar"]
+[node name="SaveButton" type="Button" parent="VBox/TopBar" unique_id=135189522]
 layout_mode = 2
 theme_type_variation = &"PrimaryButton"
 
-[node name="Workspace" type="HSplitContainer" parent="VBox"]
+[node name="Workspace" type="HSplitContainer" parent="VBox" unique_id=275236414]
 layout_mode = 2
 size_flags_vertical = 3
 
-[node name="LeftPanel" type="VBoxContainer" parent="VBox/Workspace"]
+[node name="LeftPanel" type="VBoxContainer" parent="VBox/Workspace" unique_id=51745951]
 custom_minimum_size = Vector2(190, 0)
 layout_mode = 2
 
-[node name="ElementsLabel" type="Label" parent="VBox/Workspace/LeftPanel"]
+[node name="ElementsLabel" type="Label" parent="VBox/Workspace/LeftPanel" unique_id=2138355628]
 layout_mode = 2
 text = "Elements"
 
-[node name="ElementScroll" type="ScrollContainer" parent="VBox/Workspace/LeftPanel"]
+[node name="ElementScroll" type="ScrollContainer" parent="VBox/Workspace/LeftPanel" unique_id=1637088855]
 layout_mode = 2
 size_flags_vertical = 3
 horizontal_scroll_mode = 0
 
-[node name="ElementRows" type="VBoxContainer" parent="VBox/Workspace/LeftPanel/ElementScroll"]
+[node name="ElementRows" type="VBoxContainer" parent="VBox/Workspace/LeftPanel/ElementScroll" unique_id=580107998]
 layout_mode = 2
 size_flags_horizontal = 3
 
-[node name="EmptyListLabel" type="Label" parent="VBox/Workspace/LeftPanel"]
+[node name="EmptyListLabel" type="Label" parent="VBox/Workspace/LeftPanel" unique_id=1044684172]
 layout_mode = 2
 theme_type_variation = &"DimLabel"
 text = "Nothing drawn yet: pick a terrain and paint."
 autowrap_mode = 3
 
-[node name="InnerSplit" type="HSplitContainer" parent="VBox/Workspace"]
+[node name="InnerSplit" type="HSplitContainer" parent="VBox/Workspace" unique_id=529404902]
 layout_mode = 2
 size_flags_horizontal = 3
 
-[node name="Center" type="VBoxContainer" parent="VBox/Workspace/InnerSplit"]
+[node name="Center" type="VBoxContainer" parent="VBox/Workspace/InnerSplit" unique_id=2002831098]
 layout_mode = 2
 size_flags_horizontal = 3
 
-[node name="CanvasScroll" type="ScrollContainer" parent="VBox/Workspace/InnerSplit/Center"]
+[node name="CanvasScroll" type="ScrollContainer" parent="VBox/Workspace/InnerSplit/Center" unique_id=906437139]
 layout_mode = 2
 size_flags_vertical = 3
 
-[node name="CanvasHolder" type="Control" parent="VBox/Workspace/InnerSplit/Center/CanvasScroll"]
+[node name="CanvasHolder" type="Control" parent="VBox/Workspace/InnerSplit/Center/CanvasScroll" unique_id=1812273646]
 unique_name_in_owner = true
 layout_mode = 2
 
-[node name="CanvasContainer" type="SubViewportContainer" parent="VBox/Workspace/InnerSplit/Center/CanvasScroll/CanvasHolder"]
+[node name="CanvasContainer" type="SubViewportContainer" parent="VBox/Workspace/InnerSplit/Center/CanvasScroll/CanvasHolder" unique_id=2028537798]
 unique_name_in_owner = true
 layout_mode = 0
 mouse_filter = 2
 
-[node name="Canvas" type="SubViewport" parent="VBox/Workspace/InnerSplit/Center/CanvasScroll/CanvasHolder/CanvasContainer"]
+[node name="Canvas" type="SubViewport" parent="VBox/Workspace/InnerSplit/Center/CanvasScroll/CanvasHolder/CanvasContainer" unique_id=157278366]
 unique_name_in_owner = true
-size = Vector2i(1400, 1000)
 disable_3d = true
 handle_input_locally = false
-render_target_update_mode = 3
+size = Vector2i(1400, 1000)
+render_target_update_mode = 4
 
-[node name="Board" type="Node2D" parent="VBox/Workspace/InnerSplit/Center/CanvasScroll/CanvasHolder/CanvasContainer/Canvas"]
+[node name="Board" type="Node2D" parent="VBox/Workspace/InnerSplit/Center/CanvasScroll/CanvasHolder/CanvasContainer/Canvas" unique_id=201493637]
 unique_name_in_owner = true
 
-[node name="Overlay" type="Control" parent="VBox/Workspace/InnerSplit/Center/CanvasScroll/CanvasHolder"]
+[node name="Overlay" type="Control" parent="VBox/Workspace/InnerSplit/Center/CanvasScroll/CanvasHolder" unique_id=878435826]
 unique_name_in_owner = true
 layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
 focus_mode = 2
 
-[node name="HintLabel" type="Label" parent="VBox/Workspace/InnerSplit/Center"]
+[node name="HintLabel" type="Label" parent="VBox/Workspace/InnerSplit/Center" unique_id=431302991]
 layout_mode = 2
 theme_type_variation = &"DimLabel"
 
-[node name="RightPanel" type="VBoxContainer" parent="VBox/Workspace/InnerSplit"]
+[node name="RightPanel" type="VBoxContainer" parent="VBox/Workspace/InnerSplit" unique_id=992449190]
 custom_minimum_size = Vector2(210, 0)
 layout_mode = 2
 
-[node name="PropertiesLabel" type="Label" parent="VBox/Workspace/InnerSplit/RightPanel"]
+[node name="PropertiesLabel" type="Label" parent="VBox/Workspace/InnerSplit/RightPanel" unique_id=634950263]
 layout_mode = 2
 text = "Properties"
 
-[node name="NoSelectionLabel" type="Label" parent="VBox/Workspace/InnerSplit/RightPanel"]
+[node name="NoSelectionLabel" type="Label" parent="VBox/Workspace/InnerSplit/RightPanel" unique_id=700561839]
 layout_mode = 2
 theme_type_variation = &"DimLabel"
 text = "Select an element on the map or in the list."
 autowrap_mode = 3
 
-[node name="MapProperties" type="GridContainer" parent="VBox/Workspace/InnerSplit/RightPanel"]
+[node name="MapProperties" type="GridContainer" parent="VBox/Workspace/InnerSplit/RightPanel" unique_id=959979103]
 layout_mode = 2
 columns = 2
 
-[node name="MapLabel" type="Label" parent="VBox/Workspace/InnerSplit/RightPanel/MapProperties"]
+[node name="MapLabel" type="Label" parent="VBox/Workspace/InnerSplit/RightPanel/MapProperties" unique_id=624770595]
 layout_mode = 2
 text = "Map"
 
-[node name="MapGap" type="Control" parent="VBox/Workspace/InnerSplit/RightPanel/MapProperties"]
+[node name="MapGap" type="Control" parent="VBox/Workspace/InnerSplit/RightPanel/MapProperties" unique_id=721654799]
 layout_mode = 2
 
-[node name="WidthLabel" type="Label" parent="VBox/Workspace/InnerSplit/RightPanel/MapProperties"]
+[node name="WidthLabel" type="Label" parent="VBox/Workspace/InnerSplit/RightPanel/MapProperties" unique_id=1343494361]
 layout_mode = 2
 theme_type_variation = &"DimLabel"
 text = "Width"
 
-[node name="WidthSpin" type="SpinBox" parent="VBox/Workspace/InnerSplit/RightPanel/MapProperties"]
+[node name="WidthSpin" type="SpinBox" parent="VBox/Workspace/InnerSplit/RightPanel/MapProperties" unique_id=1007045036]
 layout_mode = 2
 size_flags_horizontal = 3
 tooltip_text = "Width of the map, in cells"
 
-[node name="HeightLabel" type="Label" parent="VBox/Workspace/InnerSplit/RightPanel/MapProperties"]
+[node name="HeightLabel" type="Label" parent="VBox/Workspace/InnerSplit/RightPanel/MapProperties" unique_id=2086581619]
 layout_mode = 2
 theme_type_variation = &"DimLabel"
 text = "Height"
 
-[node name="HeightSpin" type="SpinBox" parent="VBox/Workspace/InnerSplit/RightPanel/MapProperties"]
+[node name="HeightSpin" type="SpinBox" parent="VBox/Workspace/InnerSplit/RightPanel/MapProperties" unique_id=483040323]
 layout_mode = 2
 size_flags_horizontal = 3
 tooltip_text = "Height of the map, in cells"
 
-[node name="BiomeLabel" type="Label" parent="VBox/Workspace/InnerSplit/RightPanel/MapProperties"]
+[node name="BiomeLabel" type="Label" parent="VBox/Workspace/InnerSplit/RightPanel/MapProperties" unique_id=1292076400]
 layout_mode = 2
 theme_type_variation = &"DimLabel"
 text = "Biome"
 
-[node name="BiomeOption" type="OptionButton" parent="VBox/Workspace/InnerSplit/RightPanel/MapProperties"]
+[node name="BiomeOption" type="OptionButton" parent="VBox/Workspace/InnerSplit/RightPanel/MapProperties" unique_id=1213005779]
 layout_mode = 2
 size_flags_horizontal = 3
 tooltip_text = "The world the map is drawn in: the same drawing, another season or land"
 
-[node name="Properties" type="GridContainer" parent="VBox/Workspace/InnerSplit/RightPanel"]
+[node name="Properties" type="GridContainer" parent="VBox/Workspace/InnerSplit/RightPanel" unique_id=1157866721]
 layout_mode = 2
 columns = 2
 
-[node name="TypeLabel" type="Label" parent="VBox/Workspace/InnerSplit/RightPanel/Properties"]
+[node name="TypeLabel" type="Label" parent="VBox/Workspace/InnerSplit/RightPanel/Properties" unique_id=1994666706]
 layout_mode = 2
 theme_type_variation = &"DimLabel"
 text = "Type"
 
-[node name="TypeOption" type="OptionButton" parent="VBox/Workspace/InnerSplit/RightPanel/Properties"]
+[node name="TypeOption" type="OptionButton" parent="VBox/Workspace/InnerSplit/RightPanel/Properties" unique_id=1120254539]
 layout_mode = 2
 size_flags_horizontal = 3
 
-[node name="DensityLabel" type="Label" parent="VBox/Workspace/InnerSplit/RightPanel/Properties"]
+[node name="DensityLabel" type="Label" parent="VBox/Workspace/InnerSplit/RightPanel/Properties" unique_id=1877674214]
 layout_mode = 2
 theme_type_variation = &"DimLabel"
 text = "Density"
 
-[node name="DensitySpin" type="SpinBox" parent="VBox/Workspace/InnerSplit/RightPanel/Properties"]
+[node name="DensitySpin" type="SpinBox" parent="VBox/Workspace/InnerSplit/RightPanel/Properties" unique_id=645855619]
 layout_mode = 2
 size_flags_horizontal = 3
 min_value = 0.2
@@ -261,31 +269,31 @@ max_value = 4.0
 step = 0.1
 value = 1.0
 
-[node name="SeedLabel" type="Label" parent="VBox/Workspace/InnerSplit/RightPanel/Properties"]
+[node name="SeedLabel" type="Label" parent="VBox/Workspace/InnerSplit/RightPanel/Properties" unique_id=793038127]
 layout_mode = 2
 theme_type_variation = &"DimLabel"
 text = "Seed"
 
-[node name="SeedRow" type="HBoxContainer" parent="VBox/Workspace/InnerSplit/RightPanel/Properties"]
+[node name="SeedRow" type="HBoxContainer" parent="VBox/Workspace/InnerSplit/RightPanel/Properties" unique_id=1015544914]
 layout_mode = 2
 size_flags_horizontal = 3
 
-[node name="SeedSpin" type="SpinBox" parent="VBox/Workspace/InnerSplit/RightPanel/Properties/SeedRow"]
+[node name="SeedSpin" type="SpinBox" parent="VBox/Workspace/InnerSplit/RightPanel/Properties/SeedRow" unique_id=1718595238]
 layout_mode = 2
 size_flags_horizontal = 3
 max_value = 99999.0
 
-[node name="RerollButton" type="Button" parent="VBox/Workspace/InnerSplit/RightPanel/Properties/SeedRow"]
+[node name="RerollButton" type="Button" parent="VBox/Workspace/InnerSplit/RightPanel/Properties/SeedRow" unique_id=901038749]
 layout_mode = 2
-theme_type_variation = &"ToolButton"
 tooltip_text = "Roll a new seed"
+theme_type_variation = &"ToolButton"
 
-[node name="AngleLabel" type="Label" parent="VBox/Workspace/InnerSplit/RightPanel/Properties"]
+[node name="AngleLabel" type="Label" parent="VBox/Workspace/InnerSplit/RightPanel/Properties" unique_id=747400302]
 layout_mode = 2
 theme_type_variation = &"DimLabel"
 text = "Direction"
 
-[node name="AngleSpin" type="SpinBox" parent="VBox/Workspace/InnerSplit/RightPanel/Properties"]
+[node name="AngleSpin" type="SpinBox" parent="VBox/Workspace/InnerSplit/RightPanel/Properties" unique_id=1161668940]
 layout_mode = 2
 size_flags_horizontal = 3
 tooltip_text = "Which way it faces: a torch hangs on the wall behind it"
@@ -295,7 +303,7 @@ allow_greater = true
 allow_lesser = true
 suffix = "°"
 
-[node name="ExportDialog" type="FileDialog" parent="."]
+[node name="ExportDialog" type="FileDialog" parent="." unique_id=145783378]
 title = "Export map as PNG"
 access = 2
 filters = PackedStringArray("*.png ; PNG")
