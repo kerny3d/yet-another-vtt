@@ -430,6 +430,14 @@ func set_enemy_hidden(enemy: EnemyData, hidden: bool) -> void:
 	mark_dirty()
 	enemy_updated.emit(enemy)
 
+## Feature 034: the colour of an NPC's square, changeable at any time.
+func set_enemy_color(enemy: EnemyData, color: Color) -> void:
+	if enemy.color == color:
+		return
+	enemy.color = color
+	mark_dirty()
+	enemy_updated.emit(enemy)
+
 ## Feature 033: hostile, neutral or ally; an unknown name is ignored.
 func set_enemy_attitude(enemy: EnemyData, attitude: String) -> void:
 	if not Attitude.is_valid(attitude) or enemy.attitude == attitude:

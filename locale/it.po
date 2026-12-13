@@ -303,12 +303,6 @@ msgstr "Icona del PNG"
 msgid "Add"
 msgstr "Aggiungi"
 
-msgid "Dead"
-msgstr "Morto"
-
-msgid "Clone"
-msgstr "Clona"
-
 # --- Player display ---
 
 msgid "Player preview"
@@ -899,3 +893,15 @@ msgstr "Incappucciato"
 
 msgid "Traveller"
 msgstr "Viandante"
+
+msgid "Clone: a copy next to it"
+msgstr "Clona: una copia qui accanto"
+
+msgid "NPC colour"
+msgstr "Colore del PNG"
+
+msgid "Dead: click to bring it back"
+msgstr "Morto: clicca per riportarlo in vita"
+
+msgid "Mark as dead"
+msgstr "Segna come morto"

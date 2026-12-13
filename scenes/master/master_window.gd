@@ -483,6 +483,8 @@ const ICON_RENAME := preload("res://assets/ui/tabler/pencil.svg")
 const ICON_TRASH := preload("res://assets/ui/tabler/trash.svg")
 const ICON_CHECK := preload("res://assets/ui/tabler/check.svg")
 const ICON_EYE_OFF := preload("res://assets/ui/forge/eye-off.svg")
+const ICON_COPY := preload("res://assets/ui/tabler/copy.svg")
+const ICON_SKULL := preload("res://assets/ui/tabler/skull.svg")
 
 ## Fog is a tool plus a mode (see FogToolModel); ping is armed on its own. At
 ## most one of brush, area and ping is armed; with none, clicks drag tokens.
@@ -1061,10 +1063,12 @@ func _attitude_button(attitude: String) -> Button:
 
 func _style_attitude_button(btn: Button, attitude: String) -> void:
 	for state in ["normal", "hover", "pressed", "focus"]:
+		# Feature 034: only the edge, like on the token - the fill is the NPC's
+		# colour, which has its own picker next to it.
 		var box := StyleBoxFlat.new()
-		box.bg_color = Attitude.edge_color(attitude)
-		if state == "hover":
-			box.bg_color = box.bg_color.lightened(0.2)
+		box.bg_color = Color(1, 1, 1, 0.12) if state == "hover" else Color(0, 0, 0, 0)
+		box.border_color = Attitude.edge_color(attitude)
+		box.set_border_width_all(3)
 		box.set_corner_radius_all(7 if Attitude.rounded(attitude) else 1)
 		box.set_content_margin_all(0)
 		btn.add_theme_stylebox_override(state, box)
@@ -1092,11 +1096,46 @@ func _make_enemy_row(enemy: EnemyData, map_index: int) -> Control:
 	eye.toggled.connect(func(on: bool) -> void: Session.set_enemy_hidden(enemy, on))
 	row.add_child(eye)
 
+	# Feature 034: dead is a switch like the eye - lit while the NPC is dead.
+	var dead_btn := _icon_button(ICON_SKULL,
+		tr("Dead: click to bring it back") if enemy.is_dead else tr("Mark as dead"))
+	dead_btn.theme_type_variation = &"ToolButton"
+	dead_btn.toggle_mode = true
+	dead_btn.set_pressed_no_signal(enemy.is_dead)
+	dead_btn.toggled.connect(func(on: bool) -> void: Session.set_enemy_dead(enemy, on))
+	row.add_child(dead_btn)
+
+	# Feature 034: cloning is what a wave of goblins needs most, so it sits
+	# next to the eye as an icon rather than at the far end of the row.
+	var clone_btn := _icon_button(ICON_COPY, tr("Clone: a copy next to it"))
+	clone_btn.theme_type_variation = &"ToolButton"
+	clone_btn.pressed.connect(func() -> void:
+		var clone := Session.clone_enemy(map_index, enemy)
+		if clone:
+			# Next to the enemy it copies, not where the view is centred.
+			var cell: Variant = _free_cell(map_index, clone.size, clone,
+				enemy.cell + Vector2i(enemy.size / 2, enemy.size / 2))
+			if cell != null:
+				Session.move_enemy(clone, cell))
+	row.add_child(clone_btn)
+
 	var attitude_btn := _attitude_button(enemy.attitude)
 	attitude_btn.tooltip_text = tr("%s: click to change") % Attitude.label(enemy.attitude)
 	attitude_btn.pressed.connect(func() -> void:
 		Session.set_enemy_attitude(enemy, Attitude.next(enemy.attitude)))
 	row.add_child(attitude_btn)
+
+	var color_btn := ColorPickerButton.new()
+	color_btn.color = enemy.color
+	color_btn.edit_alpha = false
+	color_btn.custom_minimum_size = Vector2(26, 22)
+	color_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	color_btn.tooltip_text = tr("NPC colour")
+	# Applied when the picker closes: the list is rebuilt on every change, which
+	# would close the picker under the master's cursor while dragging.
+	color_btn.popup_closed.connect(func() -> void:
+		Session.set_enemy_color(enemy, color_btn.color))
+	row.add_child(color_btn)
 
 	var name_label := Label.new()
 	name_label.text = enemy.name
@@ -1121,30 +1160,12 @@ func _make_enemy_row(enemy: EnemyData, map_index: int) -> Control:
 		Session.set_enemy_size(enemy, int(value)))
 	row.add_child(size_spin)
 
-	var dead_check := CheckButton.new()
-	dead_check.text = tr("Dead")
-	dead_check.button_pressed = enemy.is_dead
-	dead_check.toggled.connect(func(pressed: bool) -> void:
-		Session.set_enemy_dead(enemy, pressed))
-	row.add_child(dead_check)
 
 	var place_btn := Button.new()
 	place_btn.text = tr("Place")
 	place_btn.pressed.connect(func() -> void:
 		Session.move_enemy(enemy, _free_cell_or_corner(map_index, enemy.size, enemy)))
 	row.add_child(place_btn)
-
-	var clone_btn := Button.new()
-	clone_btn.text = tr("Clone")
-	clone_btn.pressed.connect(func() -> void:
-		var clone := Session.clone_enemy(map_index, enemy)
-		if clone:
-			# Next to the enemy it copies, not where the view is centred.
-			var cell: Variant = _free_cell(map_index, clone.size, clone,
-				enemy.cell + Vector2i(enemy.size / 2, enemy.size / 2))
-			if cell != null:
-				Session.move_enemy(clone, cell))
-	row.add_child(clone_btn)
 
 	var remove_btn := Button.new()
 	remove_btn.text = "✕"
