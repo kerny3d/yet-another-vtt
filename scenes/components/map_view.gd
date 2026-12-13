@@ -57,6 +57,13 @@ var _stroke_tool: FogTool = FogTool.NONE
 ## on an empty spot or on a token. A press that moves further than this (in
 ## screen pixels) is a drag instead.
 const CLICK_SLOP_PX := 6.0
+
+## Feature 037: placing by click. While a placement is pending the next left
+## click on the master's map puts the token there instead of doing anything
+## else; the right button gives up. `done` is true when something was placed.
+signal placement_finished(done: bool)
+var _placement: Callable = Callable()
+var _placement_size := 1
 var _click_pending := false
 var _click_start := Vector2.ZERO
 
@@ -823,6 +830,17 @@ func _unhandled_input(event: InputEvent) -> void:
 	if fog_render_mode != FogLayer.RenderMode.MASTER:
 		return
 
+	if is_placing() and event is InputEventMouseButton:
+		var pb := event as InputEventMouseButton
+		if pb.button_index == MOUSE_BUTTON_LEFT or pb.button_index == MOUSE_BUTTON_RIGHT:
+			if pb.pressed:
+				if pb.button_index == MOUSE_BUTTON_RIGHT:
+					cancel_placement()
+				else:
+					_place_at(to_local(pb.global_position))
+			get_viewport().set_input_as_handled()
+			return
+
 	if event is InputEventMouseButton:
 		var mb := event as InputEventMouseButton
 		if mb.button_index == MOUSE_BUTTON_RIGHT:
@@ -875,6 +893,42 @@ func _unhandled_input(event: InputEvent) -> void:
 		if mm.button_mask & MOUSE_BUTTON_MASK_LEFT:
 			_handle_left_drag(mm.global_position)
 			get_viewport().set_input_as_handled()
+
+## Wait for a click on the map to place a token of `size` x `size` cells.
+## `on_cell(top_left: Vector2i) -> bool` does the placing; returning false (an
+## occupied cell, say) keeps waiting for another click.
+func begin_placement(size: int, on_cell: Callable) -> void:
+	if is_placing():
+		cancel_placement()
+	_placement = on_cell
+	_placement_size = maxi(1, size)
+
+func is_placing() -> bool:
+	return _placement.is_valid()
+
+func cancel_placement() -> void:
+	if not is_placing():
+		return
+	_placement = Callable()
+	placement_finished.emit(false)
+
+## The block of cells whose centre is nearest the click, kept inside the map.
+func placement_cell_at(local_pos: Vector2, size: int) -> Vector2i:
+	var cell := Vector2i(
+		floori(local_pos.x / GRID_CELL_UNIT - (size - 1) * 0.5),
+		floori(local_pos.y / GRID_CELL_UNIT - (size - 1) * 0.5))
+	var bounds := map_cell_rect()
+	if bounds.size != Vector2i.ZERO:
+		cell.x = clampi(cell.x, bounds.position.x, maxi(bounds.position.x, bounds.end.x - size))
+		cell.y = clampi(cell.y, bounds.position.y, maxi(bounds.position.y, bounds.end.y - size))
+	return cell
+
+func _place_at(local_pos: Vector2) -> void:
+	var on_cell := _placement
+	if not on_cell.call(placement_cell_at(local_pos, _placement_size)):
+		return
+	_placement = Callable()
+	placement_finished.emit(true)
 
 func _handle_left_press(global_pos: Vector2, double_click := false) -> void:
 	var local_pos := to_local(global_pos)

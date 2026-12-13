@@ -282,12 +282,6 @@ msgstr "PG"
 msgid "Character icon"
 msgstr "Icona del personaggio"
 
-msgid "Token"
-msgstr "Token"
-
-msgid "Place"
-msgstr "Posiziona"
-
 msgid "NPC name"
 msgstr "Nome del PNG"
 
@@ -902,3 +896,12 @@ msgstr "Morto: clicca per riportarlo in vita"
 
 msgid "Mark as dead"
 msgstr "Segna come morto"
+
+msgid "A picture of your own for the token"
+msgstr "Un'immagine tua per il token"
+
+msgid "Place on the map: click a cell"
+msgstr "Posiziona sulla mappa: clicca una cella"
+
+msgid "Click a cell of the map to place %s\nRight click or Esc to cancel"
+msgstr "Clicca una cella della mappa per posizionare %s\nTasto destro o Esc per annullare"
