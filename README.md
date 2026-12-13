@@ -14,9 +14,9 @@ a screen laid flat under the miniatures. Made with Godot 4, in GDScript.
   master decides.
 - **The players' screen** follows the master: which map, framing, zoom,
   rotation; a double click on the map pings a spot for the players.
-- **Range and area previews** from 3 to 18 m, on a token or a cell, seen by
-  master and players.
-- **Ruler** counting metres and cells the way the group counts diagonals.
+- **Ruler** counting metres and cells the way the group counts diagonals; as
+  it grows it draws the area of an attack, or a token's range, for master and
+  players.
 - **3D dice**, public on the players' screen or secret on the master's.
 - **Ambient audio** mixer.
 - **Time of day** on every map: dawn, day, dusk, night.

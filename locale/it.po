@@ -897,18 +897,6 @@ msgstr "Colore e icona: clicca per cambiarli"
 msgid "Attitude"
 msgstr "Atteggiamento"
 
-msgid "%d m (%d cells)"
-msgstr "%d m (%d caselle)"
-
-msgid "Remove the range or area"
-msgstr "Togli gittata o area"
-
-msgid "Range or area of an attack, for master and players"
-msgstr "Gittata o area di un attacco, per master e giocatori"
-
-msgid "Click a PC or NPC for its range, or a cell for the area of an attack\nRight click or Esc to cancel"
-msgstr "Clicca un PG o un PNG per la sua gittata, o una casella per l'area di un attacco\nTasto destro o Esc per annullare"
-
 msgid "Diagonals:"
 msgstr "Diagonali:"
 
@@ -921,11 +909,11 @@ msgstr "Diagonali alternate 1,5 m e 3 m"
 msgid "Every step 1.5 m, diagonals too"
 msgstr "Ogni passo 1,5 m, anche in diagonale"
 
-msgid "Ruler (M): drag from one cell to another - Esc takes it away"
-msgstr "Righello (M): trascina da una casella a un'altra - Esc lo toglie"
-
 msgid "%s m · %d cells"
 msgstr "%s m · %d caselle"
 
 msgid "%s m · 1 cell"
 msgstr "%s m · 1 casella"
+
+msgid "Ruler (M): drag from a cell or a token - the area of that size shows too. Esc takes it away"
+msgstr "Righello (M): trascina da una casella o da una pedina - compare anche l'area di quella misura. Esc lo toglie"

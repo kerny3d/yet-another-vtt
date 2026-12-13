@@ -21,8 +21,8 @@ signal map_time_changed(map_index: int, time_of_day: String)
 ## The map's image was replaced (feature 025: a Map Forge map redrawn).
 signal map_image_changed(map_index: int)
 signal ping_placed(map_index: int, norm_pos: Vector2)
-## Feature 040: the range or area preview changed - set, cleared, or its rule.
-signal area_changed()
+## Feature 040: how diagonals count changed; rulers and areas re-measure.
+signal diagonal_rule_changed()
 ## Feature 041: the ruler was drawn, moved or taken away.
 signal ruler_changed()
 signal player_map_changed(index: int, map: MapData)
@@ -70,14 +70,12 @@ var calibration_reference_visible: bool = false
 var project_path: String = ""
 var is_dirty: bool = false
 
-## Feature 040: the one range or area preview on show, or empty. Keys:
-## map_index, metres, and one of cell (an attack's area), enemy or player (a
-## token's range, which follows it). Not part of the project, like a ping.
-var area: Dictionary = {}
 ## How diagonals count for ranges and areas (AreaOfEffect.RULES). Saved.
 var diagonal_rule: String = AreaOfEffect.DEFAULT_RULE
-## Feature 041: the ruler on show, or empty: map_index, from and to (cells).
-## Not part of the project.
+## Features 041-042: the ruler on show, or empty. Keys: map_index, from and
+## to (cells), origin (the cells it is measured from: `from`, or the footprint
+## of the token it started on), from_token, players_see (false for a hidden
+## NPC). Not part of the project, like a ping.
 var ruler: Dictionary = {}
 ## The framing (master's per map, the players') moved since the project was
 ## last saved or opened (feature 028). Framing is not an edit - it never marks
@@ -93,9 +91,8 @@ func new_project() -> void:
 	master_map_index = -1
 	player_map_index = -1
 	project_path = ""
-	area = {}
 	diagonal_rule = AreaOfEffect.DEFAULT_RULE
-	area_changed.emit()
+	diagonal_rule_changed.emit()
 	clear_ruler()
 	_mark_clean()
 	framing_moved = false
@@ -164,8 +161,7 @@ func remove_map(index: int) -> void:
 	if index < 0 or index >= maps.size():
 		push_error("Session.remove_map: index %d out of range" % index)
 		return
-	# Map indices shift: a preview would point at another map.
-	clear_area()
+	# Map indices shift: the ruler would point at another map.
 	clear_ruler()
 
 	var player_was_on_removed := (player_map_index == index)
@@ -341,38 +337,58 @@ func set_map_alignment(map_index: int, scale: float, offset: Vector2) -> void:
 
 ## Broadcast a transient ping at a normalized map point (feature 013). Ephemeral:
 ## no state is stored and the project is not marked dirty.
-# --- Range and area previews (feature 040) ---
+# --- Ruler and its area (features 040-042) ---
 
-func set_area_at_cell(map_index: int, cell: Vector2i, metres: float) -> void:
-	if map_index < 0 or map_index >= maps.size():
-		return
-	area = {"map_index": map_index, "metres": metres, "cell": cell}
-	area_changed.emit()
-
-func set_area_on_enemy(enemy: EnemyData, metres: float) -> void:
-	for i in maps.size():
-		if maps[i].enemies.has(enemy):
-			area = {"map_index": i, "metres": metres, "enemy": enemy}
-			area_changed.emit()
-			return
-
-func set_area_on_player(player: PlayerData, map_index: int, metres: float) -> void:
-	if map_index < 0 or map_index >= maps.size() or not players.has(player):
-		return
-	area = {"map_index": map_index, "metres": metres, "player": player}
-	area_changed.emit()
-
-func clear_area() -> void:
-	if area.is_empty():
-		return
-	area = {}
-	area_changed.emit()
-
+## Start a ruler at `from`: on a token it measures from the token's edge, and
+## the players only see it if they can see the token.
 func set_ruler(map_index: int, from: Vector2i, to: Vector2i) -> void:
 	if map_index < 0 or map_index >= maps.size():
 		return
-	ruler = {"map_index": map_index, "from": from, "to": to}
+	var start := footprint_at(map_index, from)
+	ruler = {"map_index": map_index, "from": from, "to": to,
+		"origin": start["cells"] if start["token"] else [from],
+		"from_token": start["token"], "players_see": start["players_see"]}
 	ruler_changed.emit()
+
+## Move the far end of the ruler, keeping where it started.
+func move_ruler_end(to: Vector2i) -> void:
+	if ruler.is_empty() or ruler["to"] == to:
+		return
+	ruler["to"] = to
+	ruler_changed.emit()
+
+## The token standing on `cell` of a map: its cells, and whether the players
+## can see it. NPCs first, the last added on top, as on the map.
+func footprint_at(map_index: int, cell: Vector2i) -> Dictionary:
+	var out := {"token": false, "cells": [], "players_see": true}
+	if map_index < 0 or map_index >= maps.size():
+		return out
+	var enemies := maps[map_index].enemies.duplicate()
+	enemies.reverse()
+	for enemy in enemies:
+		if Rect2i(enemy.cell, Vector2i(enemy.size, enemy.size)).has_point(cell):
+			for dx in enemy.size:
+				for dy in enemy.size:
+					out["cells"].append(enemy.cell + Vector2i(dx, dy))
+			out["token"] = true
+			out["players_see"] = not enemy.hidden
+			return out
+	var map_id := maps[map_index].map_id
+	for player in players:
+		if player.positions.get(map_id) == cell:
+			out["cells"] = [cell]
+			out["token"] = true
+			return out
+	return out
+
+## How long the ruler is: from the nearest cell of where it started.
+func ruler_metres() -> float:
+	if ruler.is_empty():
+		return 0.0
+	var best := INF
+	for c in ruler["origin"]:
+		best = minf(best, AreaOfEffect.distance_m(c, ruler["to"], diagonal_rule))
+	return best
 
 func clear_ruler() -> void:
 	if ruler.is_empty():
@@ -385,30 +401,7 @@ func set_diagonal_rule(rule: String) -> void:
 		return
 	diagonal_rule = rule
 	mark_dirty()
-	area_changed.emit()
-
-## Where the preview starts: the cells it is measured from, whether they belong
-## to it (an area does, a range does not) and whether the players may see it
-## (not the range of a hidden NPC). Empty cells when there is nothing to show.
-func area_origin() -> Dictionary:
-	var out := {"cells": [], "include_origin": false, "players_see": true}
-	if area.is_empty():
-		return out
-	if area.has("cell"):
-		out["cells"] = [area["cell"]]
-		out["include_origin"] = true
-	elif area.has("enemy"):
-		var enemy: EnemyData = area["enemy"]
-		for dx in enemy.size:
-			for dy in enemy.size:
-				out["cells"].append(enemy.cell + Vector2i(dx, dy))
-		out["players_see"] = not enemy.hidden
-	elif area.has("player"):
-		var player: PlayerData = area["player"]
-		var map_id := maps[area["map_index"]].map_id
-		if player.positions.has(map_id):
-			out["cells"] = [player.positions[map_id]]
-	return out
+	diagonal_rule_changed.emit()
 
 func ping(map_index: int, norm_pos: Vector2) -> void:
 	if map_index < 0 or map_index >= maps.size():
@@ -463,8 +456,6 @@ func remove_player(player: PlayerData) -> void:
 		return
 	players.remove_at(idx)
 	mark_dirty()
-	if area.get("player") == player:
-		clear_area()
 	player_removed.emit(player)
 
 ## Notify views that a player's display attributes (e.g. name) changed so they
@@ -517,8 +508,6 @@ func remove_enemy(map_index: int, enemy: EnemyData) -> void:
 		return
 	maps[map_index].enemies.remove_at(idx)
 	mark_dirty()
-	if area.get("enemy") == enemy:
-		clear_area()
 	enemy_removed.emit(map_index, enemy)
 
 func move_enemy(enemy: EnemyData, cell: Vector2i) -> void:
