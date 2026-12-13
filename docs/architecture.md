@@ -44,17 +44,21 @@ physical miniatures on it). Godot 4.6, GDScript.
   for the players, on a token too; a single click does nothing (it was the
   ping in 032, too easy to set off by mistake). There is no Ping button any
   more (036): with a fog tool chosen, clicks paint fog.
-- **Ruler and its area** (040-042): a top-bar tool (key M) exclusive with the
-  fog brushes. A drag on the master's map sets Session.ruler live: map, from,
-  to, and its origin - the cell, or the footprint of the token it started on
-  (Session.footprint_at). Session.ruler_metres measures from the nearest
-  origin cell by the project's diagonal rule (Session.diagonal_rule, saved;
-  every diagonal 3 m by default). Each MapView draws it as an arrow (ringed
-dot at the start, head at the end; 043) on a RulerLayer
-  above tokens and fog, and the cells within that distance (AreaOfEffect) on
-  an AreaLayer under the tokens - the attack's area, or the token's range.
-  Kept until Esc, not saved; a ruler from a hidden NPC stays on the master's
-  view. The earlier separate Area menu lives on branch alt/area-ruler-separate.
+- **Area and ruler** (040-044), one of each at a time, both seen by master and
+  players, neither saved:
+  - **Area**: Session.area - a token's range (enemy or player, following it)
+    or origin cells (an attack's area, or a range dragged off its token).
+    AreaOfEffect computes the cells by the project's diagonal rule
+    (Session.diagonal_rule, saved; every diagonal 3 m by default). MapView
+    draws them on an AreaLayer under the tokens; its Grip node - the handle
+    on the top cell and the distance - sits above the ruler.
+  - **Ruler**: a top-bar tool (key M) exclusive with the fog brushes. A drag
+    sets Session.ruler (map, from, to, origin: the cell or the token's
+    footprint; Session.ruler_metres from the nearest origin cell). Drawn as
+    an arrow on a RulerLayer above the tokens, with a handle on its tip.
+  - **Handles** are the master's only: MapView hit-tests the area's first,
+    then the ruler's tip; a right click on a handle or on the arrow removes
+    it, elsewhere it pans. A hidden NPC's range or ruler stays the master's.
 - **Interface**: code-built dark compact theme, Tabler icons, English source
   texts translated through tr() (locale/it.po, Italian by default).
 - **Feature flags** (scripts/feature_flags.gd): work in progress ships off.

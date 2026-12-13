@@ -4,6 +4,7 @@ class_name AreaOfEffect
 ## 1.5 m.
 
 const CELL_M := 1.5
+const SIZES_M := [3, 6, 9, 12, 15, 18]
 
 ## How a diagonal step counts, as the group plays it:
 ## - "diagonal_3": every diagonal step is 3 m - as much as two straight ones;

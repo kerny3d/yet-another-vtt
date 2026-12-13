@@ -1,9 +1,9 @@
 extends VttTestCase
-## The ruler and its area (features 041, 042): with the Ruler tool the master
-## drags from a cell - or from a token - to another cell. Master and players see
-## the line, its length by the project's diagonal rule, and the area of that
-## size: centred on the cell, or the token's range from the edge of its
-## footprint. It stays until Esc; a new drag replaces it.
+## The ruler (features 041, 043, 044): with the Ruler tool the master drags
+## from a cell - or from a token, measuring from its edge - to another cell.
+## Master and players see the arrow and its length by the project's diagonal
+## rule. A handle on its tip changes it; a right click on the handle or the
+## arrow removes it, as does Esc. One ruler; a new drag replaces it.
 
 func _two_views() -> Array:
 	var path := work_path("ruler_map.png")
@@ -26,7 +26,7 @@ func _drag(view: MapView, from: Vector2, to: Vector2) -> void:
 	view._handle_left_drag(view.to_global(to))
 	view._handle_left_release()
 
-func test_a_drag_from_a_cell_measures_and_draws_the_area() -> void:
+func test_a_drag_from_a_cell_measures() -> void:
 	var v: Array = await _two_views()
 	var players: MapView = v[1]
 	Session.is_dirty = false
@@ -35,36 +35,20 @@ func test_a_drag_from_a_cell_measures_and_draws_the_area() -> void:
 	check_eq(Session.ruler.get("from"), Vector2i(5, 5), "parte dalla casella premuta")
 	check_eq(Session.ruler.get("to"), Vector2i(7, 5), "arriva dove si rilascia")
 	check_eq(players.ruler_layer().distance_m(), 3.0, "due caselle: 3 m")
-	check_eq(players.area_layer().cell_count(), 13, "e l'area di 3 m attorno al punto: un rombo di 13 caselle")
-	check(players.area_layer().has_cell(Vector2i(5, 5)), "il punto di partenza e' nell'area")
+	check_eq(players.area_layer().cell_count(), 0, "il righello non disegna aree: l'area e' un'altra cosa")
 	check(not Session.is_dirty, "misurare non modifica il progetto")
 
-func test_the_area_grows_with_the_ruler() -> void:
-	var v: Array = await _two_views()
-	var players: MapView = v[1]
-	_drag(v[0], Vector2(550, 550), Vector2(650, 550))
-	await frame()
-	var small := players.area_layer().cell_count()
-	_drag(v[0], Vector2(550, 550), Vector2(950, 550))
-	await frame()
-	check(players.area_layer().cell_count() > small, "allungando il righello l'area cresce")
-	check(players.area_layer().has_cell(Vector2i(9, 5)), "fino in fondo al righello")
-	check(not players.area_layer().has_cell(Vector2i(10, 5)), "e non oltre")
-
-func test_from_a_token_it_is_its_range_from_the_edge() -> void:
+func test_from_a_token_it_measures_from_the_edge() -> void:
 	var v: Array = await _two_views()
 	var ogre := Session.add_enemy(0, "Ogre", Color.GREEN, 2)
 	Session.move_enemy(ogre, Vector2i(4, 4))
 	await frame()
-	var players: MapView = v[1]
 	_drag(v[0], Vector2(450, 450), Vector2(750, 450))
 	await frame()
-	check_eq(players.ruler_layer().distance_m(), 3.0, "dal bordo dell'ogre (colonna 5) alla colonna 7: 3 m")
-	check(not players.area_layer().has_cell(Vector2i(4, 4)), "le caselle dell'ogre non sono la sua gittata")
-	check(players.area_layer().has_cell(Vector2i(3, 3)), "una diagonale dall'angolo: dentro")
+	check_eq(v[1].ruler_layer().distance_m(), 3.0, "dal bordo dell'ogre (colonna 5) alla colonna 7: 3 m")
 	check_eq(ogre.cell, Vector2i(4, 4), "e l'ogre non si sposta")
 
-func test_a_hidden_npc_keeps_its_range_secret() -> void:
+func test_a_hidden_npc_keeps_its_ruler_secret() -> void:
 	var v: Array = await _two_views()
 	var spy := Session.add_enemy(0, "Spy", Color.BLACK)
 	Session.move_enemy(spy, Vector2i(4, 4))
@@ -72,9 +56,8 @@ func test_a_hidden_npc_keeps_its_range_secret() -> void:
 	await frame()
 	_drag(v[0], Vector2(450, 450), Vector2(850, 450))
 	await frame()
-	check(v[0].area_layer().cell_count() > 0, "il master vede la gittata della spia")
-	check(not v[1].ruler_layer().is_showing(), "i giocatori non vedono il righello")
-	check_eq(v[1].area_layer().cell_count(), 0, "ne' l'area")
+	check(v[0].ruler_layer().is_showing(), "il master vede il righello dalla spia")
+	check(not v[1].ruler_layer().is_showing(), "i giocatori no")
 
 func test_the_ruler_neither_paints_nor_moves_tokens() -> void:
 	var v: Array = await _two_views()
@@ -97,7 +80,6 @@ func test_a_new_drag_replaces_it_and_clear_removes_it() -> void:
 	Session.clear_ruler()
 	await frame()
 	check(not players.ruler_layer().is_showing(), "tolto, sparisce per tutti")
-	check_eq(players.area_layer().cell_count(), 0, "e l'area con lui")
 
 func test_the_length_follows_the_diagonal_rule() -> void:
 	var v: Array = await _two_views()
@@ -129,3 +111,59 @@ func test_the_ruler_is_an_arrow_from_start_to_end() -> void:
 	check(head[1].x < 300 and head[2].x < 300, "e punta verso l'arrivo, non verso la partenza")
 	check(is_equal_approx(head[1].y, -head[2].y), "simmetrica rispetto alla linea")
 	check_eq(RulerLayer.arrow_head(Vector2(5, 5), Vector2(5, 5), 40.0).size(), 0, "righello di lunghezza zero: nessuna punta")
+
+func test_dragging_the_tip_changes_the_end() -> void:
+	var v: Array = await _two_views()
+	var master: MapView = v[0]
+	_drag(master, Vector2(150, 150), Vector2(450, 150))
+	master.ruler_mode = false
+	await frame()
+	var tip := master.ruler_layer().tip_point()
+	check_eq(tip, Vector2(450, 150), "la maniglia e' sulla punta")
+	master._handle_left_press(master.to_global(tip))
+	master._handle_left_drag(master.to_global(Vector2(450, 650)))
+	master._handle_left_release()
+	check_eq(Session.ruler.get("from"), Vector2i(1, 1), "la partenza resta")
+	check_eq(Session.ruler.get("to"), Vector2i(4, 6), "l'arrivo segue la maniglia")
+
+func test_a_right_click_on_the_arrow_or_its_tip_removes_it() -> void:
+	var v: Array = await _two_views()
+	var master: MapView = v[0]
+	_drag(master, Vector2(150, 150), Vector2(750, 150))
+	await frame()
+	check(master._handle_right_press(master.to_global(Vector2(450, 160))), "sulla freccia")
+	check(Session.ruler.is_empty(), "il tasto destro la toglie")
+	_drag(master, Vector2(150, 150), Vector2(750, 150))
+	await frame()
+	check(not master._handle_right_press(master.to_global(Vector2(450, 650))), "lontano dalla freccia sposta la vista")
+	check(master._handle_right_press(master.to_global(Vector2(750, 150))), "sulla punta")
+	check(Session.ruler.is_empty(), "anche dalla punta")
+
+func test_the_area_handle_comes_first() -> void:
+	var v: Array = await _two_views()
+	var master: MapView = v[0]
+	_drag(master, Vector2(150, 650), Vector2(550, 650))
+	master.ruler_mode = false
+	# The area's handle on its top cell, (5, 6): right on the ruler's tip.
+	Session.set_area_at_cell(0, Vector2i(5, 8), 3.0)
+	await frame()
+	check_eq(master.area_grip().point(), master.ruler_layer().tip_point(), "le due maniglie si sovrappongono")
+	master._handle_left_press(master.to_global(Vector2(550, 650)))
+	master._handle_left_drag(master.to_global(Vector2(950, 650)))
+	master._handle_left_release()
+	check_eq(Session.ruler.get("to"), Vector2i(5, 6), "il righello non si muove")
+	check(master.area_layer().has_cell(Vector2i(9, 6)), "si muove l'area, che sta sopra")
+	check(master._handle_right_press(master.to_global(master.area_grip().point())), "tasto destro sulla maniglia dell'area")
+	check(Session.area.is_empty(), "toglie l'area")
+	check(not Session.ruler.is_empty(), "e lascia il righello")
+
+func test_one_area_and_one_ruler_together() -> void:
+	var v: Array = await _two_views()
+	_drag(v[0], Vector2(150, 150), Vector2(550, 150))
+	Session.set_area_at_cell(0, Vector2i(5, 8), 3.0)
+	Session.set_area_at_cell(0, Vector2i(9, 9), 6.0)
+	await frame()
+	check(v[1].ruler_layer().is_showing(), "il righello resta quando arriva un'area")
+	check_eq(int(Session.area["metres"]), 6, "una sola area: l'ultima")
+	check(not v[1].area_layer().has_cell(Vector2i(5, 8)), "la prima e' sparita")
+

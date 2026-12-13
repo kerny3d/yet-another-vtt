@@ -1,8 +1,10 @@
 class_name AreaLayer
 extends Node2D
-## The cells inside a range or an area preview (feature 040), drawn on the map
-## under the tokens: a light wash over each cell, a firm line round the whole
-## shape, and the distance written above it.
+## The cells inside a range or an area preview (features 040, 044), drawn on
+## the map under the tokens: a light wash over each cell and a firm line round
+## the whole shape. Its `grip` - the handle on the top cell, with the distance
+## beside it - is a node of its own, which the map puts above the ruler: where
+## the two handles meet, the area's is the one under the mouse.
 
 const FILL := Color(1.0, 0.55, 0.12, 0.24)
 const EDGE := Color(1.0, 0.62, 0.2, 0.95)
@@ -12,6 +14,55 @@ const LABEL_FRACTION := 0.34
 var _cells := {}
 var _label := ""
 var _cell_px := 100.0
+var grip := Grip.new()
+
+## The handle and the distance, on the top cell. The players see the distance
+## only; the handle is the master's.
+class Grip extends Node2D:
+	const RADIUS_FRACTION := 0.2
+	var show_handle := false
+	var _point := Vector2.ZERO
+	var _label := ""
+	var _cell_px := 100.0
+	var _showing := false
+
+	func set_at(point: Vector2, label: String, cell_px: float) -> void:
+		_point = point
+		_label = label
+		_cell_px = cell_px
+		_showing = true
+		queue_redraw()
+
+	func clear() -> void:
+		_showing = false
+		queue_redraw()
+
+	func is_showing() -> bool:
+		return _showing
+
+	func shows_handle() -> bool:
+		return _showing and show_handle
+
+	func point() -> Vector2:
+		return _point
+
+	func _draw() -> void:
+		if not _showing:
+			return
+		var s := _cell_px
+		var r := s * RADIUS_FRACTION
+		if show_handle:
+			draw_circle(_point, r * 1.25, Color(0, 0, 0, 0.6))
+			draw_circle(_point, r, EDGE)
+			draw_circle(_point, r * 0.45, Color(0.12, 0.08, 0.04))
+		if _label == "":
+			return
+		var font := ThemeDB.fallback_font
+		var size := int(s * LABEL_FRACTION)
+		var at := _point + Vector2((r * 1.5) if show_handle else -font.get_string_size(_label, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x * 0.5,
+			font.get_ascent(size) * 0.35)
+		font.draw_string_outline(get_canvas_item(), at, _label, HORIZONTAL_ALIGNMENT_LEFT, -1, size, int(size * 0.18), Color(0, 0, 0, 0.85))
+		font.draw_string(get_canvas_item(), at, _label, HORIZONTAL_ALIGNMENT_LEFT, -1, size, EDGE)
 
 func set_cells(cells: Array, label: String, cell_px: float) -> void:
 	_cells.clear()
@@ -19,7 +70,25 @@ func set_cells(cells: Array, label: String, cell_px: float) -> void:
 		_cells[c] = true
 	_label = label if not cells.is_empty() else ""
 	_cell_px = cell_px
+	if cells.is_empty():
+		grip.clear()
+	else:
+		grip.set_at(grip_point(cells, cell_px), _label, cell_px)
 	queue_redraw()
+
+## The centre of the top cell - the middle of the top row, for a shape whose
+## top is flat (a large token's range).
+static func grip_point(cells: Array, cell_px: float) -> Vector2:
+	var top := 1 << 30
+	for c in cells:
+		top = mini(top, c.y)
+	var left := 1 << 30
+	var right := -(1 << 30)
+	for c in cells:
+		if c.y == top:
+			left = mini(left, c.x)
+			right = maxi(right, c.x)
+	return Vector2((left + right + 1) * 0.5, top + 0.5) * cell_px
 
 func clear() -> void:
 	set_cells([], "", _cell_px)
@@ -38,12 +107,9 @@ func _draw() -> void:
 		return
 	var s := _cell_px
 	var width := s * EDGE_FRACTION
-	var top := Vector2i(0, 1 << 30)
 	for c in _cells:
 		var cell: Vector2i = c
 		draw_rect(Rect2(Vector2(cell) * s, Vector2(s, s)), FILL)
-		if cell.y < top.y or (cell.y == top.y and cell.x < top.x):
-			top = cell
 		var p := Vector2(cell) * s
 		# The outline is every side a cell does not share with another one.
 		if not _cells.has(cell + Vector2i.UP):
@@ -54,10 +120,3 @@ func _draw() -> void:
 			draw_line(p, p + Vector2(0, s), EDGE, width)
 		if not _cells.has(cell + Vector2i.RIGHT):
 			draw_line(p + Vector2(s, 0), p + Vector2(s, s), EDGE, width)
-	if _label != "":
-		var font := ThemeDB.fallback_font
-		var size := int(s * LABEL_FRACTION)
-		var text_size := font.get_string_size(_label, HORIZONTAL_ALIGNMENT_LEFT, -1, size)
-		var at := Vector2(top) * s + Vector2(s * 0.5 - text_size.x * 0.5, -s * 0.12)
-		font.draw_string_outline(get_canvas_item(), at, _label, HORIZONTAL_ALIGNMENT_LEFT, -1, size, int(size * 0.18), Color(0, 0, 0, 0.85))
-		font.draw_string(get_canvas_item(), at, _label, HORIZONTAL_ALIGNMENT_LEFT, -1, size, EDGE)

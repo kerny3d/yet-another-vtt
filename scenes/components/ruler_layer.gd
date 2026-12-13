@@ -18,6 +18,9 @@ var _to := Vector2i.ZERO
 var _metres := 0.0
 var _showing := false
 var _cell_px := 100.0
+## Feature 044: the master's handle on the tip, to drag the end.
+var show_handle := false
+const HANDLE_FRACTION := 0.2
 
 func set_line(start: Vector2, to: Vector2i, metres: float, cell_px: float) -> void:
 	_start = start
@@ -33,6 +36,13 @@ func clear() -> void:
 
 func is_showing() -> bool:
 	return _showing
+
+## Where the arrow starts and where its tip is, in the map's units.
+func start_point() -> Vector2:
+	return _start * _cell_px
+
+func tip_point() -> Vector2:
+	return (Vector2(_to) + Vector2(0.5, 0.5)) * _cell_px
 
 func distance_m() -> float:
 	return _metres if _showing else 0.0
@@ -86,6 +96,10 @@ func _draw() -> void:
 			shadow.append(centre + (p - centre) * 1.25)
 		draw_colored_polygon(shadow, SHADOW)
 		draw_colored_polygon(head, LINE)
+	if show_handle:
+		var r := s * HANDLE_FRACTION
+		draw_arc(b, r, 0.0, TAU, 32, SHADOW, width * 1.2, true)
+		draw_arc(b, r, 0.0, TAU, 32, Color.WHITE, width * 0.6, true)
 	var decimal_mark := "," if TranslationServer.get_locale().begins_with("it") else "."
 	var text := length_text(_metres, decimal_mark,
 		TranslationServer.translate("%s m · %d cells"), TranslationServer.translate("%s m · 1 cell"))

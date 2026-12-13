@@ -134,6 +134,10 @@ var _area_preview := AreaLayer.new()
 var ruler_mode := false
 var _ruler_dragging := false
 var _ruler_layer := RulerLayer.new()
+## Feature 044: dragging a handle - the area's, or the ruler's tip.
+var _area_grip_dragging := false
+var _area_grip_cell := Vector2i.ZERO
+const HANDLE_HIT_FRACTION := 0.38
 
 const ZOOM_STEP := 1.1
 const ZOOM_MIN := 0.25
@@ -176,6 +180,17 @@ func _ready() -> void:
 	# Above tokens and fog, below the pings.
 	add_child(_ruler_layer)
 	move_child(_ruler_layer, _ping_layer.get_index())
+	# The area's handle above the ruler: where they meet, it is the one taken.
+	add_child(_area_preview.grip)
+	move_child(_area_preview.grip, _ping_layer.get_index())
+	_ruler_layer.show_handle = _edits_measures()
+	_area_preview.grip.show_handle = _edits_measures()
+	Session.area_changed.connect(_refresh_area)
+	Session.diagonal_rule_changed.connect(_refresh_area)
+	Session.player_moved.connect(func(_p: PlayerData) -> void: _refresh_area())
+	Session.enemy_moved.connect(func(_e: EnemyData) -> void: _refresh_area())
+	Session.enemy_updated.connect(func(_e: EnemyData) -> void: _refresh_area())
+	Session.map_alignment_changed.connect(func(_i: int) -> void: _refresh_area())
 	Session.ruler_changed.connect(_refresh_ruler)
 	Session.diagonal_rule_changed.connect(_refresh_ruler)
 	Session.map_alignment_changed.connect(func(_i: int) -> void: _refresh_ruler())
@@ -217,6 +232,7 @@ func _ready() -> void:
 			_current_map_index = idx
 			_load_map(Session.maps[idx])
 	_refresh_ruler()
+	_refresh_area()
 
 # --- Ruler and its area (features 041-042) ---
 
@@ -226,40 +242,93 @@ func ruler_layer() -> RulerLayer:
 func area_layer() -> AreaLayer:
 	return _area_preview
 
-## The ruler, and the area of its length around where it started - the cell,
-## or the token's range from its edge. Shown on the map it belongs to; to the
-## players only if they can see where it started (not a hidden NPC).
+## The ruler, shown on the map it belongs to; to the players only if they can
+## see where it started (not a hidden NPC).
 func _refresh_ruler() -> void:
 	var ruler: Dictionary = Session.ruler
-	var for_players := fog_render_mode == FogLayer.RenderMode.PLAYER or is_master_preview
 	if ruler.is_empty() or int(ruler["map_index"]) != _current_map_index \
-			or (for_players and not ruler["players_see"]):
+			or (_for_players() and not ruler["players_see"]):
 		_ruler_layer.clear()
-		_area_preview.clear()
 		return
 	var origin: Array = ruler["origin"]
-	var metres := Session.ruler_metres()
 	var start := Vector2.ZERO
 	for c in origin:
 		start += Vector2(c) + Vector2(0.5, 0.5)
 	start /= origin.size()
-	_ruler_layer.set_line(start, ruler["to"], metres, GRID_CELL_UNIT)
-	if metres <= 0.0:
+	_ruler_layer.set_line(start, ruler["to"], Session.ruler_metres(), GRID_CELL_UNIT)
+
+# --- Area (features 040, 044) ---
+
+func area_grip() -> AreaLayer.Grip:
+	return _area_preview.grip
+
+## Shown when it belongs to the map on this view; on the players' screen only
+## if they may see where it starts (not the range of a hidden NPC).
+func _refresh_area() -> void:
+	var area: Dictionary = Session.area
+	if area.is_empty() or int(area["map_index"]) != _current_map_index:
 		_area_preview.clear()
 		return
-	_area_preview.set_cells(AreaOfEffect.cells(origin, metres, Session.diagonal_rule,
-		map_cell_rect(), not ruler["from_token"]), "", GRID_CELL_UNIT)
+	var origin := Session.area_origin()
+	if origin["cells"].is_empty() or (_for_players() and not origin["players_see"]):
+		_area_preview.clear()
+		return
+	var metres := float(area["metres"])
+	var cells := AreaOfEffect.cells(origin["cells"], metres, Session.diagonal_rule,
+		map_cell_rect(), origin["include_origin"])
+	_area_preview.set_cells(cells, "%d m" % int(metres), GRID_CELL_UNIT)
+
+func _for_players() -> bool:
+	return fog_render_mode == FogLayer.RenderMode.PLAYER or is_master_preview
+
+## Only the master's own map has handles to take.
+func _edits_measures() -> bool:
+	return fog_render_mode == FogLayer.RenderMode.MASTER and not is_master_preview
+
+func _near(local_pos: Vector2, point: Vector2) -> bool:
+	return local_pos.distance_to(point) <= GRID_CELL_UNIT * HANDLE_HIT_FRACTION
+
+func _on_area_grip(local_pos: Vector2) -> bool:
+	return _edits_measures() and _area_preview.grip.is_showing() \
+		and _near(local_pos, _area_preview.grip.point())
+
+func _on_ruler_tip(local_pos: Vector2) -> bool:
+	return _edits_measures() and _ruler_layer.is_showing() \
+		and _near(local_pos, _ruler_layer.tip_point())
+
+func _on_ruler_arrow(local_pos: Vector2) -> bool:
+	if not _edits_measures() or not _ruler_layer.is_showing():
+		return false
+	var a := _ruler_layer.start_point()
+	var b := _ruler_layer.tip_point()
+	var closest := Geometry2D.get_closest_point_to_segment(local_pos, a, b)
+	return local_pos.distance_to(closest) <= GRID_CELL_UNIT * HANDLE_HIT_FRACTION * 0.6 \
+		or _near(local_pos, a)
+
+## A right click on a handle or on the arrow takes that one away; anywhere
+## else it pans, as before. True when it took something away.
+func _handle_right_press(global_pos: Vector2) -> bool:
+	var local_pos := to_local(global_pos)
+	if _on_area_grip(local_pos):
+		Session.clear_area()
+		return true
+	if _on_ruler_tip(local_pos) or _on_ruler_arrow(local_pos):
+		Session.clear_ruler()
+		return true
+	return false
 
 # --- Map loading ---
 
 func _on_map_switched(index: int, map: MapData) -> void:
 	_current_map_index = index
 	_refresh_ruler()
+	_refresh_area()
 	if map == null:
 		_clear_map()
 		return
 	_load_map(map)
 	_refresh_ruler()
+	_refresh_area()
 	if fog_render_mode != FogLayer.RenderMode.MASTER:
 		if _is_combat_map():
 			call_deferred("_render_combat")
@@ -893,6 +962,9 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton:
 		var mb := event as InputEventMouseButton
 		if mb.button_index == MOUSE_BUTTON_RIGHT:
+			if mb.pressed and not align_mode and _handle_right_press(mb.global_position):
+				get_viewport().set_input_as_handled()
+				return
 			_panning = mb.pressed
 			get_viewport().set_input_as_handled()
 			return
@@ -990,6 +1062,16 @@ func _handle_left_press(global_pos: Vector2, double_click := false) -> void:
 			_align_grab_offset = local_pos - _map_origin
 		return
 
+	# Feature 044: the handles come before everything else - the area's first,
+	# as it lies above the ruler.
+	if _on_area_grip(local_pos):
+		_area_grip_dragging = true
+		_area_grip_cell = _fog_cell_at(local_pos)
+		return
+	if _on_ruler_tip(local_pos):
+		_ruler_dragging = true
+		return
+
 	# Feature 041: the ruler measures from the cell pressed; nothing else
 	# happens under it.
 	if ruler_mode:
@@ -1058,6 +1140,13 @@ func _handle_left_drag(global_pos: Vector2) -> void:
 		_rebuild_grid()
 		return
 
+	if _area_grip_dragging:
+		var cell := _fog_cell_at(local_pos)
+		if cell != _area_grip_cell:
+			Session.move_area_by(cell - _area_grip_cell)
+			_area_grip_cell = cell
+		return
+
 	if _ruler_dragging:
 		var end := _fog_cell_at(local_pos)
 		Session.move_ruler_end(end)
@@ -1089,6 +1178,9 @@ func _handle_left_drag(global_pos: Vector2) -> void:
 		_click_pending = false
 
 func _handle_left_release() -> void:
+	if _area_grip_dragging:
+		_area_grip_dragging = false
+		return
 	if _ruler_dragging:
 		_ruler_dragging = false
 		return
