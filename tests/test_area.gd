@@ -163,6 +163,8 @@ func test_dragging_a_range_off_its_token_leaves_the_token_there() -> void:
 	await frame()
 	check_eq(aria.positions.get(map_id), Vector2i(5, 5), "Aria resta dov'e'")
 	check(players.area_layer().has_cell(Vector2i(10, 5)), "la gittata si e' spostata")
+	check(players.area_layer().has_cell(Vector2i(8, 5)), "senza buco: lontano dalla pedina e' un'area piena")
+	check_eq(players.area_layer().cell_count(), 13, "come un'area di 3 m su una casella")
 	Session.move_player(aria, map_id, Vector2i(1, 1))
 	await frame()
 	check(players.area_layer().has_cell(Vector2i(10, 5)), "e non segue piu' Aria")
