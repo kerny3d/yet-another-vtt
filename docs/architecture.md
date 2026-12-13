@@ -30,9 +30,10 @@ physical miniatures on it). Godot 4.6, GDScript.
   hostile (square, red edge, name secret), neutral (rounded, gold) or ally
   (rounded, blue) - the players read the names of the last two. "Players" in
   the code and the texts means the people at the table and their screen.
-- **Ping** (013, 032): with no fog tool chosen, a plain left click on an empty
-  spot of the master's map (released within a few pixels of where it was
-  pressed) pings it for the players; pressing on a token picks it up instead.
+- **Ping** (013, 035): with no fog tool chosen, a left double click on the
+  master's map (released within a few pixels of where it was pressed) pings it
+  for the players, on a token too; a single click does nothing (it was the
+  ping in 032, too easy to set off by mistake).
   The Ping button remains for when a fog tool is in use.
 - **Interface**: code-built dark compact theme, Tabler icons, English source
   texts translated through tr() (locale/it.po, Italian by default).

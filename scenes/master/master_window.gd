@@ -331,7 +331,7 @@ func _setup_dice_preview() -> void:
 func _retranslate() -> void:
 	_brush_btn.tooltip_text = tr("Brush on the fog\nP covers, E reveals - hold Alt to invert")
 	_area_btn.tooltip_text = tr("Area on the fog\nA covers, R reveals - hold Alt to invert")
-	_ping_btn.tooltip_text = tr("Ping: point something out to the players\nWith no fog tool chosen, a click on the map does it too")
+	_ping_btn.tooltip_text = tr("Ping: point something out to the players\nWith no fog tool chosen, a double click on the map does it too")
 	for hour in _time_buttons:
 		(_time_buttons[hour] as Button).tooltip_text = tr("Time of day: %s") % TimeOfDay.label(hour)
 	_cover_btn.tooltip_text = tr("The tools cover with fog")
