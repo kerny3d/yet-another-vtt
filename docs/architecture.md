@@ -30,6 +30,12 @@ physical miniatures on it). Godot 4.6, GDScript.
   hostile (square, red edge, name secret), neutral (rounded, gold) or ally
   (rounded, blue) - the players read the names of the last two. "Players" in
   the code and the texts means the people at the table and their screen.
+  PG and PNG rows share one style (037): icon buttons first, the name edited
+  in place, a bin at the end. The pin places a token by click - MapView
+  begin_placement() waits for the next left click, puts an N x N block
+  centred on it inside the map, and lets the right button or Esc give up; a
+  note on the map says so. Side panel order: PG, PNG, Dice, Audio, Grid,
+  Calibration (the active tab is remembered by name).
 - **Ping** (013, 035): with no fog tool chosen, a left double click on the
   master's map (released within a few pixels of where it was pressed) pings it
   for the players, on a token too; a single click does nothing (it was the

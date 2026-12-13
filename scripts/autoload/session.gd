@@ -430,6 +430,20 @@ func set_enemy_hidden(enemy: EnemyData, hidden: bool) -> void:
 	mark_dirty()
 	enemy_updated.emit(enemy)
 
+## Feature 037: rename an NPC. Surrounding spaces go; an empty name is ignored;
+## a name another NPC on the same map already has gets numbered.
+func rename_enemy(enemy: EnemyData, new_name: String) -> void:
+	var trimmed := new_name.strip_edges()
+	if trimmed.is_empty() or trimmed == enemy.name:
+		return
+	var map_index := -1
+	for i in maps.size():
+		if maps[i].enemies.has(enemy):
+			map_index = i
+	enemy.name = _unique_enemy_name(map_index, trimmed) if map_index >= 0 else trimmed
+	mark_dirty()
+	enemy_updated.emit(enemy)
+
 ## Feature 034: the colour of an NPC's square, changeable at any time.
 func set_enemy_color(enemy: EnemyData, color: Color) -> void:
 	if enemy.color == color:

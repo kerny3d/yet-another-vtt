@@ -29,6 +29,7 @@ class_name MasterWindow
 @onready var _inner_split: HSplitContainer = $VBox/Workspace/InnerSplit
 @onready var _right_panel_tabs: TabContainer = $VBox/Workspace/InnerSplit/SidePanel/RightPanelTabs
 @onready var _master_map_view: MapView = $VBox/Workspace/InnerSplit/MapContainer/SubViewport/MapView
+@onready var _map_container: Control = $VBox/Workspace/InnerSplit/MapContainer
 @onready var _preview_aspect: AspectRatioContainer = $VBox/Workspace/InnerSplit/SidePanel/PreviewAspect
 @onready var _preview_container: SubViewportContainer = $VBox/Workspace/InnerSplit/SidePanel/PreviewAspect/PlayerPreviewContainer
 @onready var _preview_map_view: MapView = $VBox/Workspace/InnerSplit/SidePanel/PreviewAspect/PlayerPreviewContainer/PreviewViewport/PreviewMapView
@@ -85,7 +86,7 @@ var _player_window_content: PlayerWindowContent = null
 var _on_discard_confirmed: Callable
 
 # Tracks UI row nodes per player for dynamic updates (e.g. Place button visibility).
-var _player_rows: Dictionary = {}  # PlayerData → {place_btn: Button, thumb: TextureRect}
+var _player_rows: Dictionary = {}  # PlayerData → {row: Control, thumb: TextureRect}
 
 # Prevents spurious set_player_map calls: Godot 4 emits item_selected(0) on first add_item.
 ## Index of the map being aligned, or -1. While it is set, aligning owns the
@@ -364,7 +365,19 @@ func _retranslate() -> void:
 
 # --- Layout & persistence (feature 016) ---
 
+## Feature 037: the side panel in the order the table uses it.
+const TAB_ORDER := ["Players", "Enemies", "Dice", "Audio", "Grid", "Calibration"]
+
+func _order_tabs() -> void:
+	var i := 0
+	for tab_name in TAB_ORDER:
+		var tab := _right_panel_tabs.get_node_or_null(NodePath(tab_name))
+		if tab != null:
+			_right_panel_tabs.move_child(tab, i)
+			i += 1
+
 func _setup_layout() -> void:
+	_order_tabs()
 	# Save whenever the master drags a divider or switches the side-panel tab; the
 	# split containers enforce the per-panel minimum widths so panels never collapse.
 	_workspace_split.dragged.connect(func(_offset: int) -> void: _save_layout())
@@ -420,10 +433,10 @@ func _apply_saved_layout() -> void:
 	# Split offsets (the containers further clamp to child minimums).
 	_workspace_split.split_offset = int(data.get("left_split", DEFAULT_LEFT_SPLIT))
 	_inner_split.split_offset = int(data.get("inner_split", DEFAULT_INNER_SPLIT))
-	if data.has("active_tab"):
-		var tab := int(data["active_tab"])
-		if tab >= 0 and tab < _right_panel_tabs.get_tab_count():
-			_right_panel_tabs.current_tab = tab
+	if data.get("active_tab") is String:
+		var tab := _right_panel_tabs.get_node_or_null(NodePath(str(data["active_tab"]))) as Control
+		if tab != null:
+			_right_panel_tabs.current_tab = _right_panel_tabs.get_tab_idx_from_control(tab)
 
 func _save_layout() -> void:
 	if _workspace_split == null:
@@ -433,7 +446,7 @@ func _save_layout() -> void:
 	var layout := {
 		"left_split": _workspace_split.split_offset,
 		"inner_split": _inner_split.split_offset,
-		"active_tab": _right_panel_tabs.current_tab,
+		"active_tab": str(_right_panel_tabs.get_current_tab_control().name) if _right_panel_tabs.get_current_tab_control() else "",
 		"window_maximized": maximized,
 	}
 	# While maximized the geometry belongs to the window manager, so keep the last
@@ -483,6 +496,8 @@ const ICON_CHECK := preload("res://assets/ui/tabler/check.svg")
 const ICON_EYE_OFF := preload("res://assets/ui/forge/eye-off.svg")
 const ICON_COPY := preload("res://assets/ui/tabler/copy.svg")
 const ICON_SKULL := preload("res://assets/ui/tabler/skull.svg")
+const ICON_PLACE := preload("res://assets/ui/tabler/map-pin.svg")
+const ICON_PICTURE := preload("res://assets/ui/tabler/photo.svg")
 
 ## Fog is a tool plus a mode (see FogToolModel). At most one of brush and area
 ## is armed; with none, clicks drag tokens and a double click pings (035).
@@ -539,6 +554,10 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		if key.physical_keycode == KEY_ESCAPE:
 			_set_align_mode(false, _align_map_index)
 			accept_event()
+		return
+	if key.physical_keycode == KEY_ESCAPE and _master_map_view.is_placing():
+		_master_map_view.cancel_placement()
+		accept_event()
 		return
 	if key.ctrl_pressed or key.alt_pressed or key.meta_pressed or key.shift_pressed:
 		return
@@ -619,7 +638,7 @@ func _on_master_map_switched(_index: int, map: MapData) -> void:
 	# null when the last map has just been removed.
 	if map != null:
 		_sync_grid_spinboxes_to_map(map)
-	_update_place_buttons()
+	_master_map_view.cancel_placement()
 	_rebuild_enemy_list()
 	_rebuild_map_rows()
 
@@ -1001,6 +1020,7 @@ func _update_calib_status() -> void:
 # --- Enemies (feature 010) ---
 
 func _setup_enemy_panel() -> void:
+	_master_map_view.placement_finished.connect(_on_placement_finished)
 	_add_enemy_btn.pressed.connect(_on_add_enemy_pressed)
 	_enemy_hidden_btn.icon = ICON_EYE_OFF
 	# Feature 033: hostile, neutral or ally - a swatch drawn like the token's
@@ -1109,6 +1129,10 @@ func _make_enemy_row(enemy: EnemyData, map_index: int) -> Control:
 				Session.move_enemy(clone, cell))
 	row.add_child(clone_btn)
 
+	row.add_child(_place_button(enemy.name, enemy.size, func(cell: Vector2i) -> bool:
+		Session.move_enemy(enemy, cell)
+		return true))
+
 	var attitude_btn := _attitude_button(enemy.attitude)
 	attitude_btn.tooltip_text = tr("%s: click to change") % Attitude.label(enemy.attitude)
 	attitude_btn.pressed.connect(func() -> void:
@@ -1127,13 +1151,12 @@ func _make_enemy_row(enemy: EnemyData, map_index: int) -> Control:
 		Session.set_enemy_color(enemy, color_btn.color))
 	row.add_child(color_btn)
 
-	var name_label := Label.new()
-	name_label.text = enemy.name
-	name_label.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
-	name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	# Feature 037: the name is edited in place, as on the PC rows.
+	var name_edit := _row_name_edit(enemy.name, func(new_name: String) -> void:
+		Session.rename_enemy(enemy, new_name))
 	if enemy.hidden:
-		name_label.add_theme_color_override("font_color", _TEXT_DIM)
-	row.add_child(name_label)
+		name_edit.add_theme_color_override("font_color", _TEXT_DIM)
+	row.add_child(name_edit)
 
 	var icon_btn := _icon_slot_button(enemy.icon, tr("NPC icon"))
 	icon_btn.pressed.connect(func() -> void:
@@ -1151,14 +1174,7 @@ func _make_enemy_row(enemy: EnemyData, map_index: int) -> Control:
 	row.add_child(size_spin)
 
 
-	var place_btn := Button.new()
-	place_btn.text = tr("Place")
-	place_btn.pressed.connect(func() -> void:
-		Session.move_enemy(enemy, _free_cell_or_corner(map_index, enemy.size, enemy)))
-	row.add_child(place_btn)
-
-	var remove_btn := Button.new()
-	remove_btn.text = "✕"
+	var remove_btn := _remove_button(tr("Remove"))
 	remove_btn.pressed.connect(func() -> void:
 		Session.remove_enemy(map_index, enemy))
 	row.add_child(remove_btn)
@@ -1244,10 +1260,16 @@ func _rebuild_player_rows() -> void:
 		_add_player_row(player)
 
 func _add_player_row(player: PlayerData) -> void:
+	# Feature 037: built like an NPC row - icon buttons on the left, the name
+	# edited in place, the picked icon and its picture after it.
 	var row := HBoxContainer.new()
 
+	row.add_child(_place_button(player.player_name, 1, func(cell: Vector2i) -> bool:
+		return _place_player_at(player, cell)))
+
 	var thumb := TextureRect.new()
-	thumb.custom_minimum_size = Vector2(32, 32)
+	thumb.custom_minimum_size = Vector2(24, 24)
+	thumb.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	thumb.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	thumb.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	if player.token_path != "":
@@ -1255,26 +1277,12 @@ func _add_player_row(player: PlayerData) -> void:
 		if image:
 			thumb.texture = ImageTexture.create_from_image(image)
 	if thumb.texture == null:
-		thumb.texture = _make_color_swatch(player.token_color, 32)
+		thumb.texture = _make_color_swatch(player.token_color, 24)
+	row.add_child(thumb)
 
-	# Editable name — click to rename inline (FR-011).
-	var name_edit := LineEdit.new()
-	name_edit.text = player.player_name
-	name_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	name_edit.text_submitted.connect(func(new_name: String) -> void:
-		var trimmed := new_name.strip_edges()
-		if not trimmed.is_empty():
-			player.player_name = trimmed
-			Session.update_player(player)
-	)
-	name_edit.focus_exited.connect(func() -> void:
-		var trimmed := name_edit.text.strip_edges()
-		if not trimmed.is_empty():
-			player.player_name = trimmed
-			Session.update_player(player)
-		else:
-			name_edit.text = player.player_name
-	)
+	row.add_child(_row_name_edit(player.player_name, func(new_name: String) -> void:
+		player.player_name = new_name.strip_edges()
+		Session.update_player(player)))
 
 	var icon_btn := _icon_slot_button(player.icon, tr("Character icon"))
 	icon_btn.pressed.connect(func() -> void:
@@ -1282,30 +1290,125 @@ func _add_player_row(player: PlayerData) -> void:
 			player.icon = id
 			_show_icon_on(icon_btn, id)
 			Session.update_player(player)))
-
-	var change_btn := Button.new()
-	change_btn.text = tr("Token")
-	change_btn.pressed.connect(func() -> void: _on_change_token(player, thumb))
-
-	var place_btn := Button.new()
-	place_btn.text = tr("Place")
-	place_btn.pressed.connect(func() -> void: _on_place_on_map(player))
-
-	var remove_btn := Button.new()
-	remove_btn.text = "✕"
-	remove_btn.custom_minimum_size = Vector2(24, 0)
-	remove_btn.pressed.connect(func() -> void: _on_request_remove_player(player))
-
-	row.add_child(thumb)
-	row.add_child(name_edit)
 	row.add_child(icon_btn)
-	row.add_child(change_btn)
-	row.add_child(place_btn)
-	row.add_child(remove_btn)
-	_player_list_vbox.add_child(row)
-	_player_rows[player] = {"row": row, "place_btn": place_btn, "thumb": thumb}
 
-	_update_place_button_for(player)
+	var picture_btn := _icon_button(ICON_PICTURE, tr("A picture of your own for the token"))
+	picture_btn.toggle_mode = false
+	picture_btn.theme_type_variation = &"ToolButton"
+	picture_btn.pressed.connect(func() -> void: _on_change_token(player, thumb))
+	row.add_child(picture_btn)
+
+	var remove_btn := _remove_button(tr("Remove PC"))
+	remove_btn.pressed.connect(func() -> void: _on_request_remove_player(player))
+	row.add_child(remove_btn)
+
+	_player_list_vbox.add_child(row)
+	_player_rows[player] = {"row": row, "thumb": thumb}
+
+## A name edited in place, flat like a label until clicked. `on_commit` gets
+## the text on Enter or when the field loses focus; an empty one is put back.
+func _row_name_edit(current: String, on_commit: Callable) -> LineEdit:
+	var edit := LineEdit.new()
+	edit.text = current
+	edit.flat = true
+	edit.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+	edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	edit.custom_minimum_size = Vector2(60, 0)
+	edit.tooltip_text = tr("Click to rename")
+	var commit := func() -> void:
+		if edit.text.strip_edges().is_empty():
+			edit.text = current
+		elif edit.text.strip_edges() != current:
+			on_commit.call(edit.text)
+	edit.text_submitted.connect(func(_text: String) -> void: edit.release_focus())
+	edit.focus_exited.connect(commit)
+	return edit
+
+func _remove_button(tooltip: String) -> Button:
+	var btn := _icon_button(ICON_TRASH, tooltip)
+	btn.toggle_mode = false
+	btn.theme_type_variation = &"ToolButton"
+	return btn
+
+# --- Placing by click (feature 037) ---
+
+## The pin on a row: press it, then click the map where the token goes. Lit
+## while the map waits for that click.
+func _place_button(who: String, size: int, on_cell: Callable) -> Button:
+	var btn := _icon_button(ICON_PLACE, tr("Place on the map: click a cell"))
+	btn.theme_type_variation = &"ToolButton"
+	btn.toggled.connect(func(on: bool) -> void:
+		if on:
+			_begin_placing(who, size, on_cell, btn)
+		elif _placing_button == btn:
+			_master_map_view.cancel_placement())
+	return btn
+
+var _placing_button: Button = null
+var _placement_hint: PanelContainer = null
+var _placement_label: Label = null
+
+func _begin_placing(who: String, size: int, on_cell: Callable, btn: Button) -> void:
+	if Session.current_map() == null:
+		btn.set_pressed_no_signal(false)
+		return
+	if _placing_button != null and is_instance_valid(_placing_button) and _placing_button != btn:
+		_placing_button.set_pressed_no_signal(false)
+	_placing_button = btn
+	_master_map_view.begin_placement(size, on_cell)
+	_map_container.mouse_default_cursor_shape = Control.CURSOR_CROSS
+	_show_placement_hint(tr("Click a cell of the map to place %s\nRight click or Esc to cancel") % who)
+
+func _on_placement_finished(_done: bool) -> void:
+	if _placing_button != null and is_instance_valid(_placing_button):
+		_placing_button.set_pressed_no_signal(false)
+	_placing_button = null
+	_map_container.mouse_default_cursor_shape = Control.CURSOR_ARROW
+	if _placement_hint:
+		_placement_hint.hide()
+
+## A note at the top of the map while it waits for the click.
+func _show_placement_hint(text: String) -> void:
+	if _placement_hint == null:
+		_placement_hint = PanelContainer.new()
+		_placement_hint.top_level = true
+		_placement_hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var box := StyleBoxFlat.new()
+		box.bg_color = Color(0.1, 0.12, 0.15, 0.92)
+		box.border_color = _ACCENT
+		box.set_border_width_all(1)
+		box.set_corner_radius_all(6)
+		box.set_content_margin_all(8)
+		_placement_hint.add_theme_stylebox_override("panel", box)
+		_placement_label = Label.new()
+		_placement_label.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+		_placement_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		_placement_hint.add_child(_placement_label)
+		add_child(_placement_hint)
+	_placement_label.text = text
+	_placement_hint.show()
+	_placement_hint.reset_size()
+	# Centred once it has taken the size of its text.
+	_place_hint_on_map.call_deferred()
+
+func _place_hint_on_map() -> void:
+	if _placement_hint == null:
+		return
+	_placement_hint.reset_size()
+	var area := _map_container.get_global_rect()
+	_placement_hint.global_position = Vector2(
+		area.position.x + maxf(8.0, (area.size.x - _placement_hint.size.x) * 0.5), area.position.y + 12)
+
+## A PC goes where the master clicked, unless another PC already stands there.
+func _place_player_at(player: PlayerData, cell: Vector2i) -> bool:
+	var map := Session.current_map()
+	if map == null:
+		return false
+	for other in Session.players:
+		if other != player and other.positions.get(map.map_id) == cell:
+			return false
+	Session.move_player(player, map.map_id, cell)
+	return true
 
 func _on_change_token(player: PlayerData, thumb: TextureRect) -> void:
 	# Use a one-shot lambda to capture which player and thumb to update.
@@ -1334,14 +1437,6 @@ func _make_color_swatch(color: Color, size: int) -> ImageTexture:
 	img.fill(color if color.a > 0.0 else Color.GRAY)
 	return ImageTexture.create_from_image(img)
 
-func _on_place_on_map(player: PlayerData) -> void:
-	var map := Session.current_map()
-	if map == null:
-		return
-	var cell := _free_cell_or_corner(Session.master_map_index, 1, player)
-	Session.move_player(player, map.map_id, cell)
-	_update_place_button_for(player)
-
 func _on_request_remove_player(player: PlayerData) -> void:
 	_pending_remove_player = player
 	_remove_player_dialog.popup_centered()
@@ -1351,21 +1446,6 @@ func _on_remove_player_confirmed() -> void:
 		return
 	Session.remove_player(_pending_remove_player)
 	_pending_remove_player = null
-
-func _update_place_buttons() -> void:
-	for player in _player_rows:
-		_update_place_button_for(player)
-
-func _update_place_button_for(player: PlayerData) -> void:
-	var row_data: Dictionary = _player_rows.get(player, {})
-	var place_btn: Button = row_data.get("place_btn")
-	if place_btn == null:
-		return
-	var map := Session.current_map()
-	if map == null:
-		place_btn.visible = false
-		return
-	place_btn.visible = not player.positions.has(map.map_id)
 
 ## Where to put a token automatically on a map: the first spot its whole
 ## footprint fits without touching anyone (see TokenPlacement). Returns null
