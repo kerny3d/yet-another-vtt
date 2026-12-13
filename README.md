@@ -13,7 +13,7 @@ a screen laid flat under the miniatures. Made with Godot 4, in GDScript.
   neutral or ally - with icons, sizes and hidden ones that appear only when the
   master decides.
 - **The players' screen** follows the master: which map, framing, zoom,
-  rotation; a click on the map pings a spot for the players.
+  rotation; a double click on the map pings a spot for the players.
 - **3D dice**, public on the players' screen or secret on the master's.
 - **Ambient audio** mixer.
 - **Time of day** on every map: dawn, day, dusk, night.

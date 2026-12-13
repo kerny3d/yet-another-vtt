@@ -54,8 +54,9 @@ var _stroke_tool: FogTool = FogTool.NONE
 ## dragging tokens or painting fog.
 var ping_mode: bool = false
 
-## Feature 032: with no fog tool chosen, a plain click on an empty spot pings.
-## A press that moves further than this (in screen pixels) is a drag instead.
+## Feature 035 (032 before): with no fog tool chosen, a double click pings -
+## on an empty spot or on a token. A press that moves further than this (in
+## screen pixels) is a drag instead.
 const CLICK_SLOP_PX := 6.0
 var _click_pending := false
 var _click_start := Vector2.ZERO
@@ -865,7 +866,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		var mb := event as InputEventMouseButton
 		if mb.button_index == MOUSE_BUTTON_LEFT:
 			if mb.pressed:
-				_handle_left_press(mb.global_position)
+				_handle_left_press(mb.global_position, mb.double_click)
 			else:
 				_handle_left_release()
 			get_viewport().set_input_as_handled()
@@ -876,7 +877,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			_handle_left_drag(mm.global_position)
 			get_viewport().set_input_as_handled()
 
-func _handle_left_press(global_pos: Vector2) -> void:
+func _handle_left_press(global_pos: Vector2, double_click := false) -> void:
 	var local_pos := to_local(global_pos)
 
 	# Feature 017: the Align tool takes precedence over every other interaction -
@@ -921,7 +922,9 @@ func _handle_left_press(global_pos: Vector2) -> void:
 	# No fog tool — try token drag.
 	if _current_map_index < 0 or _current_map_index >= Session.maps.size():
 		return
-	_click_pending = false
+	# A double click points the spot out, if the button comes back up there.
+	_click_pending = double_click
+	_click_start = global_pos
 	var map_id := Session.maps[_current_map_index].map_id
 	for child in _token_layer.get_children():
 		var t := child as TokenNode
@@ -939,10 +942,6 @@ func _handle_left_press(global_pos: Vector2) -> void:
 				_has_drag_start = t.data.positions.has(map_id)
 				_drag_start_cell = t.data.positions.get(map_id, Vector2i.ZERO)
 			return
-	# Nothing to pick up here: if the button comes back up where it went down,
-	# it was a click, and a click points the spot out to the players.
-	_click_pending = true
-	_click_start = global_pos
 
 func _handle_left_drag(global_pos: Vector2) -> void:
 	var local_pos := to_local(global_pos)
@@ -985,6 +984,15 @@ func _handle_left_release() -> void:
 		_click_pending = false
 		if _map_size_px != Vector2.ZERO:
 			Session.ping(_current_map_index, (to_local(_click_start) - _map_origin) / _map_size_px)
+		# A token under the double click was picked up: put it back as it was.
+		if _dragging_token != null:
+			var t := _dragging_token
+			var size := t.enemy.size if t.is_enemy() else 1
+			if _has_drag_start:
+				t.move_to_cell(_drag_start_cell, int(GRID_CELL_UNIT), Vector2.ZERO, size)
+			_dragging_token = null
+			_drag_offset = Vector2.ZERO
+			_has_drag_start = false
 		return
 
 	if _align_dragging:
