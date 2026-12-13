@@ -11,9 +11,9 @@ of each at a time, both seen by master and players.
   of an attack, centred there).
 - **A handle on its top cell**, with the distance beside it. Dragging it moves
   the area cell by cell, live on the players' screen. A token's range dragged
-  away leaves the token where it is and becomes a full area where it is put
-  down (045): the hole of the token's own cells only makes sense with the
-  token on it.
+  away leaves the token where it is.
+- **No hole** (046): a range covers its token's own cells too. Area and
+  ruler are temporary; hiding a token under them for a moment is fine.
   The handle sits on the top cell, not in the middle, so a token at the
   centre can still be grabbed.
 

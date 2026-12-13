@@ -81,7 +81,7 @@ var diagonal_rule: String = AreaOfEffect.DEFAULT_RULE
 var ruler: Dictionary = {}
 ## Features 040, 044: the one area on show, or empty. Keys: map_index, metres,
 ## and one of enemy or player (a token's range, which follows it) or cells -
-## where it is measured from - with include_origin and players_see (an area
+## where it is measured from - with players_see (an area
 ## dragged away from a token keeps its shape and its secrecy). Not part of the
 ## project, like a ping.
 var area: Dictionary = {}
@@ -353,8 +353,7 @@ func set_map_alignment(map_index: int, scale: float, offset: Vector2) -> void:
 func set_area_at_cell(map_index: int, cell: Vector2i, metres: float) -> void:
 	if map_index < 0 or map_index >= maps.size():
 		return
-	area = {"map_index": map_index, "metres": metres, "cells": [cell],
-		"include_origin": true, "players_see": true}
+	area = {"map_index": map_index, "metres": metres, "cells": [cell], "players_see": true}
 	area_changed.emit()
 
 ## A token's range: measured from the edge of its footprint, following it.
@@ -372,8 +371,7 @@ func set_area_on_player(player: PlayerData, map_index: int, metres: float) -> vo
 	area_changed.emit()
 
 ## Move the area by whole cells - its handle was dragged. A token's range
-## leaves the token and becomes a full area where it is put down: the hole of
-## the token's own cells only makes sense with the token on it.
+## leaves the token and stays where it is put down.
 func move_area_by(delta: Vector2i) -> void:
 	if area.is_empty() or delta == Vector2i.ZERO:
 		return
@@ -384,7 +382,7 @@ func move_area_by(delta: Vector2i) -> void:
 	for c in origin["cells"]:
 		moved.append(c + delta)
 	area = {"map_index": area["map_index"], "metres": area["metres"], "cells": moved,
-		"include_origin": true, "players_see": origin["players_see"]}
+		"players_see": origin["players_see"]}
 	area_changed.emit()
 
 func clear_area() -> void:
@@ -393,17 +391,16 @@ func clear_area() -> void:
 	area = {}
 	area_changed.emit()
 
-## Where the area is measured from: the cells, whether they belong to it (an
-## attack's area does, a token's range does not) and whether the players may
-## see it (not the range of a hidden NPC). Empty cells when there is nothing.
+## Where the area is measured from - its cells always belong to it: a range
+## covers its token too (feature 046) - and whether the players may see it
+## (not the range of a hidden NPC). Empty cells when there is nothing.
 func area_origin() -> Dictionary:
-	var out := {"cells": [], "include_origin": false, "players_see": true}
+	var out := {"cells": [], "players_see": true}
 	# While a project is being replaced the area may outlive its map.
 	if area.is_empty() or int(area["map_index"]) >= maps.size():
 		return out
 	if area.has("cells"):
 		out["cells"] = area["cells"].duplicate()
-		out["include_origin"] = area["include_origin"]
 		out["players_see"] = area["players_see"]
 	elif area.has("enemy"):
 		var enemy: EnemyData = area["enemy"]
