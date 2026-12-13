@@ -33,8 +33,8 @@ physical miniatures on it). Godot 4.6, GDScript.
 - **Ping** (013, 035): with no fog tool chosen, a left double click on the
   master's map (released within a few pixels of where it was pressed) pings it
   for the players, on a token too; a single click does nothing (it was the
-  ping in 032, too easy to set off by mistake).
-  The Ping button remains for when a fog tool is in use.
+  ping in 032, too easy to set off by mistake). There is no Ping button any
+  more (036): with a fog tool chosen, clicks paint fog.
 - **Interface**: code-built dark compact theme, Tabler icons, English source
   texts translated through tr() (locale/it.po, Italian by default).
 - **Feature flags** (scripts/feature_flags.gd): work in progress ships off.

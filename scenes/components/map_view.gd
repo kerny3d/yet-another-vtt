@@ -52,7 +52,6 @@ var _stroke_tool: FogTool = FogTool.NONE
 
 ## Feature 013: when true (master Ping tool active), a left-click pings instead of
 ## dragging tokens or painting fog.
-var ping_mode: bool = false
 
 ## Feature 035 (032 before): with no fog tool chosen, a double click pings -
 ## on an empty spot or on a token. A press that moves further than this (in
@@ -893,12 +892,6 @@ func _handle_left_press(global_pos: Vector2, double_click := false) -> void:
 	if _is_on_player_frame(local_pos):
 		_frame_dragging = true
 		_frame_grab_offset = local_pos - _player_frame.get_center()
-		return
-
-	# Feature 013: Ping tool takes precedence over drag/fog when active.
-	if ping_mode:
-		if _map_size_px != Vector2.ZERO:
-			Session.ping(_current_map_index, (local_pos - _map_origin) / _map_size_px)
 		return
 
 	_stroke_tool = FogToolModel.inverted(active_fog_tool) if Input.is_key_pressed(KEY_ALT) else active_fog_tool

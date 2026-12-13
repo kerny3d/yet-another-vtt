@@ -13,11 +13,11 @@ class_name MasterWindow
 @onready var _app_icon: TextureRect = $VBox/TopBar/AppIcon
 @onready var _brush_btn: Button = $VBox/TopBar/ToolGroup/Tools/BrushButton
 @onready var _area_btn: Button = $VBox/TopBar/ToolGroup/Tools/AreaButton
+@onready var _mode_group: Control = $VBox/TopBar/ModeGroup
 @onready var _cover_btn: Button = $VBox/TopBar/ModeGroup/Modes/CoverButton
 @onready var _reveal_btn: Button = $VBox/TopBar/ModeGroup/Modes/RevealButton
 @onready var _session_label: Label = $VBox/TopBar/SessionLabel
 @onready var _dirty_dot: Label = $VBox/TopBar/DirtyDot
-@onready var _ping_btn: Button = $VBox/TopBar/PingButton
 @onready var _map_header: HBoxContainer = $VBox/Workspace/LeftPanel/MapHeader
 @onready var _add_map_btn: Button = $VBox/Workspace/LeftPanel/MapHeader/AddMapButton
 @onready var _add_map_menu: MenuButton = $VBox/Workspace/LeftPanel/MapHeader/AddMapMenu
@@ -206,9 +206,9 @@ func _setup_time_of_day() -> void:
 		row.add_child(button)
 		_time_buttons[hour] = button
 	var separator := VSeparator.new()
-	var bar := _ping_btn.get_parent()
+	var bar := _mode_group.get_parent()
 	bar.add_child(separator)
-	bar.move_child(separator, _ping_btn.get_index() + 1)
+	bar.move_child(separator, _mode_group.get_index() + 1)
 	bar.add_child(group)
 	bar.move_child(group, separator.get_index() + 1)
 	Session.map_time_changed.connect(func(_index: int, _hour: String) -> void: _sync_time_buttons())
@@ -331,7 +331,6 @@ func _setup_dice_preview() -> void:
 func _retranslate() -> void:
 	_brush_btn.tooltip_text = tr("Brush on the fog\nP covers, E reveals - hold Alt to invert")
 	_area_btn.tooltip_text = tr("Area on the fog\nA covers, R reveals - hold Alt to invert")
-	_ping_btn.tooltip_text = tr("Ping: point something out to the players\nWith no fog tool chosen, a double click on the map does it too")
 	for hour in _time_buttons:
 		(_time_buttons[hour] as Button).tooltip_text = tr("Time of day: %s") % TimeOfDay.label(hour)
 	_cover_btn.tooltip_text = tr("The tools cover with fog")
@@ -472,7 +471,6 @@ func _setup_theme() -> void:
 const ICON_DICE := preload("res://assets/ui/tabler/dice-5.svg")
 const ICON_BRUSH := preload("res://assets/ui/tabler/brush.svg")
 const ICON_AREA := preload("res://assets/ui/tabler/square-dashed.svg")
-const ICON_PING := preload("res://assets/ui/tabler/target.svg")
 const ICON_EYE := preload("res://assets/ui/tabler/eye.svg")
 const ICON_PLUS := preload("res://assets/ui/tabler/plus.svg")
 const ICON_DOTS := preload("res://assets/ui/tabler/dots.svg")
@@ -486,26 +484,22 @@ const ICON_EYE_OFF := preload("res://assets/ui/forge/eye-off.svg")
 const ICON_COPY := preload("res://assets/ui/tabler/copy.svg")
 const ICON_SKULL := preload("res://assets/ui/tabler/skull.svg")
 
-## Fog is a tool plus a mode (see FogToolModel); ping is armed on its own. At
-## most one of brush, area and ping is armed; with none, clicks drag tokens.
+## Fog is a tool plus a mode (see FogToolModel). At most one of brush and area
+## is armed; with none, clicks drag tokens and a double click pings (035).
 var _fog_tool: FogToolModel.Tool = FogToolModel.Tool.NONE
 var _fog_mode: FogToolModel.Mode = FogToolModel.Mode.COVER
-var _ping_armed := false
 
 func _setup_toolbar() -> void:
 	_app_icon.texture = ICON_DICE
 	_app_icon.modulate = _ACCENT
 	_brush_btn.icon = ICON_BRUSH
 	_area_btn.icon = ICON_AREA
-	_ping_btn.icon = ICON_PING
 	_dirty_dot.add_theme_color_override("font_color", Color("e2a33c"))
 
 	_brush_btn.toggled.connect(func(on: bool) -> void:
-		_select_tool(FogToolModel.Tool.BRUSH if on else FogToolModel.Tool.NONE, false))
+		_select_tool(FogToolModel.Tool.BRUSH if on else FogToolModel.Tool.NONE))
 	_area_btn.toggled.connect(func(on: bool) -> void:
-		_select_tool(FogToolModel.Tool.AREA if on else FogToolModel.Tool.NONE, false))
-	_ping_btn.toggled.connect(func(on: bool) -> void:
-		_select_tool(FogToolModel.Tool.NONE, on))
+		_select_tool(FogToolModel.Tool.AREA if on else FogToolModel.Tool.NONE))
 	# The mode is a radio: one of the two is always chosen.
 	_cover_btn.toggled.connect(func(_on: bool) -> void: _set_fog_mode(FogToolModel.Mode.COVER))
 	_reveal_btn.toggled.connect(func(_on: bool) -> void: _set_fog_mode(FogToolModel.Mode.REVEAL))
@@ -516,12 +510,10 @@ func _setup_toolbar() -> void:
 	Session.project_cleared.connect(_update_session_label)
 	_update_session_label()
 
-func _select_tool(tool: FogToolModel.Tool, ping: bool) -> void:
+func _select_tool(tool: FogToolModel.Tool) -> void:
 	_fog_tool = tool
-	_ping_armed = ping
 	_brush_btn.set_pressed_no_signal(tool == FogToolModel.Tool.BRUSH)
 	_area_btn.set_pressed_no_signal(tool == FogToolModel.Tool.AREA)
-	_ping_btn.set_pressed_no_signal(ping)
 	_apply_fog_tool()
 
 func _set_fog_mode(mode: FogToolModel.Mode) -> void:
@@ -533,7 +525,6 @@ func _set_fog_mode(mode: FogToolModel.Mode) -> void:
 func _apply_fog_tool() -> void:
 	if _align_map_index >= 0:
 		return  # Aligning owns the view; no tool may arm itself underneath it.
-	_master_map_view.ping_mode = _ping_armed
 	_master_map_view.active_fog_tool = FogToolModel.resolve(_fog_tool, _fog_mode)
 
 ## The old toolbar's single-key shortcuts, now each a tool and a mode. Pressing
@@ -554,11 +545,11 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	var choice := FogToolModel.shortcut(key.physical_keycode)
 	if choice.is_empty():
 		return
-	if _fog_tool == choice[0] and _fog_mode == choice[1] and not _ping_armed:
-		_select_tool(FogToolModel.Tool.NONE, false)
+	if _fog_tool == choice[0] and _fog_mode == choice[1]:
+		_select_tool(FogToolModel.Tool.NONE)
 	else:
 		_set_fog_mode(choice[1])
-		_select_tool(choice[0], false)
+		_select_tool(choice[0])
 	accept_event()
 
 func _update_session_label() -> void:
@@ -854,9 +845,8 @@ func _set_align_mode(active: bool, map_index: int) -> void:
 		if Session.master_map_index != map_index:
 			Session.switch_master_map(map_index)
 		_align_map_index = map_index
-		_select_tool(FogToolModel.Tool.NONE, false)
+		_select_tool(FogToolModel.Tool.NONE)
 		_master_map_view.active_fog_tool = MapView.FogTool.NONE
-		_master_map_view.ping_mode = false
 	else:
 		_align_map_index = -1
 	_master_map_view.align_mode = active

@@ -103,12 +103,6 @@ theme_type_variation = &"ToolButton"
 toggle_mode = true
 text = "Reveal"
 
-[node name="PingButton" type="Button" parent="VBox/TopBar" unique_id=1667787521]
-layout_mode = 2
-size_flags_vertical = 4
-theme_type_variation = &"ToolButton"
-toggle_mode = true
-
 [node name="Spacer" type="Control" parent="VBox/TopBar" unique_id=2058193169]
 layout_mode = 2
 size_flags_horizontal = 3

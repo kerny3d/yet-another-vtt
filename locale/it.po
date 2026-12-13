@@ -63,9 +63,6 @@ msgstr "Pennello sulla nebbia\nP copre, E rivela - tieni Alt per invertire"
 msgid "Area on the fog\nA covers, R reveals - hold Alt to invert"
 msgstr "Area sulla nebbia\nA copre, R rivela - tieni Alt per invertire"
 
-msgid "Ping: point something out to the players\nWith no fog tool chosen, a double click on the map does it too"
-msgstr "Ping: indica qualcosa ai giocatori\nSenza strumenti della nebbia scelti, basta un doppio clic sulla mappa"
-
 msgid "The tools cover with fog"
 msgstr "Gli strumenti coprono con la nebbia"
 
