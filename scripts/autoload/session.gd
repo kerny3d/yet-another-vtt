@@ -21,6 +21,8 @@ signal map_time_changed(map_index: int, time_of_day: String)
 ## The map's image was replaced (feature 025: a Map Forge map redrawn).
 signal map_image_changed(map_index: int)
 signal ping_placed(map_index: int, norm_pos: Vector2)
+## Feature 040: the range or area preview changed - set, cleared, or its rule.
+signal area_changed()
 signal player_map_changed(index: int, map: MapData)
 signal fog_changed(map_index: int, cell: Vector2i, is_hidden: bool)
 signal fog_rect_changed(map_index: int)
@@ -65,6 +67,13 @@ var player_viewport_px: Vector2 = Vector2.ZERO
 var calibration_reference_visible: bool = false
 var project_path: String = ""
 var is_dirty: bool = false
+
+## Feature 040: the one range or area preview on show, or empty. Keys:
+## map_index, metres, and one of cell (an attack's area), enemy or player (a
+## token's range, which follows it). Not part of the project, like a ping.
+var area: Dictionary = {}
+## How diagonals count for ranges and areas (AreaOfEffect.RULES). Saved.
+var diagonal_rule: String = AreaOfEffect.DEFAULT_RULE
 ## The framing (master's per map, the players') moved since the project was
 ## last saved or opened (feature 028). Framing is not an edit - it never marks
 ## the project dirty - but it is kept: see keep_framing().
@@ -79,6 +88,9 @@ func new_project() -> void:
 	master_map_index = -1
 	player_map_index = -1
 	project_path = ""
+	area = {}
+	diagonal_rule = AreaOfEffect.DEFAULT_RULE
+	area_changed.emit()
 	_mark_clean()
 	framing_moved = false
 	player_zoom_factor = 1.0
@@ -146,6 +158,8 @@ func remove_map(index: int) -> void:
 	if index < 0 or index >= maps.size():
 		push_error("Session.remove_map: index %d out of range" % index)
 		return
+	# Map indices shift: a preview would point at another map.
+	clear_area()
 
 	var player_was_on_removed := (player_map_index == index)
 	var player_was_above_removed := (player_map_index > index)
@@ -320,6 +334,63 @@ func set_map_alignment(map_index: int, scale: float, offset: Vector2) -> void:
 
 ## Broadcast a transient ping at a normalized map point (feature 013). Ephemeral:
 ## no state is stored and the project is not marked dirty.
+# --- Range and area previews (feature 040) ---
+
+func set_area_at_cell(map_index: int, cell: Vector2i, metres: float) -> void:
+	if map_index < 0 or map_index >= maps.size():
+		return
+	area = {"map_index": map_index, "metres": metres, "cell": cell}
+	area_changed.emit()
+
+func set_area_on_enemy(enemy: EnemyData, metres: float) -> void:
+	for i in maps.size():
+		if maps[i].enemies.has(enemy):
+			area = {"map_index": i, "metres": metres, "enemy": enemy}
+			area_changed.emit()
+			return
+
+func set_area_on_player(player: PlayerData, map_index: int, metres: float) -> void:
+	if map_index < 0 or map_index >= maps.size() or not players.has(player):
+		return
+	area = {"map_index": map_index, "metres": metres, "player": player}
+	area_changed.emit()
+
+func clear_area() -> void:
+	if area.is_empty():
+		return
+	area = {}
+	area_changed.emit()
+
+func set_diagonal_rule(rule: String) -> void:
+	if not AreaOfEffect.is_rule(rule) or rule == diagonal_rule:
+		return
+	diagonal_rule = rule
+	mark_dirty()
+	area_changed.emit()
+
+## Where the preview starts: the cells it is measured from, whether they belong
+## to it (an area does, a range does not) and whether the players may see it
+## (not the range of a hidden NPC). Empty cells when there is nothing to show.
+func area_origin() -> Dictionary:
+	var out := {"cells": [], "include_origin": false, "players_see": true}
+	if area.is_empty():
+		return out
+	if area.has("cell"):
+		out["cells"] = [area["cell"]]
+		out["include_origin"] = true
+	elif area.has("enemy"):
+		var enemy: EnemyData = area["enemy"]
+		for dx in enemy.size:
+			for dy in enemy.size:
+				out["cells"].append(enemy.cell + Vector2i(dx, dy))
+		out["players_see"] = not enemy.hidden
+	elif area.has("player"):
+		var player: PlayerData = area["player"]
+		var map_id := maps[area["map_index"]].map_id
+		if player.positions.has(map_id):
+			out["cells"] = [player.positions[map_id]]
+	return out
+
 func ping(map_index: int, norm_pos: Vector2) -> void:
 	if map_index < 0 or map_index >= maps.size():
 		return
@@ -373,6 +444,8 @@ func remove_player(player: PlayerData) -> void:
 		return
 	players.remove_at(idx)
 	mark_dirty()
+	if area.get("player") == player:
+		clear_area()
 	player_removed.emit(player)
 
 ## Notify views that a player's display attributes (e.g. name) changed so they
@@ -425,6 +498,8 @@ func remove_enemy(map_index: int, enemy: EnemyData) -> void:
 		return
 	maps[map_index].enemies.remove_at(idx)
 	mark_dirty()
+	if area.get("enemy") == enemy:
+		clear_area()
 	enemy_removed.emit(map_index, enemy)
 
 func move_enemy(enemy: EnemyData, cell: Vector2i) -> void:
