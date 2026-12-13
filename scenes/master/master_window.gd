@@ -194,6 +194,23 @@ const ICON_AREA_PREVIEW := preload("res://assets/ui/tabler/circle-dashed.svg")
 var _area_menu: MenuButton = null
 var _area_metres := 0
 var _diagonal_option: OptionButton = null
+const ICON_RULER := preload("res://assets/ui/tabler/ruler-2.svg")
+var _ruler_btn: Button = null
+var _ruler_armed := false
+
+## Feature 041: the Ruler is a tool like the fog brushes - arming one disarms
+## the others - and a drag with it measures.
+func _set_ruler_armed(on: bool) -> void:
+	if on and _align_map_index >= 0:
+		on = false
+	_ruler_armed = on
+	if on and _fog_tool != FogToolModel.Tool.NONE:
+		_select_tool(FogToolModel.Tool.NONE)
+	if _ruler_btn:
+		_ruler_btn.set_pressed_no_signal(on)
+	_master_map_view.ruler_mode = on
+	if not _master_map_view.is_placing():
+		_map_container.mouse_default_cursor_shape = Control.CURSOR_CROSS if on else Control.CURSOR_ARROW
 var _diagonal_label: Label = null
 
 func _setup_area_menu() -> void:
@@ -208,6 +225,16 @@ func _setup_area_menu() -> void:
 	bar.move_child(_area_menu, _mode_group.get_index() + 1)
 	_fill_area_menu()
 	_area_menu.get_popup().id_pressed.connect(_on_area_menu)
+	_ruler_btn = Button.new()
+	_ruler_btn.name = "RulerButton"
+	_ruler_btn.icon = ICON_RULER
+	_ruler_btn.toggle_mode = true
+	_ruler_btn.focus_mode = Control.FOCUS_NONE
+	_ruler_btn.theme_type_variation = &"ToolButton"
+	_ruler_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	bar.add_child(_ruler_btn)
+	bar.move_child(_ruler_btn, _area_menu.get_index() + 1)
+	_ruler_btn.toggled.connect(_set_ruler_armed)
 	Session.area_changed.connect(_fill_area_menu)
 	_setup_diagonal_option()
 
@@ -220,6 +247,8 @@ func _fill_area_menu() -> void:
 	menu.add_item(tr("Remove the range or area"), AREA_MENU_CLEAR)
 	menu.set_item_disabled(menu.get_item_index(AREA_MENU_CLEAR), Session.area.is_empty())
 	_area_menu.tooltip_text = tr("Range or area of an attack, for master and players")
+	if _ruler_btn:
+		_ruler_btn.tooltip_text = tr("Ruler (M): drag from one cell to another - Esc takes it away")
 
 func _on_area_menu(id: int) -> void:
 	if id == AREA_MENU_CLEAR:
@@ -614,6 +643,8 @@ func _setup_toolbar() -> void:
 	_update_session_label()
 
 func _select_tool(tool: FogToolModel.Tool) -> void:
+	if tool != FogToolModel.Tool.NONE:
+		_set_ruler_armed(false)
 	_fog_tool = tool
 	_brush_btn.set_pressed_no_signal(tool == FogToolModel.Tool.BRUSH)
 	_area_btn.set_pressed_no_signal(tool == FogToolModel.Tool.AREA)
@@ -647,11 +678,19 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		_master_map_view.cancel_placement()
 		accept_event()
 		return
+	if key.physical_keycode == KEY_ESCAPE and not Session.ruler.is_empty():
+		Session.clear_ruler()
+		accept_event()
+		return
 	if key.physical_keycode == KEY_ESCAPE and not Session.area.is_empty():
 		Session.clear_area()
 		accept_event()
 		return
 	if key.ctrl_pressed or key.alt_pressed or key.meta_pressed or key.shift_pressed:
+		return
+	if key.physical_keycode == KEY_M:
+		_set_ruler_armed(not _ruler_armed)
+		accept_event()
 		return
 	var choice := FogToolModel.shortcut(key.physical_keycode)
 	if choice.is_empty():
@@ -947,6 +986,7 @@ func _set_align_mode(active: bool, map_index: int) -> void:
 		# You align the map you are looking at.
 		if Session.master_map_index != map_index:
 			Session.switch_master_map(map_index)
+		_set_ruler_armed(false)
 		_align_map_index = map_index
 		_select_tool(FogToolModel.Tool.NONE)
 		_master_map_view.active_fog_tool = MapView.FogTool.NONE
@@ -1585,7 +1625,7 @@ func _on_placement_finished(_done: bool) -> void:
 	if _placing_button != null and is_instance_valid(_placing_button):
 		_placing_button.set_pressed_no_signal(false)
 	_placing_button = null
-	_map_container.mouse_default_cursor_shape = Control.CURSOR_ARROW
+	_map_container.mouse_default_cursor_shape = Control.CURSOR_CROSS if _ruler_armed else Control.CURSOR_ARROW
 	if _placement_hint:
 		_placement_hint.hide()
 

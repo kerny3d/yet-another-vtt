@@ -130,6 +130,10 @@ const PLAYER_FRAME_TAB_PAD := Vector2(8, 3)
 # Index of the map this view is currently showing (-1 = none).
 var _current_map_index: int = -1
 var _area_preview := AreaLayer.new()
+## Feature 041: with the Ruler tool a drag measures instead of anything else.
+var ruler_mode := false
+var _ruler_dragging := false
+var _ruler_layer := RulerLayer.new()
 
 const ZOOM_STEP := 1.1
 const ZOOM_MIN := 0.25
@@ -170,6 +174,11 @@ func _ready() -> void:
 	add_child(_area_preview)
 	move_child(_area_preview, _token_layer.get_index())
 	Session.area_changed.connect(_refresh_area)
+	# Above tokens and fog, below the pings.
+	add_child(_ruler_layer)
+	move_child(_ruler_layer, _ping_layer.get_index())
+	Session.ruler_changed.connect(_refresh_ruler)
+	Session.area_changed.connect(_refresh_ruler)
 	Session.player_moved.connect(func(_p: PlayerData) -> void: _refresh_area())
 	Session.enemy_moved.connect(func(_e: EnemyData) -> void: _refresh_area())
 	Session.enemy_updated.connect(func(_e: EnemyData) -> void: _refresh_area())
@@ -212,6 +221,7 @@ func _ready() -> void:
 			_current_map_index = idx
 			_load_map(Session.maps[idx])
 	_refresh_area()
+	_refresh_ruler()
 
 # --- Range and area preview (feature 040) ---
 
@@ -235,11 +245,26 @@ func _refresh_area() -> void:
 		map_cell_rect(), origin["include_origin"])
 	_area_preview.set_cells(cells, "%d m" % int(metres), GRID_CELL_UNIT)
 
+# --- Ruler (feature 041) ---
+
+func ruler_layer() -> RulerLayer:
+	return _ruler_layer
+
+func _refresh_ruler() -> void:
+	var ruler: Dictionary = Session.ruler
+	if ruler.is_empty() or int(ruler["map_index"]) != _current_map_index:
+		_ruler_layer.clear()
+		return
+	var from: Vector2i = ruler["from"]
+	var to: Vector2i = ruler["to"]
+	_ruler_layer.set_line(from, to, AreaOfEffect.distance_m(from, to, Session.diagonal_rule), GRID_CELL_UNIT)
+
 # --- Map loading ---
 
 func _on_map_switched(index: int, map: MapData) -> void:
 	_current_map_index = index
 	_refresh_area()
+	_refresh_ruler()
 	if map == null:
 		_clear_map()
 		return
@@ -975,6 +1000,14 @@ func _handle_left_press(global_pos: Vector2, double_click := false) -> void:
 			_align_grab_offset = local_pos - _map_origin
 		return
 
+	# Feature 041: the ruler measures from the cell pressed; nothing else
+	# happens under it.
+	if ruler_mode:
+		var start := _fog_cell_at(local_pos)
+		_ruler_dragging = true
+		Session.set_ruler(_current_map_index, start, start)
+		return
+
 	# Feature 022: the players' frame is grabbed by its outline or its tab, so the
 	# inside of the frame keeps working as usual for fog, pings and tokens.
 	if _is_on_player_frame(local_pos):
@@ -1035,6 +1068,12 @@ func _handle_left_drag(global_pos: Vector2) -> void:
 		_rebuild_grid()
 		return
 
+	if _ruler_dragging:
+		var end := _fog_cell_at(local_pos)
+		if Session.ruler.get("to") != end:
+			Session.set_ruler(_current_map_index, Session.ruler.get("from", end), end)
+		return
+
 	if _frame_dragging:
 		_drag_player_frame_to(local_pos - _frame_grab_offset)
 		return
@@ -1061,6 +1100,10 @@ func _handle_left_drag(global_pos: Vector2) -> void:
 		_click_pending = false
 
 func _handle_left_release() -> void:
+	if _ruler_dragging:
+		_ruler_dragging = false
+		return
+
 	if _click_pending:
 		_click_pending = false
 		if _map_size_px != Vector2.ZERO:
