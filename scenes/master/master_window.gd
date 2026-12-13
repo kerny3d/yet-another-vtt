@@ -86,7 +86,7 @@ var _player_window_content: PlayerWindowContent = null
 var _on_discard_confirmed: Callable
 
 # Tracks UI row nodes per player for dynamic updates (e.g. Place button visibility).
-var _player_rows: Dictionary = {}  # PlayerData → {row: Control, thumb: TextureRect}
+var _player_rows: Dictionary = {}  # PlayerData → {row: Control}
 
 # Prevents spurious set_player_map calls: Godot 4 emits item_selected(0) on first add_item.
 ## Index of the map being aligned, or -1. While it is set, aligning owns the
@@ -1023,6 +1023,8 @@ func _setup_enemy_panel() -> void:
 	_master_map_view.placement_finished.connect(_on_placement_finished)
 	_add_enemy_btn.pressed.connect(_on_add_enemy_pressed)
 	_enemy_hidden_btn.icon = ICON_EYE_OFF
+	_style_color_swatch(_enemy_color_btn)
+	_enemy_color_btn.tooltip_text = tr("Next NPC's colour")
 	# Feature 033: hostile, neutral or ally - a swatch drawn like the token's
 	# edge, that cycles on click.
 	_enemy_attitude_btn = _attitude_button(_new_enemy_attitude)
@@ -1139,17 +1141,8 @@ func _make_enemy_row(enemy: EnemyData, map_index: int) -> Control:
 		Session.set_enemy_attitude(enemy, Attitude.next(enemy.attitude)))
 	row.add_child(attitude_btn)
 
-	var color_btn := ColorPickerButton.new()
-	color_btn.color = enemy.color
-	color_btn.edit_alpha = false
-	color_btn.custom_minimum_size = Vector2(26, 22)
-	color_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	color_btn.tooltip_text = tr("NPC colour")
-	# Applied when the picker closes: the list is rebuilt on every change, which
-	# would close the picker under the master's cursor while dragging.
-	color_btn.popup_closed.connect(func() -> void:
-		Session.set_enemy_color(enemy, color_btn.color))
-	row.add_child(color_btn)
+	row.add_child(_color_swatch(enemy.color, tr("NPC colour"), func(color: Color) -> void:
+		Session.set_enemy_color(enemy, color)))
 
 	# Feature 037: the name is edited in place, as on the PC rows.
 	var name_edit := _row_name_edit(enemy.name, func(new_name: String) -> void:
@@ -1267,18 +1260,8 @@ func _add_player_row(player: PlayerData) -> void:
 	row.add_child(_place_button(player.player_name, 1, func(cell: Vector2i) -> bool:
 		return _place_player_at(player, cell)))
 
-	var thumb := TextureRect.new()
-	thumb.custom_minimum_size = Vector2(24, 24)
-	thumb.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	thumb.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	thumb.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	if player.token_path != "":
-		var image := Image.load_from_file(player.token_path)
-		if image:
-			thumb.texture = ImageTexture.create_from_image(image)
-	if thumb.texture == null:
-		thumb.texture = _make_color_swatch(player.token_color, 24)
-	row.add_child(thumb)
+	row.add_child(_color_swatch(player.token_color, tr("PC colour"), func(color: Color) -> void:
+		Session.set_player_color(player, color)))
 
 	row.add_child(_row_name_edit(player.player_name, func(new_name: String) -> void:
 		player.player_name = new_name.strip_edges()
@@ -1292,10 +1275,12 @@ func _add_player_row(player: PlayerData) -> void:
 			Session.update_player(player)))
 	row.add_child(icon_btn)
 
+	# The picture chosen, if any, is shown on its own button.
 	var picture_btn := _icon_button(ICON_PICTURE, tr("A picture of your own for the token"))
 	picture_btn.toggle_mode = false
 	picture_btn.theme_type_variation = &"ToolButton"
-	picture_btn.pressed.connect(func() -> void: _on_change_token(player, thumb))
+	_show_picture_on(picture_btn, player.token_path)
+	picture_btn.pressed.connect(func() -> void: _on_change_token(player, picture_btn))
 	row.add_child(picture_btn)
 
 	var remove_btn := _remove_button(tr("Remove PC"))
@@ -1303,7 +1288,7 @@ func _add_player_row(player: PlayerData) -> void:
 	row.add_child(remove_btn)
 
 	_player_list_vbox.add_child(row)
-	_player_rows[player] = {"row": row, "thumb": thumb}
+	_player_rows[player] = {"row": row}
 
 ## A name edited in place, flat like a label until clicked. `on_commit` gets
 ## the text on Enter or when the field loses focus; an empty one is put back.
@@ -1323,6 +1308,25 @@ func _row_name_edit(current: String, on_commit: Callable) -> LineEdit:
 	edit.text_submitted.connect(func(_text: String) -> void: edit.release_focus())
 	edit.focus_exited.connect(commit)
 	return edit
+
+## Feature 038: the one colour swatch of the side panel - PC rows, NPC rows and
+## the NPC add row. `on_commit`, if given, gets the colour when the picker
+## closes: rows are rebuilt on every change, which would close the picker
+## under the master's cursor while choosing.
+func _color_swatch(color: Color, tooltip: String, on_commit := Callable()) -> ColorPickerButton:
+	var btn := ColorPickerButton.new()
+	_style_color_swatch(btn)
+	btn.color = color
+	btn.tooltip_text = tooltip
+	if on_commit.is_valid():
+		btn.popup_closed.connect(func() -> void: on_commit.call(btn.color))
+	return btn
+
+func _style_color_swatch(btn: ColorPickerButton) -> void:
+	btn.edit_alpha = false
+	btn.custom_minimum_size = Vector2(26, 22)
+	btn.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 
 func _remove_button(tooltip: String) -> Button:
 	var btn := _icon_button(ICON_TRASH, tooltip)
@@ -1410,8 +1414,8 @@ func _place_player_at(player: PlayerData, cell: Vector2i) -> bool:
 	Session.move_player(player, map.map_id, cell)
 	return true
 
-func _on_change_token(player: PlayerData, thumb: TextureRect) -> void:
-	# Use a one-shot lambda to capture which player and thumb to update.
+func _on_change_token(player: PlayerData, picture_btn: Button) -> void:
+	# Use a one-shot lambda to capture which player and button to update.
 	var dialog := FileDialog.new()
 	dialog.access = FileDialog.ACCESS_FILESYSTEM
 	dialog.filters = PackedStringArray(["*.png,*.jpg,*.jpeg,*.webp"])
@@ -1419,11 +1423,7 @@ func _on_change_token(player: PlayerData, thumb: TextureRect) -> void:
 	add_child(dialog)
 	dialog.file_selected.connect(func(path: String) -> void:
 		player.token_path = path
-		var image := Image.load_from_file(path)
-		if image:
-			thumb.texture = ImageTexture.create_from_image(image)
-		else:
-			thumb.texture = _make_color_swatch(player.token_color, 32)
+		_show_picture_on(picture_btn, path)
 		Session.mark_dirty()
 		# Refresh map view tokens.
 		Session.player_moved.emit(player)
@@ -1432,10 +1432,17 @@ func _on_change_token(player: PlayerData, thumb: TextureRect) -> void:
 	dialog.canceled.connect(func() -> void: dialog.queue_free())
 	dialog.popup_centered(Vector2i(640, 480))
 
-func _make_color_swatch(color: Color, size: int) -> ImageTexture:
-	var img := Image.create(size, size, false, Image.FORMAT_RGBA8)
-	img.fill(color if color.a > 0.0 else Color.GRAY)
-	return ImageTexture.create_from_image(img)
+## The PC's own picture on its button, or the plain picture icon without one.
+func _show_picture_on(btn: Button, path: String) -> void:
+	btn.icon = ICON_PICTURE
+	btn.expand_icon = false
+	if path == "":
+		return
+	var image := Image.load_from_file(path)
+	if image == null:
+		return
+	image.resize(20, 20, Image.INTERPOLATE_BILINEAR)
+	btn.icon = ImageTexture.create_from_image(image)
 
 func _on_request_remove_player(player: PlayerData) -> void:
 	_pending_remove_player = player

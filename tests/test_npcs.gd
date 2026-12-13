@@ -97,3 +97,15 @@ func test_the_colour_changes_at_any_time() -> void:
 	Session.set_enemy_color(smith, Color.PURPLE)
 	check_eq(smith.color, Color.PURPLE, "il colore cambia")
 	check(Session.is_dirty, "il progetto e' da salvare")
+
+func test_a_pc_colour_changes_at_any_time() -> void:
+	_map()
+	var aria := PlayerData.create("Aria", "")
+	Session.add_player(aria)
+	Session.is_dirty = false
+	var updates := []
+	Session.player_updated.connect(func(p: PlayerData) -> void: updates.append(p))
+	Session.set_player_color(aria, Color.TEAL)
+	check_eq(aria.token_color, Color.TEAL, "il colore del PG cambia")
+	check(Session.is_dirty, "il progetto e' da salvare")
+	check_eq(updates.size(), 1, "le viste ridisegnano il PG")

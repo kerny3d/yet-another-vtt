@@ -905,3 +905,9 @@ msgstr "Posiziona sulla mappa: clicca una cella"
 
 msgid "Click a cell of the map to place %s\nRight click or Esc to cancel"
 msgstr "Clicca una cella della mappa per posizionare %s\nTasto destro o Esc per annullare"
+
+msgid "PC colour"
+msgstr "Colore del PG"
+
+msgid "Next NPC's colour"
+msgstr "Colore del prossimo PNG"
