@@ -94,6 +94,9 @@ var _align_map_index: int = -1
 
 ## Icons the add forms will give the next enemy and the next player (021).
 var _new_enemy_icon: String = ""
+## Feature 033: the attitude the next NPC is created with, and its switch.
+var _new_enemy_attitude := "hostile"
+var _enemy_attitude_btn: Button = null
 var _new_player_icon: String = ""
 
 # Pending token path while Add Player dialog is open.
@@ -335,8 +338,8 @@ func _retranslate() -> void:
 	_reveal_btn.tooltip_text = tr("The tools reveal under the fog")
 	# Tabs are named after their nodes, which stay in English.
 	var tab_titles := {
-		^"Audio": tr("Audio"), ^"Grid": tr("Grid"), ^"Players": tr("Players"),
-		^"Calibration": tr("Calibration"), ^"Enemies": tr("Enemies"), ^"Dice": tr("Dice"),
+		^"Audio": tr("Audio"), ^"Grid": tr("Grid"), ^"Players": tr("PCs"),
+		^"Calibration": tr("Calibration"), ^"Enemies": tr("NPCs"), ^"Dice": tr("Dice"),
 	}
 	for node_path in tab_titles:
 		var tab := _right_panel_tabs.get_node_or_null(node_path) as Control
@@ -354,6 +357,8 @@ func _retranslate() -> void:
 	_update_calib_status()
 	_rebuild_map_rows()
 	_rebuild_enemy_list()
+	if _enemy_attitude_btn:
+		_enemy_attitude_btn.tooltip_text = _new_attitude_tooltip()
 	_rebuild_player_rows()
 	if _autosave_timer != null:
 		_set_autosave(SessionPrefs.autosave())
@@ -644,6 +649,8 @@ func _open_token_picker(current: String, on_pick: Callable) -> void:
 	for id in TokenLibrary.ids("player"):
 		_picker_grid.add_child(_picker_entry(id, current))
 	for id in TokenLibrary.ids("enemy"):
+		_picker_grid.add_child(_picker_entry(id, current))
+	for id in TokenLibrary.ids("npc"):
 		_picker_grid.add_child(_picker_entry(id, current))
 	_token_picker_dialog.popup_centered()
 
@@ -1004,6 +1011,15 @@ func _update_calib_status() -> void:
 func _setup_enemy_panel() -> void:
 	_add_enemy_btn.pressed.connect(_on_add_enemy_pressed)
 	_enemy_hidden_btn.icon = ICON_EYE_OFF
+	# Feature 033: hostile, neutral or ally - a swatch drawn like the token's
+	# edge, that cycles on click.
+	_enemy_attitude_btn = _attitude_button(_new_enemy_attitude)
+	_enemy_hidden_btn.add_sibling(_enemy_attitude_btn)
+	_enemy_attitude_btn.pressed.connect(func() -> void:
+		_new_enemy_attitude = Attitude.next(_new_enemy_attitude)
+		_style_attitude_button(_enemy_attitude_btn, _new_enemy_attitude)
+		_enemy_attitude_btn.tooltip_text = _new_attitude_tooltip())
+	_enemy_attitude_btn.tooltip_text = _new_attitude_tooltip()
 	_enemy_name_edit.text_submitted.connect(func(_text: String) -> void: _on_add_enemy_pressed())
 	_enemy_icon_btn.pressed.connect(func() -> void:
 		_open_token_picker(_new_enemy_icon, func(id: String) -> void:
@@ -1023,12 +1039,35 @@ func _on_add_enemy_pressed() -> void:
 		return
 	# The form keeps the chosen icon, so a wave of goblins is one pick.
 	var enemy := Session.add_enemy(mi, enemy_name, _enemy_color_btn.color,
-		int(_enemy_size_spin.value), _new_enemy_icon)
+		int(_enemy_size_spin.value), _new_enemy_icon, _new_enemy_attitude)
 	if enemy:
 		Session.move_enemy(enemy, _free_cell_or_corner(mi, enemy.size, enemy))
 		if _enemy_hidden_btn.button_pressed:
 			Session.set_enemy_hidden(enemy, true)
 	_enemy_name_edit.text = ""
+
+func _new_attitude_tooltip() -> String:
+	return "%s: %s" % [tr("Attitude of the next NPC"), Attitude.label(_new_enemy_attitude)]
+
+## A small square in the colour of the attitude's edge on the map, rounded when
+## the attitude is not hostile - the same reading as the token itself.
+func _attitude_button(attitude: String) -> Button:
+	var btn := Button.new()
+	btn.custom_minimum_size = Vector2(22, 22)
+	btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	btn.focus_mode = Control.FOCUS_NONE
+	_style_attitude_button(btn, attitude)
+	return btn
+
+func _style_attitude_button(btn: Button, attitude: String) -> void:
+	for state in ["normal", "hover", "pressed", "focus"]:
+		var box := StyleBoxFlat.new()
+		box.bg_color = Attitude.edge_color(attitude)
+		if state == "hover":
+			box.bg_color = box.bg_color.lightened(0.2)
+		box.set_corner_radius_all(7 if Attitude.rounded(attitude) else 1)
+		box.set_content_margin_all(0)
+		btn.add_theme_stylebox_override(state, box)
 
 func _rebuild_enemy_list() -> void:
 	for child in _enemy_list_vbox.get_children():
@@ -1053,6 +1092,12 @@ func _make_enemy_row(enemy: EnemyData, map_index: int) -> Control:
 	eye.toggled.connect(func(on: bool) -> void: Session.set_enemy_hidden(enemy, on))
 	row.add_child(eye)
 
+	var attitude_btn := _attitude_button(enemy.attitude)
+	attitude_btn.tooltip_text = tr("%s: click to change") % Attitude.label(enemy.attitude)
+	attitude_btn.pressed.connect(func() -> void:
+		Session.set_enemy_attitude(enemy, Attitude.next(enemy.attitude)))
+	row.add_child(attitude_btn)
+
 	var name_label := Label.new()
 	name_label.text = enemy.name
 	name_label.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
@@ -1061,7 +1106,7 @@ func _make_enemy_row(enemy: EnemyData, map_index: int) -> Control:
 		name_label.add_theme_color_override("font_color", _TEXT_DIM)
 	row.add_child(name_label)
 
-	var icon_btn := _icon_slot_button(enemy.icon, tr("Enemy icon"))
+	var icon_btn := _icon_slot_button(enemy.icon, tr("NPC icon"))
 	icon_btn.pressed.connect(func() -> void:
 		_open_token_picker(enemy.icon, func(id: String) -> void:
 			Session.set_enemy_icon(enemy, id)))
@@ -1159,7 +1204,7 @@ func _on_player_token_selected(path: String) -> void:
 func _on_player_name_confirmed() -> void:
 	var name_text := _player_name_edit.text.strip_edges()
 	if name_text.is_empty():
-		name_text = tr("Player")
+		name_text = tr("PC")
 	var player := PlayerData.create(name_text, _pending_token_path)
 	player.icon = _new_player_icon
 	# Auto-place on current master map.

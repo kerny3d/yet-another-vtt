@@ -9,8 +9,9 @@ a screen laid flat under the miniatures. Made with Godot 4, in GDScript.
 - **Maps** from images or Universal VTT files (.uvtt, .dd2vtt, .df2vtt), on a
   grid calibrated to real size (2.5 cm per cell) so miniatures fit the squares.
 - **Fog of war** painted by the master, with brush and area tools.
-- **Tokens** for players and enemies, with icons, sizes and hidden enemies that
-  appear only when the master decides.
+- **Tokens** for player characters and non-player characters - hostile,
+  neutral or ally - with icons, sizes and hidden ones that appear only when the
+  master decides.
 - **The players' screen** follows the master: which map, framing, zoom,
   rotation; a click on the map pings a spot for the players.
 - **3D dice**, public on the players' screen or secret on the master's.

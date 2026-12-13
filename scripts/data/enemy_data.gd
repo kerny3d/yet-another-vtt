@@ -35,6 +35,9 @@ var id: String = ""
 ## move it; the players' screen behaves as if it were not there until the
 ## master shows it - an ambush prepared in advance.
 @export var hidden: bool = false
+## Feature 033: "hostile", "neutral" or "ally" (see Attitude). A token that is
+## not hostile is a non-player character; files older than this load hostile.
+@export var attitude: String = "hostile"
 
 func _init() -> void:
 	id = "%d_%d" % [Time.get_ticks_msec(), randi()]

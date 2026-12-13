@@ -16,7 +16,7 @@ class_name TokenLibrary
 
 const DIR := "res://assets/tokens/"
 
-## id -> {label: String, kind: "player"|"enemy", author: String}
+## id -> {label: String, kind: "player"|"enemy"|"npc", author: String}
 static func entries() -> Dictionary:
 	return {
 		"fighter": {"label": "Fighter", "kind": "player", "author": "Cathelineau"},
@@ -53,6 +53,26 @@ static func entries() -> Dictionary:
 		"cultist": {"label": "Cultist", "kind": "enemy", "author": "Lorc"},
 		"harpy": {"label": "Harpy", "kind": "enemy", "author": "Lorc"},
 		"centaur": {"label": "Centaur", "kind": "enemy", "author": "Delapouite"},
+		"merchant": {"label": "Merchant", "kind": "npc", "author": "Delapouite"},
+		"guard": {"label": "Guard", "kind": "npc", "author": "Delapouite"},
+		"knight": {"label": "Knight", "kind": "npc", "author": "Lorc"},
+		"noble": {"label": "Noble", "kind": "npc", "author": "Lorc"},
+		"farmer": {"label": "Farmer", "kind": "npc", "author": "Delapouite"},
+		"priest": {"label": "Priest", "kind": "npc", "author": "Lorc"},
+		"innkeeper": {"label": "Innkeeper", "kind": "npc", "author": "Lorc"},
+		"blacksmith": {"label": "Blacksmith", "kind": "npc", "author": "Delapouite"},
+		"cook": {"label": "Cook", "kind": "npc", "author": "Delapouite"},
+		"scribe": {"label": "Scribe", "kind": "npc", "author": "Lorc"},
+		"monk": {"label": "Monk", "kind": "npc", "author": "Delapouite"},
+		"elf": {"label": "Elf", "kind": "npc", "author": "Delapouite"},
+		"dwarf": {"label": "Dwarf", "kind": "npc", "author": "Delapouite"},
+		"sailor": {"label": "Sailor", "kind": "npc", "author": "Delapouite"},
+		"jester": {"label": "Jester", "kind": "npc", "author": "Delapouite"},
+		"prisoner": {"label": "Prisoner", "kind": "npc", "author": "Delapouite"},
+		"sage": {"label": "Sage", "kind": "npc", "author": "Delapouite"},
+		"woman": {"label": "Woman", "kind": "npc", "author": "Delapouite"},
+		"hooded": {"label": "Hooded figure", "kind": "npc", "author": "Lorc"},
+		"traveler": {"label": "Traveller", "kind": "npc", "author": "Lorc"},
 	}
 
 static func has(id: String) -> bool:
