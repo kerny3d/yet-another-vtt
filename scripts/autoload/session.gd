@@ -377,6 +377,14 @@ func remove_player(player: PlayerData) -> void:
 
 ## Notify views that a player's display attributes (e.g. name) changed so they
 ## refresh the affected token (feature 009).
+## Feature 038: the colour of a PC's disc, changeable at any time.
+func set_player_color(player: PlayerData, color: Color) -> void:
+	if player.token_color == color:
+		return
+	player.token_color = color
+	mark_dirty()
+	player_updated.emit(player)
+
 func update_player(player: PlayerData) -> void:
 	mark_dirty()
 	player_updated.emit(player)
