@@ -22,6 +22,9 @@ of each at a time, both seen by master and players.
 - The Ruler tool (M): drag from a cell or a token (measured from its edge); an
   arrow - ringed dot at the start, head at the end - with its length.
 - **A handle on its tip**: dragging it moves the end; the start stays.
+- **Its circle** (047): the ruler draws the area of its length round where it
+  starts - in the ruler's light blue, under the orange area - growing as it
+  lengthens and going with it. From a token it is the token's range.
 
 ## Both
 

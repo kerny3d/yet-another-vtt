@@ -167,3 +167,43 @@ func test_one_area_and_one_ruler_together() -> void:
 	check_eq(int(Session.area["metres"]), 6, "una sola area: l'ultima")
 	check(not v[1].area_layer().has_cell(Vector2i(5, 8)), "la prima e' sparita")
 
+
+# --- Feature 047: the ruler draws its circle too ---
+
+func test_the_ruler_draws_the_area_of_its_length() -> void:
+	var v: Array = await _two_views()
+	var players: MapView = v[1]
+	_drag(v[0], Vector2(550, 550), Vector2(750, 550))
+	await frame()
+	check_eq(players.ruler_area_layer().cell_count(), 13, "3 m attorno alla partenza: il rombo di 13 caselle")
+	check(players.ruler_area_layer().has_cell(Vector2i(7, 5)), "fino alla punta")
+	check_eq(players.area_layer().cell_count(), 0, "e' il cerchio del righello, non l'area del menu")
+	Session.move_ruler_end(Vector2i(9, 5))
+	await frame()
+	check(players.ruler_area_layer().has_cell(Vector2i(9, 5)), "allungando il righello il cerchio cresce")
+	Session.clear_ruler()
+	await frame()
+	check_eq(players.ruler_area_layer().cell_count(), 0, "tolto il righello, se ne va anche il cerchio")
+
+func test_from_a_token_the_circle_is_its_range() -> void:
+	var v: Array = await _two_views()
+	var ogre := Session.add_enemy(0, "Ogre", Color.GREEN, 2)
+	Session.move_enemy(ogre, Vector2i(4, 4))
+	await frame()
+	_drag(v[0], Vector2(450, 450), Vector2(750, 450))
+	await frame()
+	var circle: AreaLayer = v[1].ruler_area_layer()
+	check(circle.has_cell(Vector2i(7, 4)), "dal bordo dell'ogre fino alla punta")
+	check(circle.has_cell(Vector2i(4, 4)), "senza buco sotto l'ogre")
+	check(circle.has_cell(Vector2i(3, 3)), "una diagonale dall'angolo: dentro")
+
+func test_the_circle_of_a_secret_ruler_stays_secret() -> void:
+	var v: Array = await _two_views()
+	var spy := Session.add_enemy(0, "Spy", Color.BLACK)
+	Session.move_enemy(spy, Vector2i(4, 4))
+	Session.set_enemy_hidden(spy, true)
+	await frame()
+	_drag(v[0], Vector2(450, 450), Vector2(850, 450))
+	await frame()
+	check(v[0].ruler_area_layer().cell_count() > 0, "il master vede il cerchio")
+	check_eq(v[1].ruler_area_layer().cell_count(), 0, "i giocatori no")

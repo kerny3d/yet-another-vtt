@@ -56,7 +56,9 @@ physical miniatures on it). Godot 4.6, GDScript.
   - **Ruler**: a top-bar tool (key M) exclusive with the fog brushes. A drag
     sets Session.ruler (map, from, to, origin: the cell or the token's
     footprint; Session.ruler_metres from the nearest origin cell). Drawn as
-    an arrow on a RulerLayer above the tokens, with a handle on its tip.
+    an arrow on a RulerLayer above the tokens, with a handle on its tip, and
+    the cells within its length on a second, light blue AreaLayer under the
+    area's (047).
   - **Handles** are the master's only: MapView hit-tests the area's first,
     then the ruler's tip; a right click on a handle or on the arrow removes
     it, elsewhere it pans. A hidden NPC's range or ruler stays the master's.
