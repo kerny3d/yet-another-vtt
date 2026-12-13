@@ -372,7 +372,8 @@ func set_area_on_player(player: PlayerData, map_index: int, metres: float) -> vo
 	area_changed.emit()
 
 ## Move the area by whole cells - its handle was dragged. A token's range
-## leaves the token: it keeps its shape where it is put down.
+## leaves the token and becomes a full area where it is put down: the hole of
+## the token's own cells only makes sense with the token on it.
 func move_area_by(delta: Vector2i) -> void:
 	if area.is_empty() or delta == Vector2i.ZERO:
 		return
@@ -383,7 +384,7 @@ func move_area_by(delta: Vector2i) -> void:
 	for c in origin["cells"]:
 		moved.append(c + delta)
 	area = {"map_index": area["map_index"], "metres": area["metres"], "cells": moved,
-		"include_origin": origin["include_origin"], "players_see": origin["players_see"]}
+		"include_origin": true, "players_see": origin["players_see"]}
 	area_changed.emit()
 
 func clear_area() -> void:
