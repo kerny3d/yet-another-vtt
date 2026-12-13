@@ -321,11 +321,6 @@ layout_mode = 2
 size_flags_horizontal = 3
 placeholder_text = "NPC name"
 
-[node name="EnemyColorButton" type="ColorPickerButton" parent="VBox/Workspace/InnerSplit/SidePanel/RightPanelTabs/Enemies/AddEnemyRow" unique_id=246244995]
-custom_minimum_size = Vector2(40, 0)
-layout_mode = 2
-color = Color(0.75, 0.15, 0.15, 1)
-
 [node name="EnemySizeSpin" type="SpinBox" parent="VBox/Workspace/InnerSplit/SidePanel/RightPanelTabs/Enemies/AddEnemyRow" unique_id=131293476]
 layout_mode = 2
 min_value = 1.0
@@ -333,18 +328,11 @@ max_value = 20.0
 value = 1.0
 prefix = "×"
 
-[node name="EnemyIconButton" type="Button" parent="VBox/Workspace/InnerSplit/SidePanel/RightPanelTabs/Enemies/AddEnemyRow" unique_id=442392385]
-custom_minimum_size = Vector2(34, 0)
-layout_mode = 2
-tooltip_text = "Next NPC's icon"
-text = "?"
-
 [node name="EnemyHiddenButton" type="Button" parent="VBox/Workspace/InnerSplit/SidePanel/RightPanelTabs/Enemies/AddEnemyRow" unique_id=2095029841]
 layout_mode = 2
 tooltip_text = "New NPCs start hidden from the players"
 theme_type_variation = &"ToolButton"
 toggle_mode = true
-text = "Hidden"
 
 [node name="AddEnemyButton" type="Button" parent="VBox/Workspace/InnerSplit/SidePanel/RightPanelTabs/Enemies/AddEnemyRow" unique_id=271063603]
 layout_mode = 2

@@ -47,9 +47,7 @@ class_name MasterWindow
 @onready var _calib_ppcm_spin: SpinBox = $VBox/Workspace/InnerSplit/SidePanel/RightPanelTabs/Calibration/PpcmRow/PpcmSpinBox
 @onready var _calib_save_btn: Button = $VBox/Workspace/InnerSplit/SidePanel/RightPanelTabs/Calibration/SaveCalibrationButton
 @onready var _enemy_name_edit: LineEdit = $VBox/Workspace/InnerSplit/SidePanel/RightPanelTabs/Enemies/AddEnemyRow/EnemyNameEdit
-@onready var _enemy_color_btn: ColorPickerButton = $VBox/Workspace/InnerSplit/SidePanel/RightPanelTabs/Enemies/AddEnemyRow/EnemyColorButton
 @onready var _enemy_size_spin: SpinBox = $VBox/Workspace/InnerSplit/SidePanel/RightPanelTabs/Enemies/AddEnemyRow/EnemySizeSpin
-@onready var _enemy_icon_btn: Button = $VBox/Workspace/InnerSplit/SidePanel/RightPanelTabs/Enemies/AddEnemyRow/EnemyIconButton
 @onready var _add_enemy_btn: Button = $VBox/Workspace/InnerSplit/SidePanel/RightPanelTabs/Enemies/AddEnemyRow/AddEnemyButton
 @onready var _enemy_hidden_btn: Button = $VBox/Workspace/InnerSplit/SidePanel/RightPanelTabs/Enemies/AddEnemyRow/EnemyHiddenButton
 @onready var _enemy_list_vbox: VBoxContainer = $VBox/Workspace/InnerSplit/SidePanel/RightPanelTabs/Enemies/EnemyScroll/EnemyListVBox
@@ -97,7 +95,8 @@ var _align_map_index: int = -1
 var _new_enemy_icon: String = ""
 ## Feature 033: the attitude the next NPC is created with, and its switch.
 var _new_enemy_attitude := "hostile"
-var _enemy_attitude_btn: Button = null
+var _new_enemy_color := Color(0.75, 0.15, 0.15)
+var _new_enemy_mini: TokenSwatch = null
 var _new_player_icon: String = ""
 
 # Pending token path while Add Player dialog is open.
@@ -357,8 +356,8 @@ func _retranslate() -> void:
 	_update_calib_status()
 	_rebuild_map_rows()
 	_rebuild_enemy_list()
-	if _enemy_attitude_btn:
-		_enemy_attitude_btn.tooltip_text = _new_attitude_tooltip()
+	if _new_enemy_mini:
+		_new_enemy_mini.tooltip_text = tr("Colour, icon and attitude: click to change")
 	_rebuild_player_rows()
 	if _autosave_timer != null:
 		_set_autosave(SessionPrefs.autosave())
@@ -684,14 +683,6 @@ func _picker_entry(id: String, current: String) -> Button:
 		_token_picker_dialog.hide()
 		if callback.is_valid():
 			callback.call(id))
-	return btn
-
-## A button showing the icon currently chosen, or a question mark when none is.
-func _icon_slot_button(icon_id: String, tooltip: String) -> Button:
-	var btn := Button.new()
-	btn.custom_minimum_size = Vector2(34, 0)
-	btn.tooltip_text = tooltip
-	_show_icon_on(btn, icon_id)
 	return btn
 
 func _show_icon_on(btn: Button, icon_id: String) -> void:
@@ -1022,26 +1013,33 @@ func _update_calib_status() -> void:
 func _setup_enemy_panel() -> void:
 	_master_map_view.placement_finished.connect(_on_placement_finished)
 	_add_enemy_btn.pressed.connect(_on_add_enemy_pressed)
-	_enemy_hidden_btn.icon = ICON_EYE_OFF
-	_style_color_swatch(_enemy_color_btn)
-	_enemy_color_btn.tooltip_text = tr("Next NPC's colour")
-	# Feature 033: hostile, neutral or ally - a swatch drawn like the token's
-	# edge, that cycles on click.
-	_enemy_attitude_btn = _attitude_button(_new_enemy_attitude)
-	_enemy_hidden_btn.add_sibling(_enemy_attitude_btn)
-	_enemy_attitude_btn.pressed.connect(func() -> void:
-		_new_enemy_attitude = Attitude.next(_new_enemy_attitude)
-		_style_attitude_button(_enemy_attitude_btn, _new_enemy_attitude)
-		_enemy_attitude_btn.tooltip_text = _new_attitude_tooltip())
-	_enemy_attitude_btn.tooltip_text = _new_attitude_tooltip()
 	_enemy_name_edit.text_submitted.connect(func(_text: String) -> void: _on_add_enemy_pressed())
-	_enemy_icon_btn.pressed.connect(func() -> void:
-		_open_token_picker(_new_enemy_icon, func(id: String) -> void:
-			_new_enemy_icon = id
-			_show_icon_on(_enemy_icon_btn, id)))
+	# Feature 039: the add row has the rows' columns - eye (new NPCs start
+	# hidden), miniature of the next NPC, name, size, then the Add button.
+	var add_row := _enemy_name_edit.get_parent() as HBoxContainer
+	add_row.add_theme_constant_override("separation", 2)
+	_enemy_hidden_btn.icon = ICON_EYE_OFF
+	_enemy_hidden_btn.text = ""
+	_enemy_hidden_btn.custom_minimum_size = Vector2(SLOT_ICON_PX, 0)
+	add_row.move_child(_enemy_hidden_btn, 0)
+	_new_enemy_mini = _miniature(TokenSwatch.Shape.SQUARE, _new_enemy_color, _new_enemy_icon, _new_enemy_attitude)
+	add_row.add_child(_new_enemy_mini)
+	add_row.move_child(_new_enemy_mini, 1)
+	_new_enemy_mini.pressed.connect(func() -> void:
+		_open_look_editor(_new_enemy_mini,
+			{"color": _new_enemy_color, "icon": _new_enemy_icon, "attitude": _new_enemy_attitude},
+			func(look: Dictionary) -> void:
+				_new_enemy_color = look["color"]
+				_new_enemy_icon = look["icon"]
+				_new_enemy_attitude = look["attitude"]
+				_new_enemy_mini.fill = _new_enemy_color
+				_new_enemy_mini.icon_id = _new_enemy_icon
+				_new_enemy_mini.attitude = _new_enemy_attitude))
+	_enemy_size_spin.custom_minimum_size = Vector2(SLOT_SIZE_PX, 0)
 	Session.enemy_added.connect(func(_mi: int, _e: EnemyData) -> void: _rebuild_enemy_list())
 	Session.enemy_removed.connect(func(_mi: int, _e: EnemyData) -> void: _rebuild_enemy_list())
 	Session.enemy_updated.connect(func(_e: EnemyData) -> void: _rebuild_enemy_list())
+	Session.player_updated.connect(func(_p: PlayerData) -> void: _rebuild_player_rows())
 	_rebuild_enemy_list()
 
 func _on_add_enemy_pressed() -> void:
@@ -1052,38 +1050,13 @@ func _on_add_enemy_pressed() -> void:
 	if mi < 0 or mi >= Session.maps.size():
 		return
 	# The form keeps the chosen icon, so a wave of goblins is one pick.
-	var enemy := Session.add_enemy(mi, enemy_name, _enemy_color_btn.color,
+	var enemy := Session.add_enemy(mi, enemy_name, _new_enemy_color,
 		int(_enemy_size_spin.value), _new_enemy_icon, _new_enemy_attitude)
 	if enemy:
 		Session.move_enemy(enemy, _free_cell_or_corner(mi, enemy.size, enemy))
 		if _enemy_hidden_btn.button_pressed:
 			Session.set_enemy_hidden(enemy, true)
 	_enemy_name_edit.text = ""
-
-func _new_attitude_tooltip() -> String:
-	return "%s: %s" % [tr("Attitude of the next NPC"), Attitude.label(_new_enemy_attitude)]
-
-## A small square in the colour of the attitude's edge on the map, rounded when
-## the attitude is not hostile - the same reading as the token itself.
-func _attitude_button(attitude: String) -> Button:
-	var btn := Button.new()
-	btn.custom_minimum_size = Vector2(22, 22)
-	btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	btn.focus_mode = Control.FOCUS_NONE
-	_style_attitude_button(btn, attitude)
-	return btn
-
-func _style_attitude_button(btn: Button, attitude: String) -> void:
-	for state in ["normal", "hover", "pressed", "focus"]:
-		# Feature 034: only the edge, like on the token - the fill is the NPC's
-		# colour, which has its own picker next to it.
-		var box := StyleBoxFlat.new()
-		box.bg_color = Color(1, 1, 1, 0.12) if state == "hover" else Color(0, 0, 0, 0)
-		box.border_color = Attitude.edge_color(attitude)
-		box.set_border_width_all(3)
-		box.set_corner_radius_all(7 if Attitude.rounded(attitude) else 1)
-		box.set_content_margin_all(0)
-		btn.add_theme_stylebox_override(state, box)
 
 func _rebuild_enemy_list() -> void:
 	for child in _enemy_list_vbox.get_children():
@@ -1095,12 +1068,12 @@ func _rebuild_enemy_list() -> void:
 		_enemy_list_vbox.add_child(_make_enemy_row(enemy, mi))
 
 func _make_enemy_row(enemy: EnemyData, map_index: int) -> Control:
-	var row := HBoxContainer.new()
+	# Feature 039: the same columns as a PC row - eye, miniature, name, size,
+	# dead, place, clone, bin - so the two lists read alike.
+	var row := _token_row()
 
-	# Feature 028: the eye comes first, like on the map rows: whether the players
-	# can see it is what changes mid-game.
-	# A switch of this enemy's own: lit (crossed eye on the accent) while it is
-	# hidden, quiet while the players can see it.
+	# The eye comes first, like on the map rows: whether the players can see it
+	# is what changes mid-game. Lit (crossed eye) while it is hidden.
 	var eye := _icon_button(ICON_EYE_OFF if enemy.hidden else ICON_EYE,
 		tr("Hidden from the players: click to show it") if enemy.hidden else tr("Hide from the players"))
 	eye.theme_type_variation = &"ToolButton"
@@ -1108,18 +1081,40 @@ func _make_enemy_row(enemy: EnemyData, map_index: int) -> Control:
 	eye.toggled.connect(func(on: bool) -> void: Session.set_enemy_hidden(enemy, on))
 	row.add_child(eye)
 
-	# Feature 034: dead is a switch like the eye - lit while the NPC is dead.
+	var mini := _miniature(TokenSwatch.Shape.SQUARE, enemy.color, enemy.icon, enemy.attitude)
+	mini.dead = enemy.is_dead
+	if enemy.hidden:
+		mini.modulate.a = 0.5
+	mini.pressed.connect(func() -> void:
+		_open_look_editor(mini, {"color": enemy.color, "icon": enemy.icon, "attitude": enemy.attitude},
+			func(look: Dictionary) -> void:
+				Session.set_enemy_color(enemy, look["color"])
+				Session.set_enemy_icon(enemy, look["icon"])
+				Session.set_enemy_attitude(enemy, look["attitude"])))
+	row.add_child(mini)
+
+	var name_edit := _row_name_edit(enemy.name, func(new_name: String) -> void:
+		Session.rename_enemy(enemy, new_name))
+	if enemy.hidden:
+		name_edit.add_theme_color_override("font_color", _TEXT_DIM)
+	row.add_child(name_edit)
+
+	row.add_child(_size_spin(enemy.size, func(value: int) -> void:
+		Session.set_enemy_size(enemy, value)))
+
 	var dead_btn := _icon_button(ICON_SKULL,
 		tr("Dead: click to bring it back") if enemy.is_dead else tr("Mark as dead"))
 	dead_btn.theme_type_variation = &"ToolButton"
-	dead_btn.toggle_mode = true
 	dead_btn.set_pressed_no_signal(enemy.is_dead)
 	dead_btn.toggled.connect(func(on: bool) -> void: Session.set_enemy_dead(enemy, on))
 	row.add_child(dead_btn)
 
-	# Feature 034: cloning is what a wave of goblins needs most, so it sits
-	# next to the eye as an icon rather than at the far end of the row.
+	row.add_child(_place_button(enemy.name, enemy.size, func(cell: Vector2i) -> bool:
+		Session.move_enemy(enemy, cell)
+		return true))
+
 	var clone_btn := _icon_button(ICON_COPY, tr("Clone: a copy next to it"))
+	clone_btn.toggle_mode = false
 	clone_btn.theme_type_variation = &"ToolButton"
 	clone_btn.pressed.connect(func() -> void:
 		var clone := Session.clone_enemy(map_index, enemy)
@@ -1131,48 +1126,186 @@ func _make_enemy_row(enemy: EnemyData, map_index: int) -> Control:
 				Session.move_enemy(clone, cell))
 	row.add_child(clone_btn)
 
-	row.add_child(_place_button(enemy.name, enemy.size, func(cell: Vector2i) -> bool:
-		Session.move_enemy(enemy, cell)
-		return true))
-
-	var attitude_btn := _attitude_button(enemy.attitude)
-	attitude_btn.tooltip_text = tr("%s: click to change") % Attitude.label(enemy.attitude)
-	attitude_btn.pressed.connect(func() -> void:
-		Session.set_enemy_attitude(enemy, Attitude.next(enemy.attitude)))
-	row.add_child(attitude_btn)
-
-	row.add_child(_color_swatch(enemy.color, tr("NPC colour"), func(color: Color) -> void:
-		Session.set_enemy_color(enemy, color)))
-
-	# Feature 037: the name is edited in place, as on the PC rows.
-	var name_edit := _row_name_edit(enemy.name, func(new_name: String) -> void:
-		Session.rename_enemy(enemy, new_name))
-	if enemy.hidden:
-		name_edit.add_theme_color_override("font_color", _TEXT_DIM)
-	row.add_child(name_edit)
-
-	var icon_btn := _icon_slot_button(enemy.icon, tr("NPC icon"))
-	icon_btn.pressed.connect(func() -> void:
-		_open_token_picker(enemy.icon, func(id: String) -> void:
-			Session.set_enemy_icon(enemy, id)))
-	row.add_child(icon_btn)
-
-	var size_spin := SpinBox.new()
-	size_spin.min_value = ENEMY_SIZE_MIN
-	size_spin.max_value = ENEMY_SIZE_MAX
-	size_spin.value = enemy.size
-	size_spin.prefix = "×"
-	size_spin.value_changed.connect(func(value: float) -> void:
-		Session.set_enemy_size(enemy, int(value)))
-	row.add_child(size_spin)
-
-
 	var remove_btn := _remove_button(tr("Remove"))
 	remove_btn.pressed.connect(func() -> void:
 		Session.remove_enemy(map_index, enemy))
 	row.add_child(remove_btn)
-
 	return row
+
+# --- Rows of tokens: shared columns (feature 039) ---
+#
+# A PC row and an NPC row have the same columns at the same widths; where a PC
+# has nothing (eye, size, dead) an empty slot of that width keeps the rest in
+# line. The NPC add row follows the same columns.
+
+const SLOT_ICON_PX := 28.0
+const SLOT_SIZE_PX := 66.0
+const BIN_GAP_PX := 6.0
+
+func _token_row() -> HBoxContainer:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 2)
+	return row
+
+func _empty_slot(width: float) -> Control:
+	var slot := Control.new()
+	slot.custom_minimum_size = Vector2(width, 0)
+	slot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return slot
+
+func _size_spin(value: int, on_change: Callable) -> SpinBox:
+	var spin := SpinBox.new()
+	spin.min_value = ENEMY_SIZE_MIN
+	spin.max_value = ENEMY_SIZE_MAX
+	spin.value = value
+	spin.prefix = "×"
+	spin.custom_minimum_size = Vector2(SLOT_SIZE_PX, 0)
+	spin.tooltip_text = tr("Size in cells")
+	spin.value_changed.connect(func(v: float) -> void: on_change.call(int(v)))
+	return spin
+
+func _miniature(shape: TokenSwatch.Shape, color: Color, icon_id: String, attitude := "") -> TokenSwatch:
+	var mini := TokenSwatch.new()
+	mini.shape = shape
+	mini.fill = color
+	mini.icon_id = icon_id
+	mini.attitude = attitude
+	mini.custom_minimum_size = Vector2(SLOT_ICON_PX, 26)
+	mini.tooltip_text = tr("Colour, icon and attitude: click to change") if attitude != "" \
+		else tr("Colour and icon: click to change")
+	return mini
+
+# --- Look editor (feature 039) ---
+#
+# One popup for how a token looks: colour, icon and - for an NPC - attitude.
+# Icon and attitude apply at once; the colour when the popup closes, since
+# every change rebuilds the list and the picker would be redrawn mid-drag.
+
+var _look_popup: PopupPanel = null
+var _look_picker: ColorPicker = null
+var _look_attitude_row: HBoxContainer = null
+var _look_attitude_label: Label = null
+var _look_grid: GridContainer = null
+var _look: Dictionary = {}
+var _look_on_change := Callable()
+var _look_colour_changed := false
+
+func _build_look_popup() -> void:
+	_look_popup = PopupPanel.new()
+	_look_popup.popup_hide.connect(func() -> void:
+		if _look_colour_changed and _look_on_change.is_valid():
+			_look_on_change.call(_look.duplicate())
+		_look_colour_changed = false
+		_look_on_change = Callable())
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 6)
+	_look_popup.add_child(box)
+
+	_look_picker = ColorPicker.new()
+	_look_picker.edit_alpha = false
+	_look_picker.picker_shape = ColorPicker.SHAPE_HSV_RECTANGLE
+	_look_picker.sampler_visible = false
+	_look_picker.color_modes_visible = false
+	_look_picker.sliders_visible = false
+	_look_picker.presets_visible = false
+	_look_picker.can_add_swatches = false
+	_look_picker.color_changed.connect(func(color: Color) -> void:
+		_look["color"] = color
+		_look_colour_changed = true)
+	box.add_child(_look_picker)
+
+	_look_attitude_label = Label.new()
+	box.add_child(_look_attitude_label)
+	_look_attitude_row = HBoxContainer.new()
+	box.add_child(_look_attitude_row)
+
+	var scroll := ScrollContainer.new()
+	scroll.custom_minimum_size = Vector2(0, 170)
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	box.add_child(scroll)
+	_look_grid = GridContainer.new()
+	_look_grid.columns = 8
+	scroll.add_child(_look_grid)
+	add_child(_look_popup)
+
+## Open the editor under `anchor`. `look` holds color, icon and, for an NPC,
+## attitude; `on_change(look)` receives the whole look after each change.
+func _open_look_editor(anchor: Control, look: Dictionary, on_change: Callable) -> void:
+	if _look_popup == null:
+		_build_look_popup()
+	_look = look.duplicate()
+	_look_on_change = on_change
+	_look_colour_changed = false
+	_look_picker.color = look["color"]
+	var with_attitude := look.has("attitude")
+	_look_attitude_label.visible = with_attitude
+	_look_attitude_row.visible = with_attitude
+	_look_attitude_label.text = tr("Attitude")
+	_fill_look_attitudes()
+	_fill_look_icons()
+	_look_popup.reset_size()
+	var at := anchor.get_global_rect()
+	var view := get_viewport_rect().size
+	var pos := Vector2(at.position.x, at.end.y + 4)
+	var popup_size := Vector2(_look_popup.get_contents_minimum_size())
+	pos.x = clampf(pos.x, 0, maxf(0, view.x - popup_size.x))
+	if pos.y + popup_size.y > view.y:
+		pos.y = maxf(0, at.position.y - popup_size.y - 4)
+	# Not embedded, the popup is a window of its own, placed in screen terms.
+	var origin := Vector2i.ZERO if get_viewport().gui_embed_subwindows else get_window().position
+	_look_popup.popup(Rect2i(Vector2i(pos) + origin, Vector2i.ZERO))
+
+func _apply_look() -> void:
+	if _look_on_change.is_valid():
+		_look_on_change.call(_look.duplicate())
+	_look_colour_changed = false
+	_fill_look_attitudes()
+	_fill_look_icons()
+
+func _fill_look_attitudes() -> void:
+	for child in _look_attitude_row.get_children():
+		child.queue_free()
+	if not _look.has("attitude"):
+		return
+	for attitude in Attitude.NAMES:
+		var btn := Button.new()
+		btn.text = Attitude.label(attitude)
+		btn.toggle_mode = true
+		btn.focus_mode = Control.FOCUS_NONE
+		btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		btn.set_pressed_no_signal(_look["attitude"] == attitude)
+		btn.add_theme_color_override("font_color", Attitude.edge_color(attitude))
+		btn.add_theme_color_override("font_pressed_color", Attitude.edge_color(attitude).lightened(0.3))
+		btn.pressed.connect(func() -> void:
+			_look["attitude"] = attitude
+			_apply_look())
+		_look_attitude_row.add_child(btn)
+
+func _fill_look_icons() -> void:
+	for child in _look_grid.get_children():
+		child.queue_free()
+	# The kind of token first: people for a PC, foes and folk for an NPC.
+	var kinds := ["enemy", "npc", "player"] if _look.has("attitude") else ["player", "npc", "enemy"]
+	var ids := PackedStringArray([""])
+	for kind in kinds:
+		ids.append_array(TokenLibrary.ids(kind))
+	for id in ids:
+		var btn := Button.new()
+		btn.custom_minimum_size = Vector2(36, 36)
+		btn.toggle_mode = true
+		btn.focus_mode = Control.FOCUS_NONE
+		btn.set_pressed_no_signal(_look["icon"] == id)
+		if id == "":
+			btn.text = "∅"
+			btn.tooltip_text = tr("No icon: colour only")
+		else:
+			btn.icon = TokenLibrary.texture(id)
+			btn.expand_icon = true
+			btn.tooltip_text = TokenLibrary.label(id)
+		btn.pressed.connect(func() -> void:
+			_look["icon"] = id
+			_apply_look())
+		_look_grid.add_child(btn)
 
 # --- Tab rename ---
 
@@ -1253,29 +1386,31 @@ func _rebuild_player_rows() -> void:
 		_add_player_row(player)
 
 func _add_player_row(player: PlayerData) -> void:
-	# Feature 037: built like an NPC row - icon buttons on the left, the name
-	# edited in place, the picked icon and its picture after it.
-	var row := HBoxContainer.new()
+	# Feature 039: the NPC row's columns; a PC has no eye, size or dead, so
+	# those are empty slots and everything after them lines up.
+	var row := _token_row()
+	row.add_child(_empty_slot(SLOT_ICON_PX))
 
-	row.add_child(_place_button(player.player_name, 1, func(cell: Vector2i) -> bool:
-		return _place_player_at(player, cell)))
-
-	row.add_child(_color_swatch(player.token_color, tr("PC colour"), func(color: Color) -> void:
-		Session.set_player_color(player, color)))
+	var mini := _miniature(TokenSwatch.Shape.DISC, player.token_color, player.icon)
+	mini.pressed.connect(func() -> void:
+		_open_look_editor(mini, {"color": player.token_color, "icon": player.icon},
+			func(look: Dictionary) -> void:
+				player.icon = look["icon"]
+				Session.set_player_color(player, look["color"])
+				Session.update_player(player)))
+	row.add_child(mini)
 
 	row.add_child(_row_name_edit(player.player_name, func(new_name: String) -> void:
 		player.player_name = new_name.strip_edges()
 		Session.update_player(player)))
 
-	var icon_btn := _icon_slot_button(player.icon, tr("Character icon"))
-	icon_btn.pressed.connect(func() -> void:
-		_open_token_picker(player.icon, func(id: String) -> void:
-			player.icon = id
-			_show_icon_on(icon_btn, id)
-			Session.update_player(player)))
-	row.add_child(icon_btn)
+	row.add_child(_empty_slot(SLOT_SIZE_PX))
+	row.add_child(_empty_slot(SLOT_ICON_PX))
 
-	# The picture chosen, if any, is shown on its own button.
+	row.add_child(_place_button(player.player_name, 1, func(cell: Vector2i) -> bool:
+		return _place_player_at(player, cell)))
+
+	# In the clone column: the picture of their own, shown on the button.
 	var picture_btn := _icon_button(ICON_PICTURE, tr("A picture of your own for the token"))
 	picture_btn.toggle_mode = false
 	picture_btn.theme_type_variation = &"ToolButton"
@@ -1309,27 +1444,11 @@ func _row_name_edit(current: String, on_commit: Callable) -> LineEdit:
 	edit.focus_exited.connect(commit)
 	return edit
 
-## Feature 038: the one colour swatch of the side panel - PC rows, NPC rows and
-## the NPC add row. `on_commit`, if given, gets the colour when the picker
-## closes: rows are rebuilt on every change, which would close the picker
-## under the master's cursor while choosing.
-func _color_swatch(color: Color, tooltip: String, on_commit := Callable()) -> ColorPickerButton:
-	var btn := ColorPickerButton.new()
-	_style_color_swatch(btn)
-	btn.color = color
-	btn.tooltip_text = tooltip
-	if on_commit.is_valid():
-		btn.popup_closed.connect(func() -> void: on_commit.call(btn.color))
-	return btn
-
-func _style_color_swatch(btn: ColorPickerButton) -> void:
-	btn.edit_alpha = false
-	btn.custom_minimum_size = Vector2(26, 22)
-	btn.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-	btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-
 func _remove_button(tooltip: String) -> Button:
 	var btn := _icon_button(ICON_TRASH, tooltip)
+	# A little apart from the rest, so it is not pressed by mistake.
+	btn.custom_minimum_size = Vector2(SLOT_ICON_PX + BIN_GAP_PX, 0)
+	btn.alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	btn.toggle_mode = false
 	btn.theme_type_variation = &"ToolButton"
 	return btn
