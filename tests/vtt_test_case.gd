@@ -100,7 +100,7 @@ static func snapshot(session: Node) -> Dictionary:
 		var enemies: Array = []
 		for e in map.enemies:
 			enemies.append([e.name, e.icon, e.size, e.is_dead, [e.cell.x, e.cell.y],
-				_snap_color(e.color)])
+				_snap_color(e.color), e.hidden, e.attitude])
 		maps.append({
 			"id": map.map_id, "name": map.name, "type": int(map.map_type),
 			"rotation": map.rotation_degrees,

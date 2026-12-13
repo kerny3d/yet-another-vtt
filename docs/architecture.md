@@ -22,9 +22,14 @@ physical miniatures on it). Godot 4.6, GDScript.
   A project with a file saves itself every minute when changed (029, File >
   Auto-save, per computer), and the app starts on the project last opened or
   saved (SessionPrefs).
-- **Tokens**: players (circles) and enemies (N x N squares). Automatic placement
+- **Tokens**: player characters, PG (circles, shared by every map), and
+  non-player characters, PNG (N x N squares, one map each). Automatic placement
   aims at the centre of the master's view (TokenPlacement.nearest_free_cell).
-  Enemies can be hidden: faded on the master's view, absent for the players.
+  PNG can be hidden: faded on the master's view, absent for the players.
+  In code a PNG is still an EnemyData with an `attitude` (033, Attitude):
+  hostile (square, red edge, name secret), neutral (rounded, gold) or ally
+  (rounded, blue) - the players read the names of the last two. "Players" in
+  the code and the texts means the people at the table and their screen.
 - **Ping** (013, 032): with no fog tool chosen, a plain left click on an empty
   spot of the master's map (released within a few pixels of where it was
   pressed) pings it for the players; pressing on a token picks it up instead.

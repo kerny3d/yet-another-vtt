@@ -108,6 +108,7 @@ static func _write_archive(path: String, session: Node) -> String:
 				"size": enemy.size,
 				"icon": enemy.icon,
 				"hidden": enemy.hidden,
+				"attitude": enemy.attitude,
 			})
 		json_dict["maps"].append(map_entry)
 
@@ -230,6 +231,8 @@ static func load_file(path: String, session: Node) -> String:
 			enemy.size = maxi(1, int(enemy_dict.get("size", 1)))
 			enemy.icon = str(enemy_dict.get("icon", ""))
 			enemy.hidden = bool(enemy_dict.get("hidden", false))
+			var attitude := str(enemy_dict.get("attitude", "hostile"))
+			enemy.attitude = attitude if Attitude.is_valid(attitude) else "hostile"
 			map.enemies.append(enemy)
 		session.maps.append(map)
 		session.map_added.emit(map)

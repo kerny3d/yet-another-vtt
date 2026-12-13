@@ -116,14 +116,14 @@ msgstr "Scarta"
 msgid "Error"
 msgstr "Errore"
 
-msgid "Add player"
-msgstr "Aggiungi giocatore"
+msgid "Add PC"
+msgstr "Aggiungi PG"
 
-msgid "Player name:"
-msgstr "Nome del giocatore:"
+msgid "PC name:"
+msgstr "Nome del PG:"
 
-msgid "Enter player name"
-msgstr "Scrivi il nome del giocatore"
+msgid "Enter the PC's name"
+msgstr "Scrivi il nome del PG"
 
 msgid "Token image (optional):"
 msgstr "Immagine del token (opzionale):"
@@ -137,11 +137,11 @@ msgstr "Sfoglia..."
 msgid "Icon (optional):"
 msgstr "Icona (opzionale):"
 
-msgid "Remove player"
-msgstr "Rimuovi giocatore"
+msgid "Remove PC"
+msgstr "Rimuovi PG"
 
-msgid "Remove this player from the project? Their token will disappear from all maps."
-msgstr "Rimuovere questo giocatore dal progetto? Il suo token sparirà da tutte le mappe."
+msgid "Remove this PC from the project? Their token will disappear from all maps."
+msgstr "Rimuovere questo PG dal progetto? Il suo token sparirà da tutte le mappe."
 
 msgid "none"
 msgstr "nessuna"
@@ -231,8 +231,8 @@ msgstr "Giocatori"
 msgid "Calibration"
 msgstr "Calibrazione"
 
-msgid "Enemies"
-msgstr "Nemici"
+msgid "NPCs"
+msgstr "PNG"
 
 msgid "Add track"
 msgstr "Aggiungi traccia"
@@ -279,8 +279,8 @@ msgstr "Pixel / cm"
 msgid "Save calibration"
 msgstr "Salva calibrazione"
 
-msgid "Player"
-msgstr "Giocatore"
+msgid "PC"
+msgstr "PG"
 
 msgid "Character icon"
 msgstr "Icona del personaggio"
@@ -291,14 +291,14 @@ msgstr "Token"
 msgid "Place"
 msgstr "Posiziona"
 
-msgid "Enemy name"
-msgstr "Nome del nemico"
+msgid "NPC name"
+msgstr "Nome del PNG"
 
-msgid "Next enemy's icon"
-msgstr "Icona del prossimo nemico"
+msgid "Next NPC's icon"
+msgstr "Icona del prossimo PNG"
 
-msgid "Enemy icon"
-msgstr "Icona del nemico"
+msgid "NPC icon"
+msgstr "Icona del PNG"
 
 msgid "Add"
 msgstr "Aggiungi"
@@ -314,8 +314,8 @@ msgstr "Clona"
 msgid "Player preview"
 msgstr "Anteprima giocatori"
 
-msgid "Centre on players"
-msgstr "Centra sui giocatori"
+msgid "Centre on the PCs"
+msgstr "Centra sui PG"
 
 msgid "Move the players' view to the centre of the group"
 msgstr "Sposta la vista dei giocatori sul centro del gruppo"
@@ -738,8 +738,8 @@ msgstr "caselle"
 
 # --- Table comforts (feature 028) ---
 
-msgid "New enemies start hidden from the players"
-msgstr "I nuovi nemici nascono nascosti ai giocatori"
+msgid "New NPCs start hidden from the players"
+msgstr "I nuovi PNG nascono nascosti ai giocatori"
 
 msgid "Hidden from the players: click to show it"
 msgstr "Nascosto ai giocatori: clicca per mostrarlo"
@@ -822,3 +822,80 @@ msgstr "Verso dove guarda: una torcia è appesa al muro dietro di sé"
 msgid "Click to place the fire · Choose campfire or torch in the palette · Turn a torch in its properties"
 msgstr "Clic: posiziona il fuoco · Scegli fuoco da campo o torcia nella tavolozza · Gira la torcia nelle proprietà"
 
+msgid "PCs"
+msgstr "PG"
+
+msgid "Hostile"
+msgstr "Ostile"
+
+msgid "Neutral"
+msgstr "Neutrale"
+
+msgid "Ally"
+msgstr "Alleato"
+
+msgid "Attitude of the next NPC"
+msgstr "Atteggiamento del prossimo PNG"
+
+msgid "%s: click to change"
+msgstr "%s: clicca per cambiare"
+
+msgid "Merchant"
+msgstr "Mercante"
+
+msgid "Guard"
+msgstr "Guardia"
+
+msgid "Knight"
+msgstr "Cavaliere"
+
+msgid "Noble"
+msgstr "Nobile"
+
+msgid "Farmer"
+msgstr "Contadino"
+
+msgid "Priest"
+msgstr "Sacerdote"
+
+msgid "Innkeeper"
+msgstr "Oste"
+
+msgid "Blacksmith"
+msgstr "Fabbro"
+
+msgid "Cook"
+msgstr "Cuoco"
+
+msgid "Scribe"
+msgstr "Scriba"
+
+msgid "Monk"
+msgstr "Monaco"
+
+msgid "Elf"
+msgstr "Elfa"
+
+msgid "Dwarf"
+msgstr "Nano"
+
+msgid "Sailor"
+msgstr "Marinaio"
+
+msgid "Jester"
+msgstr "Giullare"
+
+msgid "Prisoner"
+msgstr "Prigioniero"
+
+msgid "Sage"
+msgstr "Saggio"
+
+msgid "Woman"
+msgstr "Donna"
+
+msgid "Hooded figure"
+msgstr "Incappucciato"
+
+msgid "Traveller"
+msgstr "Viandante"

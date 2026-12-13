@@ -394,7 +394,7 @@ func move_player(player: PlayerData, map_id: String, cell: Vector2i) -> void:
 ## The icon is a creation parameter rather than something set afterwards: the
 ## enemy has to be complete before enemy_added fires, or every listener builds
 ## its view of a creature that has no icon yet and never hears otherwise.
-func add_enemy(map_index: int, name: String, color: Color, size := 1, icon := "") -> EnemyData:
+func add_enemy(map_index: int, name: String, color: Color, size := 1, icon := "", attitude := "hostile") -> EnemyData:
 	if map_index < 0 or map_index >= maps.size():
 		push_error("Session.add_enemy: map index %d out of range" % map_index)
 		return null
@@ -403,6 +403,7 @@ func add_enemy(map_index: int, name: String, color: Color, size := 1, icon := ""
 	enemy.color = color
 	enemy.size = maxi(1, size)
 	enemy.icon = icon
+	enemy.attitude = attitude if Attitude.is_valid(attitude) else "hostile"
 	maps[map_index].enemies.append(enemy)
 	mark_dirty()
 	enemy_added.emit(map_index, enemy)
@@ -426,6 +427,14 @@ func move_enemy(enemy: EnemyData, cell: Vector2i) -> void:
 ## Hide an enemy from the players, or show it (feature 028).
 func set_enemy_hidden(enemy: EnemyData, hidden: bool) -> void:
 	enemy.hidden = hidden
+	mark_dirty()
+	enemy_updated.emit(enemy)
+
+## Feature 033: hostile, neutral or ally; an unknown name is ignored.
+func set_enemy_attitude(enemy: EnemyData, attitude: String) -> void:
+	if not Attitude.is_valid(attitude) or enemy.attitude == attitude:
+		return
+	enemy.attitude = attitude
 	mark_dirty()
 	enemy_updated.emit(enemy)
 
@@ -458,6 +467,7 @@ func clone_enemy(map_index: int, source: EnemyData) -> EnemyData:
 	clone.icon = source.icon
 	clone.is_dead = false
 	clone.hidden = source.hidden
+	clone.attitude = source.attitude
 	clone.cell = source.cell
 	clone.name = _numbered_enemy_name(map_index, _strip_trailing_number(source.name))
 	maps[map_index].enemies.append(clone)

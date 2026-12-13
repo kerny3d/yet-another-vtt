@@ -440,8 +440,11 @@ func _spawn_player(player: PlayerData) -> void:
 
 ## Enemy names are shown only on the master's surfaces (editing view + preview),
 ## never on the actual Player Display.
-func _show_enemy_name() -> bool:
-	return fog_render_mode == FogLayer.RenderMode.MASTER or is_master_preview
+## The master reads every name; the players only those of who is not hostile
+## (feature 033) - the innkeeper introduces themselves, the ambush does not.
+func _show_enemy_name(enemy: EnemyData) -> bool:
+	return fog_render_mode == FogLayer.RenderMode.MASTER or is_master_preview \
+		or Attitude.name_known(enemy.attitude)
 
 func _rebuild_enemies() -> void:
 	if _current_map_index < 0 or _current_map_index >= Session.maps.size():
@@ -452,7 +455,7 @@ func _rebuild_enemies() -> void:
 func _spawn_enemy(enemy: EnemyData) -> void:
 	var node := TOKEN_SCENE.instantiate() as TokenNode
 	_token_layer.add_child(node)
-	node.setup_enemy(enemy, int(GRID_CELL_UNIT), _show_enemy_name())
+	node.setup_enemy(enemy, int(GRID_CELL_UNIT), _show_enemy_name(enemy))
 	node.move_to_cell(enemy.cell, int(GRID_CELL_UNIT), Vector2.ZERO, enemy.size)
 	_apply_enemy_visibility(node, enemy)
 
@@ -524,7 +527,7 @@ func _on_enemy_moved(enemy: EnemyData) -> void:
 func _on_enemy_updated(enemy: EnemyData) -> void:
 	var t := _enemy_token(enemy)
 	if t:
-		t.setup_enemy(enemy, int(GRID_CELL_UNIT), _show_enemy_name())
+		t.setup_enemy(enemy, int(GRID_CELL_UNIT), _show_enemy_name(enemy))
 		t.move_to_cell(enemy.cell, int(GRID_CELL_UNIT), Vector2.ZERO, enemy.size)
 		_apply_enemy_visibility(t, enemy)
 

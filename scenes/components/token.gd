@@ -41,6 +41,10 @@ const INITIALS_OUTLINE_PX := 4
 ## Enemy square side as a fraction of the cell size.
 const ENEMY_SQUARE_FRACTION := 0.72
 const ENEMY_BORDER_PX := 2.0
+## Feature 033: the coloured edge that tells hostile, neutral and ally apart,
+## and how round a friendly token's corners are, as a fraction of its side.
+const ATTITUDE_EDGE_PX := 3.0
+const ROUNDED_CORNER_FRACTION := 0.28
 ## How far a dead enemy's color is pushed toward mid-gray (0 = none, 1 = full).
 ## All the way: a defeated enemy should read as drained at a glance, across the
 ## table, without anyone comparing shades (feature 021).
@@ -207,8 +211,21 @@ func _draw_enemy() -> void:
 	var side := enemy.size * _cell_px - _cell_px * (1.0 - ENEMY_SQUARE_FRACTION)
 	var half := side * 0.5
 	var rect := Rect2(-half, -half, side, side)
-	draw_rect(rect, _enemy_fill(enemy))
-	draw_rect(rect, Color(0, 0, 0, 0.5), false, ENEMY_BORDER_PX)
+	# Feature 033: the edge says hostile, neutral or ally - by colour, and by
+	# rounded corners for whoever is not hostile.
+	var box := StyleBoxFlat.new()
+	box.bg_color = _enemy_fill(enemy)
+	box.border_color = Attitude.edge_color(enemy.attitude)
+	if enemy.is_dead:
+		box.border_color = box.border_color.lerp(Color(0.4, 0.4, 0.4), 0.6)
+	box.set_border_width_all(int(ATTITUDE_EDGE_PX))
+	if Attitude.rounded(enemy.attitude):
+		box.set_corner_radius_all(int(side * ROUNDED_CORNER_FRACTION))
+		box.corner_detail = 6
+	# A dark halo keeps the coloured edge readable on a map of the same colour.
+	box.shadow_color = Color(0, 0, 0, 0.55)
+	box.shadow_size = 2
+	draw_style_box(box, rect)
 	if enemy.hidden:
 		# Feature 028: a dashed white edge reads as "not really there".
 		var corners := [Vector2(-half, -half), Vector2(half, -half), Vector2(half, half), Vector2(-half, half)]
