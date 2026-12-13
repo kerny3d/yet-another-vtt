@@ -47,8 +47,8 @@ physical miniatures on it). Godot 4.6, GDScript.
 - **Area and ruler** (040-044), one of each at a time, both seen by master and
   players, neither saved:
   - **Area**: Session.area - a token's range (enemy or player, following it)
-    or origin cells (an attack's area, or a range dragged off its token, which
-    then fills its hole).
+    or origin cells (an attack's area, or a range dragged off its token). A
+    range covers its token's cells too: no hole.
     AreaOfEffect computes the cells by the project's diagonal rule
     (Session.diagonal_rule, saved; every diagonal 3 m by default). MapView
     draws them on an AreaLayer under the tokens; its Grip node - the handle

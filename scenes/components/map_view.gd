@@ -275,7 +275,7 @@ func _refresh_area() -> void:
 		return
 	var metres := float(area["metres"])
 	var cells := AreaOfEffect.cells(origin["cells"], metres, Session.diagonal_rule,
-		map_cell_rect(), origin["include_origin"])
+		map_cell_rect(), true)
 	_area_preview.set_cells(cells, "%d m" % int(metres), GRID_CELL_UNIT)
 
 func _for_players() -> bool:
