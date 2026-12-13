@@ -184,6 +184,7 @@ func _ready() -> void:
 	move_child(_ruler_layer, _ping_layer.get_index())
 	_ruler_area.fill = RulerLayer.AREA_FILL
 	_ruler_area.edge = RulerLayer.AREA_EDGE
+	_ruler_area.dashed = true
 	add_child(_ruler_area)
 	move_child(_ruler_area, _area_preview.get_index())
 	# The area's handle above the ruler: where they meet, it is the one taken.

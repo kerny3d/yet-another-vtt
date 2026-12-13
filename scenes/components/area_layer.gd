@@ -15,6 +15,9 @@ const LABEL_FRACTION := 0.34
 ## circle the ruler draws (feature 047).
 var fill := FILL
 var edge := EDGE
+## Feature 048: the ruler's circle is only a dashed outline, so where it
+## crosses the area the two colours do not mix.
+var dashed := false
 var _cells := {}
 var _label := ""
 var _cell_px := 100.0
@@ -111,16 +114,25 @@ func _draw() -> void:
 		return
 	var s := _cell_px
 	var width := s * EDGE_FRACTION
+	var sides: Array = []
 	for c in _cells:
 		var cell: Vector2i = c
-		draw_rect(Rect2(Vector2(cell) * s, Vector2(s, s)), fill)
 		var p := Vector2(cell) * s
+		if fill.a > 0.0:
+			draw_rect(Rect2(p, Vector2(s, s)), fill)
 		# The outline is every side a cell does not share with another one.
 		if not _cells.has(cell + Vector2i.UP):
-			draw_line(p, p + Vector2(s, 0), edge, width)
+			sides.append([p, p + Vector2(s, 0)])
 		if not _cells.has(cell + Vector2i.DOWN):
-			draw_line(p + Vector2(0, s), p + Vector2(s, s), edge, width)
+			sides.append([p + Vector2(0, s), p + Vector2(s, s)])
 		if not _cells.has(cell + Vector2i.LEFT):
-			draw_line(p, p + Vector2(0, s), edge, width)
+			sides.append([p, p + Vector2(0, s)])
 		if not _cells.has(cell + Vector2i.RIGHT):
-			draw_line(p + Vector2(s, 0), p + Vector2(s, s), edge, width)
+			sides.append([p + Vector2(s, 0), p + Vector2(s, s)])
+	for side in sides:
+		if dashed:
+			# A dark line under the dashes keeps them readable on any map.
+			draw_line(side[0], side[1], Color(0, 0, 0, 0.45), width * 1.6)
+			draw_dashed_line(side[0], side[1], edge, width * 1.1, s * 0.22, true)
+		else:
+			draw_line(side[0], side[1], edge, width)
