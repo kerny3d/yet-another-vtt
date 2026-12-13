@@ -57,8 +57,8 @@ physical miniatures on it). Godot 4.6, GDScript.
     sets Session.ruler (map, from, to, origin: the cell or the token's
     footprint; Session.ruler_metres from the nearest origin cell). Drawn as
     an arrow on a RulerLayer above the tokens, with a handle on its tip, and
-    the cells within its length on a second, light blue AreaLayer under the
-    area's (047).
+    the cells within its length on a second AreaLayer under the area's (047),
+    drawn as a dashed light blue outline with no fill (048).
   - **Handles** are the master's only: MapView hit-tests the area's first,
     then the ruler's tip; a right click on a handle or on the arrow removes
     it, elsewhere it pans. A hidden NPC's range or ruler stays the master's.

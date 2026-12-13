@@ -207,3 +207,10 @@ func test_the_circle_of_a_secret_ruler_stays_secret() -> void:
 	await frame()
 	check(v[0].ruler_area_layer().cell_count() > 0, "il master vede il cerchio")
 	check_eq(v[1].ruler_area_layer().cell_count(), 0, "i giocatori no")
+
+func test_the_circle_is_a_dashed_outline_that_does_not_muddy_the_area() -> void:
+	var v: Array = await _two_views()
+	var circle: AreaLayer = v[1].ruler_area_layer()
+	check(circle.dashed, "il cerchio del righello e' tratteggiato")
+	check_eq(circle.fill.a, 0.0, "e vuoto: sopra un'area arancione non ne sporca il colore")
+	check(not v[1].area_layer().dashed, "l'area resta piena, con il contorno continuo")
