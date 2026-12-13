@@ -40,3 +40,4 @@ rendering_device/driver.windows="d3d12"
 [vtt]
 
 features/map_forge=false
+features/diagonal_rule_choice=false

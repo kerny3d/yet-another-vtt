@@ -282,6 +282,9 @@ func _pick_area_origin(cell: Vector2i) -> bool:
 
 ## The group's rule for diagonals, in the Grid panel: it belongs to the project.
 func _setup_diagonal_option() -> void:
+	# Feature 049: the group plays alternating diagonals; the choice is hidden.
+	if not FeatureFlags.diagonal_rule_choice():
+		return
 	var grid := _map_type_option.get_parent()
 	_diagonal_label = Label.new()
 	grid.add_child(_diagonal_label)

@@ -194,8 +194,11 @@ static func load_file(path: String, session: Node) -> String:
 
 	session.new_project()
 	# Feature 040; files from before it count diagonals the default way.
+	# Feature 049: diagonals always alternate, whatever the file says - unless
+	# the hidden choice is switched on.
 	var rule := str(data.get("diagonal_rule", AreaOfEffect.DEFAULT_RULE))
-	session.diagonal_rule = rule if AreaOfEffect.is_rule(rule) else AreaOfEffect.DEFAULT_RULE
+	session.diagonal_rule = rule if AreaOfEffect.is_rule(rule) and FeatureFlags.diagonal_rule_choice() \
+		else AreaOfEffect.DEFAULT_RULE
 
 	# --- Maps ---
 	for map_data in data.get("maps", []):

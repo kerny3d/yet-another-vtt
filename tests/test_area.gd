@@ -53,8 +53,8 @@ func test_an_area_on_a_cell_is_seen_by_master_and_players() -> void:
 	Session.is_dirty = false
 	Session.set_area_at_cell(0, Vector2i(5, 5), 3.0)
 	await frame()
-	check_eq(master.area_layer().cell_count(), 13, "il master vede l'area")
-	check_eq(players.area_layer().cell_count(), 13, "e anche i giocatori")
+	check_eq(master.area_layer().cell_count(), 21, "il master vede l'area: 3 m a diagonali alternate, 21 caselle")
+	check_eq(players.area_layer().cell_count(), 21, "e anche i giocatori")
 	check_eq(players.area_layer().label_text(), "3 m", "con la misura scritta")
 	check(not Session.is_dirty, "un'area non e' una modifica del progetto")
 	Session.clear_area()
@@ -70,7 +70,7 @@ func test_a_range_follows_its_token() -> void:
 	await frame()
 	Session.set_area_on_player(aria, 0, 3.0)
 	await frame()
-	check_eq(players.area_layer().cell_count(), 13, "la gittata di 3 m di Aria: il rombo intero, la sua casella compresa")
+	check_eq(players.area_layer().cell_count(), 21, "la gittata di 3 m di Aria: la forma intera, la sua casella compresa")
 	check(players.area_layer().has_cell(Vector2i(7, 5)), "fin dove arriva")
 	Session.move_player(aria, Session.maps[0].map_id, Vector2i(10, 5))
 	await frame()
@@ -96,18 +96,28 @@ func test_the_range_of_a_hidden_npc_is_the_masters_secret() -> void:
 	await frame()
 	check(Session.area.is_empty(), "tolta la pedina, la sua gittata se ne va con lei")
 
-func test_the_diagonal_rule_belongs_to_the_project() -> void:
+func test_diagonals_always_alternate() -> void:
 	_map()
-	check_eq(Session.diagonal_rule, "diagonal_3", "di partenza: diagonali da 3 m")
+	check_eq(Session.diagonal_rule, "alternate", "le diagonali alternano 1,5 e 3 m")
+	Session.set_diagonal_rule("uniform")
+	var path := work_path("rule.yavtt")
+	check_eq(ProjectFile.save(path, Session), "", "salvato")
+	check_eq(load_detached(path).diagonal_rule, "alternate", "un progetto salvato con un'altra regola si riapre alternato: non c'e' scelta")
+	check_eq(load_detached(fixture_copy()).diagonal_rule, "alternate", "e cosi' un progetto vecchio")
+
+func test_with_the_hidden_flag_the_rule_belongs_to_the_project() -> void:
+	var before: Variant = ProjectSettings.get_setting(FeatureFlags.DIAGONAL_RULE_CHOICE, false)
+	ProjectSettings.set_setting(FeatureFlags.DIAGONAL_RULE_CHOICE, true)
+	_map()
 	Session.is_dirty = false
 	Session.set_diagonal_rule("uniform")
 	check(Session.is_dirty, "cambiarla e' una modifica del progetto")
 	Session.set_diagonal_rule("nonsense")
 	check_eq(Session.diagonal_rule, "uniform", "una regola sconosciuta e' ignorata")
-	var path := work_path("rule.yavtt")
+	var path := work_path("rule_flag.yavtt")
 	check_eq(ProjectFile.save(path, Session), "", "salvato")
 	check_eq(load_detached(path).diagonal_rule, "uniform", "e riaperto con la stessa regola")
-	check_eq(load_detached(fixture_copy()).diagonal_rule, "diagonal_3", "un progetto vecchio usa le diagonali da 3 m")
+	ProjectSettings.set_setting(FeatureFlags.DIAGONAL_RULE_CHOICE, before)
 
 func test_a_new_project_has_no_area() -> void:
 	_map()
@@ -144,7 +154,7 @@ func test_dragging_the_handle_moves_the_area() -> void:
 	await frame()
 	check(players.area_layer().has_cell(Vector2i(9, 6)), "l'area si e' spostata di due caselle a destra e una giu'")
 	check(not players.area_layer().has_cell(Vector2i(3, 5)), "e ha lasciato il posto di prima")
-	check_eq(players.area_layer().cell_count(), 13, "con la stessa forma")
+	check_eq(players.area_layer().cell_count(), 21, "con la stessa forma")
 	check(not Session.is_dirty, "spostarla non modifica il progetto")
 
 func test_dragging_a_range_off_its_token_leaves_the_token_there() -> void:
@@ -164,7 +174,7 @@ func test_dragging_a_range_off_its_token_leaves_the_token_there() -> void:
 	check_eq(aria.positions.get(map_id), Vector2i(5, 5), "Aria resta dov'e'")
 	check(players.area_layer().has_cell(Vector2i(10, 5)), "la gittata si e' spostata")
 	check(players.area_layer().has_cell(Vector2i(8, 5)), "senza buco")
-	check_eq(players.area_layer().cell_count(), 13, "come un'area di 3 m su una casella")
+	check_eq(players.area_layer().cell_count(), 21, "come un'area di 3 m su una casella")
 	Session.move_player(aria, map_id, Vector2i(1, 1))
 	await frame()
 	check(players.area_layer().has_cell(Vector2i(10, 5)), "e non segue piu' Aria")

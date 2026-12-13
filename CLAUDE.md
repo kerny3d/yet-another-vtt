@@ -19,7 +19,8 @@ project's own material by `tools/make_fixture.gd` (no third-party content).
 
 Work in progress ships behind flags in `scripts/feature_flags.gd`, stored as
 project settings under `vtt/features/` and off by default. Map Forge
-(`vtt/features/map_forge`) is one of them. To try it, set it to true in
+(`vtt/features/map_forge`) is one of them; `vtt/features/diagonal_rule_choice`
+hides the choice of how diagonals count (the group always plays 1.5/3 m). To try it, set it to true in
 project.godot - or, in an exported build, in an `override.cfg` next to the
 executable - and do not commit it switched on: a test guards against that.
 

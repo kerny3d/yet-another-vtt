@@ -86,10 +86,10 @@ func test_the_length_follows_the_diagonal_rule() -> void:
 	var players: MapView = v[1]
 	_drag(v[0], Vector2(50, 50), Vector2(350, 350))
 	await frame()
-	check_eq(players.ruler_layer().distance_m(), 9.0, "tre diagonali da 3 m")
-	Session.set_diagonal_rule("alternate")
+	check_eq(players.ruler_layer().distance_m(), 6.0, "tre diagonali alternate: 1,5 + 3 + 1,5")
+	Session.set_diagonal_rule("diagonal_3")
 	await frame()
-	check_eq(players.ruler_layer().distance_m(), 6.0, "alternate: 1,5 + 3 + 1,5")
+	check_eq(players.ruler_layer().distance_m(), 9.0, "con la flag nascosta, tutte da 3 m: 9 m")
 
 func test_the_length_reads_in_metres_and_cells() -> void:
 	check_eq(RulerLayer.length_text(7.5, ","), "7,5 m · 5 cells", "metri con la virgola e caselle")
@@ -161,7 +161,7 @@ func test_one_area_and_one_ruler_together() -> void:
 	var v: Array = await _two_views()
 	_drag(v[0], Vector2(150, 150), Vector2(550, 150))
 	Session.set_area_at_cell(0, Vector2i(5, 8), 3.0)
-	Session.set_area_at_cell(0, Vector2i(9, 9), 6.0)
+	Session.set_area_at_cell(0, Vector2i(15, 12), 6.0)
 	await frame()
 	check(v[1].ruler_layer().is_showing(), "il righello resta quando arriva un'area")
 	check_eq(int(Session.area["metres"]), 6, "una sola area: l'ultima")
@@ -175,7 +175,7 @@ func test_the_ruler_draws_the_area_of_its_length() -> void:
 	var players: MapView = v[1]
 	_drag(v[0], Vector2(550, 550), Vector2(750, 550))
 	await frame()
-	check_eq(players.ruler_area_layer().cell_count(), 13, "3 m attorno alla partenza: il rombo di 13 caselle")
+	check_eq(players.ruler_area_layer().cell_count(), 21, "3 m attorno alla partenza: 21 caselle a diagonali alternate")
 	check(players.ruler_area_layer().has_cell(Vector2i(7, 5)), "fino alla punta")
 	check_eq(players.area_layer().cell_count(), 0, "e' il cerchio del righello, non l'area del menu")
 	Session.move_ruler_end(Vector2i(9, 5))

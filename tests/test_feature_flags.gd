@@ -5,6 +5,9 @@ func test_map_forge_ships_switched_off() -> void:
 	# Guards against merging with the flag left on after trying the tool out.
 	check(not FeatureFlags.map_forge(), "il Map Forge deve essere spento nel progetto distribuito")
 
+func test_the_diagonal_rule_choice_ships_switched_off() -> void:
+	check(not FeatureFlags.diagonal_rule_choice(), "la scelta della regola delle diagonali deve essere nascosta")
+
 func test_a_flag_follows_its_project_setting() -> void:
 	var before: Variant = ProjectSettings.get_setting(FeatureFlags.MAP_FORGE, false)
 	ProjectSettings.set_setting(FeatureFlags.MAP_FORGE, true)

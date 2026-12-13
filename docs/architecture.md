@@ -50,7 +50,9 @@ physical miniatures on it). Godot 4.6, GDScript.
     or origin cells (an attack's area, or a range dragged off its token). A
     range covers its token's cells too: no hole.
     AreaOfEffect computes the cells by the project's diagonal rule
-    (Session.diagonal_rule, saved; every diagonal 3 m by default). MapView
+    (Session.diagonal_rule: always alternating 1.5/3 m - 049; the other rules
+    and a per-project choice only behind the hidden flag
+    vtt/features/diagonal_rule_choice). MapView
     draws them on an AreaLayer under the tokens; its Grip node - the handle
     on the top cell and the distance - sits above the ruler.
   - **Ruler**: a top-bar tool (key M) exclusive with the fog brushes. A drag
