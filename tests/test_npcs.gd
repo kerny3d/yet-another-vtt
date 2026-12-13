@@ -86,3 +86,14 @@ func test_the_library_has_characters_for_the_npcs() -> void:
 	for id in ["merchant", "guard", "innkeeper", "priest", "noble", "farmer"]:
 		check(ids.has(id), "c'e' l'icona %s" % id)
 		check(TokenLibrary.texture(id) != null, "e il suo disegno")
+
+func test_the_colour_changes_at_any_time() -> void:
+	_map()
+	var smith := Session.add_enemy(0, "Smith", Color.ORANGE, 1, "blacksmith", "neutral")
+	Session.move_enemy(smith, Vector2i(2, 2))
+	var view := make_view(FogLayer.RenderMode.PLAYER)
+	await frame()
+	Session.is_dirty = false
+	Session.set_enemy_color(smith, Color.PURPLE)
+	check_eq(smith.color, Color.PURPLE, "il colore cambia")
+	check(Session.is_dirty, "il progetto e' da salvare")

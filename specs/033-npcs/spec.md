@@ -22,6 +22,10 @@
   farmer, priest, innkeeper, blacksmith, cook, scribe, monk, elf, dwarf,
   sailor, jester, prisoner, sage, woman, hooded figure, traveller.
 
+- **Each row** (034): eye, dead (skull), clone (copy icon), attitude (an
+  outline like the token's edge), colour (changeable at any time), name, icon,
+  size, place, remove.
+
 ## Rules
 
 - A PNG belongs to one map, like the enemies before. A cast of recurring
