@@ -7,6 +7,9 @@ extends Node2D
 
 const LINE := Color(0.35, 0.85, 1.0, 0.95)
 const SHADOW := Color(0, 0, 0, 0.6)
+## Feature 047: the circle the ruler draws, in its own colour.
+const AREA_FILL := Color(0.35, 0.85, 1.0, 0.18)
+const AREA_EDGE := Color(0.35, 0.85, 1.0, 0.8)
 const LINE_FRACTION := 0.06
 const LABEL_FRACTION := 0.32
 ## The arrow head, as a fraction of a cell: long enough to read at a glance.

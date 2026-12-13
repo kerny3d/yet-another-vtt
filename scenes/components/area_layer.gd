@@ -11,6 +11,10 @@ const EDGE := Color(1.0, 0.62, 0.2, 0.95)
 const EDGE_FRACTION := 0.05
 const LABEL_FRACTION := 0.34
 
+## The colours of the shape: orange for the area, the ruler's own for the
+## circle the ruler draws (feature 047).
+var fill := FILL
+var edge := EDGE
 var _cells := {}
 var _label := ""
 var _cell_px := 100.0
@@ -109,14 +113,14 @@ func _draw() -> void:
 	var width := s * EDGE_FRACTION
 	for c in _cells:
 		var cell: Vector2i = c
-		draw_rect(Rect2(Vector2(cell) * s, Vector2(s, s)), FILL)
+		draw_rect(Rect2(Vector2(cell) * s, Vector2(s, s)), fill)
 		var p := Vector2(cell) * s
 		# The outline is every side a cell does not share with another one.
 		if not _cells.has(cell + Vector2i.UP):
-			draw_line(p, p + Vector2(s, 0), EDGE, width)
+			draw_line(p, p + Vector2(s, 0), edge, width)
 		if not _cells.has(cell + Vector2i.DOWN):
-			draw_line(p + Vector2(0, s), p + Vector2(s, s), EDGE, width)
+			draw_line(p + Vector2(0, s), p + Vector2(s, s), edge, width)
 		if not _cells.has(cell + Vector2i.LEFT):
-			draw_line(p, p + Vector2(0, s), EDGE, width)
+			draw_line(p, p + Vector2(0, s), edge, width)
 		if not _cells.has(cell + Vector2i.RIGHT):
-			draw_line(p + Vector2(s, 0), p + Vector2(s, s), EDGE, width)
+			draw_line(p + Vector2(s, 0), p + Vector2(s, s), edge, width)

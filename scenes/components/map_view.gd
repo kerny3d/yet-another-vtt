@@ -134,6 +134,8 @@ var _area_preview := AreaLayer.new()
 var ruler_mode := false
 var _ruler_dragging := false
 var _ruler_layer := RulerLayer.new()
+## Feature 047: the circle of the ruler's length, under the area and the tokens.
+var _ruler_area := AreaLayer.new()
 ## Feature 044: dragging a handle - the area's, or the ruler's tip.
 var _area_grip_dragging := false
 var _area_grip_cell := Vector2i.ZERO
@@ -180,6 +182,10 @@ func _ready() -> void:
 	# Above tokens and fog, below the pings.
 	add_child(_ruler_layer)
 	move_child(_ruler_layer, _ping_layer.get_index())
+	_ruler_area.fill = RulerLayer.AREA_FILL
+	_ruler_area.edge = RulerLayer.AREA_EDGE
+	add_child(_ruler_area)
+	move_child(_ruler_area, _area_preview.get_index())
 	# The area's handle above the ruler: where they meet, it is the one taken.
 	add_child(_area_preview.grip)
 	move_child(_area_preview.grip, _ping_layer.get_index())
@@ -249,13 +255,23 @@ func _refresh_ruler() -> void:
 	if ruler.is_empty() or int(ruler["map_index"]) != _current_map_index \
 			or (_for_players() and not ruler["players_see"]):
 		_ruler_layer.clear()
+		_ruler_area.clear()
 		return
 	var origin: Array = ruler["origin"]
 	var start := Vector2.ZERO
 	for c in origin:
 		start += Vector2(c) + Vector2(0.5, 0.5)
 	start /= origin.size()
-	_ruler_layer.set_line(start, ruler["to"], Session.ruler_metres(), GRID_CELL_UNIT)
+	var metres := Session.ruler_metres()
+	_ruler_layer.set_line(start, ruler["to"], metres, GRID_CELL_UNIT)
+	if metres <= 0.0:
+		_ruler_area.clear()
+	else:
+		_ruler_area.set_cells(AreaOfEffect.cells(origin, metres, Session.diagonal_rule,
+			map_cell_rect(), true), "", GRID_CELL_UNIT)
+
+func ruler_area_layer() -> AreaLayer:
+	return _ruler_area
 
 # --- Area (features 040, 044) ---
 
