@@ -915,5 +915,17 @@ msgstr "%s m · %d caselle"
 msgid "%s m · 1 cell"
 msgstr "%s m · 1 casella"
 
-msgid "Ruler (M): drag from a cell or a token - the area of that size shows too. Esc takes it away"
-msgstr "Righello (M): trascina da una casella o da una pedina - compare anche l'area di quella misura. Esc lo toglie"
+msgid "Ruler (M): drag from a cell or a token. Drag its tip to change it, right click it to remove it"
+msgstr "Righello (M): trascina da una casella o da una pedina. Trascina la punta per cambiarlo, tasto destro per toglierlo"
+
+msgid "%d m (%d cells)"
+msgstr "%d m (%d caselle)"
+
+msgid "Remove the range or area"
+msgstr "Togli gittata o area"
+
+msgid "Range or area of an attack, for master and players. Drag its handle to move it, right click it to remove it"
+msgstr "Gittata o area di un attacco, per master e giocatori. Trascina la maniglia per spostarla, tasto destro per toglierla"
+
+msgid "Click a PC or NPC for its range, or a cell for the area of an attack\nRight click or Esc to cancel"
+msgstr "Clicca un PG o un PNG per la sua gittata, o una casella per l'area di un attacco\nTasto destro o Esc per annullare"

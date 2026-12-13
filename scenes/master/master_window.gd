@@ -187,7 +187,12 @@ var _time_buttons := {}
 
 ## Four buttons in the top bar, one per hour, for the map being edited: a
 ## radio, like the fog mode. The players' screen follows at once.
-# --- Ruler and its area (features 040-042) ---
+# --- Area and ruler (features 040-044) ---
+
+const AREA_MENU_CLEAR := 0
+const ICON_AREA_PREVIEW := preload("res://assets/ui/tabler/circle-dashed.svg")
+var _area_menu: MenuButton = null
+var _area_metres := 0
 
 var _diagonal_option: OptionButton = null
 const ICON_RULER := preload("res://assets/ui/tabler/ruler-2.svg")
@@ -211,6 +216,17 @@ var _diagonal_label: Label = null
 
 func _setup_measuring() -> void:
 	var bar := _mode_group.get_parent()
+	_area_menu = MenuButton.new()
+	_area_menu.name = "AreaMenu"
+	_area_menu.icon = ICON_AREA_PREVIEW
+	_area_menu.flat = true
+	_area_menu.theme_type_variation = &"ToolButton"
+	_area_menu.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	bar.add_child(_area_menu)
+	bar.move_child(_area_menu, _mode_group.get_index() + 1)
+	_fill_area_menu()
+	_area_menu.get_popup().id_pressed.connect(_on_area_menu)
+	Session.area_changed.connect(_fill_area_menu)
 	_ruler_btn = Button.new()
 	_ruler_btn.name = "RulerButton"
 	_ruler_btn.icon = ICON_RULER
@@ -219,13 +235,50 @@ func _setup_measuring() -> void:
 	_ruler_btn.theme_type_variation = &"ToolButton"
 	_ruler_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	bar.add_child(_ruler_btn)
-	bar.move_child(_ruler_btn, _mode_group.get_index() + 1)
+	bar.move_child(_ruler_btn, _area_menu.get_index() + 1)
 	_ruler_btn.toggled.connect(_set_ruler_armed)
 	_ruler_btn.tooltip_text = _ruler_tooltip()
 	_setup_diagonal_option()
 
 func _ruler_tooltip() -> String:
-	return tr("Ruler (M): drag from a cell or a token - the area of that size shows too. Esc takes it away")
+	return tr("Ruler (M): drag from a cell or a token. Drag its tip to change it, right click it to remove it")
+
+func _fill_area_menu() -> void:
+	var menu := _area_menu.get_popup()
+	menu.clear()
+	for metres in AreaOfEffect.SIZES_M:
+		menu.add_item(tr("%d m (%d cells)") % [metres, int(metres / AreaOfEffect.CELL_M)], metres)
+	menu.add_separator()
+	menu.add_item(tr("Remove the range or area"), AREA_MENU_CLEAR)
+	menu.set_item_disabled(menu.get_item_index(AREA_MENU_CLEAR), Session.area.is_empty())
+	_area_menu.tooltip_text = tr("Range or area of an attack, for master and players. Drag its handle to move it, right click it to remove it")
+
+func _on_area_menu(id: int) -> void:
+	if id == AREA_MENU_CLEAR:
+		Session.clear_area()
+		return
+	_area_metres = id
+	_begin_pick(tr("Click a PC or NPC for its range, or a cell for the area of an attack\nRight click or Esc to cancel"),
+		1, _pick_area_origin, null)
+
+## A token under the click gives its range, an empty cell an area centred there.
+func _pick_area_origin(cell: Vector2i) -> bool:
+	var mi := Session.master_map_index
+	var map := Session.current_map()
+	if map == null:
+		return false
+	var enemies := map.enemies.duplicate()
+	enemies.reverse()
+	for enemy in enemies:
+		if Rect2i(enemy.cell, Vector2i(enemy.size, enemy.size)).has_point(cell):
+			Session.set_area_on_enemy(enemy, _area_metres)
+			return true
+	for player in Session.players:
+		if player.positions.get(map.map_id) == cell:
+			Session.set_area_on_player(player, mi, _area_metres)
+			return true
+	Session.set_area_at_cell(mi, cell, _area_metres)
+	return true
 
 ## The group's rule for diagonals, in the Grid panel: it belongs to the project.
 func _setup_diagonal_option() -> void:
@@ -396,6 +449,8 @@ func _setup_dice_preview() -> void:
 func _retranslate() -> void:
 	if _ruler_btn:
 		_ruler_btn.tooltip_text = _ruler_tooltip()
+	if _area_menu:
+		_fill_area_menu()
 	_sync_diagonal_option()
 	_brush_btn.tooltip_text = tr("Brush on the fog\nP covers, E reveals - hold Alt to invert")
 	_area_btn.tooltip_text = tr("Area on the fog\nA covers, R reveals - hold Alt to invert")
@@ -630,6 +685,10 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		return
 	if key.physical_keycode == KEY_ESCAPE and not Session.ruler.is_empty():
 		Session.clear_ruler()
+		accept_event()
+		return
+	if key.physical_keycode == KEY_ESCAPE and not Session.area.is_empty():
+		Session.clear_area()
 		accept_event()
 		return
 	if key.ctrl_pressed or key.alt_pressed or key.meta_pressed or key.shift_pressed:
