@@ -173,16 +173,12 @@ func _ready() -> void:
 	# Feature 040: under the tokens, so the shape never hides who stands in it.
 	add_child(_area_preview)
 	move_child(_area_preview, _token_layer.get_index())
-	Session.area_changed.connect(_refresh_area)
 	# Above tokens and fog, below the pings.
 	add_child(_ruler_layer)
 	move_child(_ruler_layer, _ping_layer.get_index())
 	Session.ruler_changed.connect(_refresh_ruler)
-	Session.area_changed.connect(_refresh_ruler)
-	Session.player_moved.connect(func(_p: PlayerData) -> void: _refresh_area())
-	Session.enemy_moved.connect(func(_e: EnemyData) -> void: _refresh_area())
-	Session.enemy_updated.connect(func(_e: EnemyData) -> void: _refresh_area())
-	Session.map_alignment_changed.connect(func(_i: int) -> void: _refresh_area())
+	Session.diagonal_rule_changed.connect(_refresh_ruler)
+	Session.map_alignment_changed.connect(func(_i: int) -> void: _refresh_ruler())
 	Session.map_time_changed.connect(_on_map_time_changed)
 
 	if fog_render_mode == FogLayer.RenderMode.MASTER:
@@ -220,56 +216,50 @@ func _ready() -> void:
 		if idx >= 0 and idx < Session.maps.size():
 			_current_map_index = idx
 			_load_map(Session.maps[idx])
-	_refresh_area()
 	_refresh_ruler()
 
-# --- Range and area preview (feature 040) ---
-
-func area_layer() -> AreaLayer:
-	return _area_preview
-
-## Shown when it belongs to the map on this view; on the players' screen only
-## if they may see where it starts (not the range of a hidden NPC).
-func _refresh_area() -> void:
-	var area: Dictionary = Session.area
-	if area.is_empty() or int(area["map_index"]) != _current_map_index:
-		_area_preview.clear()
-		return
-	var origin := Session.area_origin()
-	var for_players := fog_render_mode == FogLayer.RenderMode.PLAYER or is_master_preview
-	if for_players and not origin["players_see"]:
-		_area_preview.clear()
-		return
-	var metres := float(area["metres"])
-	var cells := AreaOfEffect.cells(origin["cells"], metres, Session.diagonal_rule,
-		map_cell_rect(), origin["include_origin"])
-	_area_preview.set_cells(cells, "%d m" % int(metres), GRID_CELL_UNIT)
-
-# --- Ruler (feature 041) ---
+# --- Ruler and its area (features 041-042) ---
 
 func ruler_layer() -> RulerLayer:
 	return _ruler_layer
 
+func area_layer() -> AreaLayer:
+	return _area_preview
+
+## The ruler, and the area of its length around where it started - the cell,
+## or the token's range from its edge. Shown on the map it belongs to; to the
+## players only if they can see where it started (not a hidden NPC).
 func _refresh_ruler() -> void:
 	var ruler: Dictionary = Session.ruler
-	if ruler.is_empty() or int(ruler["map_index"]) != _current_map_index:
+	var for_players := fog_render_mode == FogLayer.RenderMode.PLAYER or is_master_preview
+	if ruler.is_empty() or int(ruler["map_index"]) != _current_map_index \
+			or (for_players and not ruler["players_see"]):
 		_ruler_layer.clear()
+		_area_preview.clear()
 		return
-	var from: Vector2i = ruler["from"]
-	var to: Vector2i = ruler["to"]
-	_ruler_layer.set_line(from, to, AreaOfEffect.distance_m(from, to, Session.diagonal_rule), GRID_CELL_UNIT)
+	var origin: Array = ruler["origin"]
+	var metres := Session.ruler_metres()
+	var start := Vector2.ZERO
+	for c in origin:
+		start += Vector2(c) + Vector2(0.5, 0.5)
+	start /= origin.size()
+	_ruler_layer.set_line(start, ruler["to"], metres, GRID_CELL_UNIT)
+	if metres <= 0.0:
+		_area_preview.clear()
+		return
+	_area_preview.set_cells(AreaOfEffect.cells(origin, metres, Session.diagonal_rule,
+		map_cell_rect(), not ruler["from_token"]), "", GRID_CELL_UNIT)
 
 # --- Map loading ---
 
 func _on_map_switched(index: int, map: MapData) -> void:
 	_current_map_index = index
-	_refresh_area()
 	_refresh_ruler()
 	if map == null:
 		_clear_map()
 		return
 	_load_map(map)
-	_refresh_area()
+	_refresh_ruler()
 	if fog_render_mode != FogLayer.RenderMode.MASTER:
 		if _is_combat_map():
 			call_deferred("_render_combat")
@@ -1070,8 +1060,7 @@ func _handle_left_drag(global_pos: Vector2) -> void:
 
 	if _ruler_dragging:
 		var end := _fog_cell_at(local_pos)
-		if Session.ruler.get("to") != end:
-			Session.set_ruler(_current_map_index, Session.ruler.get("from", end), end)
+		Session.move_ruler_end(end)
 		return
 
 	if _frame_dragging:

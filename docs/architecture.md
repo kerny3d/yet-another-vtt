@@ -44,16 +44,16 @@ physical miniatures on it). Godot 4.6, GDScript.
   for the players, on a token too; a single click does nothing (it was the
   ping in 032, too easy to set off by mistake). There is no Ping button any
   more (036): with a fog tool chosen, clicks paint fog.
-- **Range and area previews** (040): Session.area holds one preview - an
-  attack's area centred on a cell, or a token's range from the edge of its
-  footprint, following it. AreaOfEffect computes the cells for the project's
-  diagonal rule (Session.diagonal_rule, saved; every diagonal 3 m by default);
-  each MapView draws them on an AreaLayer under the tokens. Not saved, not
-  dirty; a hidden NPC's range stays on the master's view.
-- **Ruler** (041): a top-bar tool (key M) exclusive with the fog brushes; a
-  drag on the master's map sets Session.ruler (map, from, to cells) live, and
-  each MapView draws it on a RulerLayer above tokens and fog with its length
-  by the diagonal rule. One straight leg, kept until Esc, not saved.
+- **Ruler and its area** (040-042): a top-bar tool (key M) exclusive with the
+  fog brushes. A drag on the master's map sets Session.ruler live: map, from,
+  to, and its origin - the cell, or the footprint of the token it started on
+  (Session.footprint_at). Session.ruler_metres measures from the nearest
+  origin cell by the project's diagonal rule (Session.diagonal_rule, saved;
+  every diagonal 3 m by default). Each MapView draws the line on a RulerLayer
+  above tokens and fog, and the cells within that distance (AreaOfEffect) on
+  an AreaLayer under the tokens - the attack's area, or the token's range.
+  Kept until Esc, not saved; a ruler from a hidden NPC stays on the master's
+  view. The earlier separate Area menu lives on branch alt/area-ruler-separate.
 - **Interface**: code-built dark compact theme, Tabler icons, English source
   texts translated through tr() (locale/it.po, Italian by default).
 - **Feature flags** (scripts/feature_flags.gd): work in progress ships off.
