@@ -18,6 +18,12 @@ asked for one tool. The separate version stays on branch
 - Diagonals as the group plays them (Grid panel, saved with the project):
   every diagonal 3 m by default - the area is a diamond.
 
+## The arrow (043)
+
+The ruler reads as an arrow: a ringed dot where the drag started, a solid
+head on the cell it arrives at - which way it goes is clear at a glance, on
+the players' screen too.
+
 ## Rules
 
 - Not part of the project, not an unsaved change; a new project or removing a

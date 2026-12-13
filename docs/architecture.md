@@ -49,7 +49,8 @@ physical miniatures on it). Godot 4.6, GDScript.
   to, and its origin - the cell, or the footprint of the token it started on
   (Session.footprint_at). Session.ruler_metres measures from the nearest
   origin cell by the project's diagonal rule (Session.diagonal_rule, saved;
-  every diagonal 3 m by default). Each MapView draws the line on a RulerLayer
+  every diagonal 3 m by default). Each MapView draws it as an arrow (ringed
+dot at the start, head at the end; 043) on a RulerLayer
   above tokens and fog, and the cells within that distance (AreaOfEffect) on
   an AreaLayer under the tokens - the attack's area, or the token's range.
   Kept until Esc, not saved; a ruler from a hidden NPC stays on the master's
