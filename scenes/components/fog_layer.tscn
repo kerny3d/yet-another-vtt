@@ -1,6 +1,6 @@
-[gd_scene load_steps=2 format=3]
+[gd_scene format=3 uid="uid://dbxh0u3cb4cwg"]
 
-[ext_resource type="Script" path="res://scenes/components/fog_layer.gd" id="1"]
+[ext_resource type="Script" uid="uid://dtdh5ffqhfk3s" path="res://scenes/components/fog_layer.gd" id="1"]
 
-[node name="FogLayer" type="Node2D"]
+[node name="FogLayer" type="Node2D" unique_id=852702822]
 script = ExtResource("1")

@@ -1,7 +1,9 @@
-[gd_scene load_steps=2 format=3]
+[gd_scene format=3 uid="uid://dqwr2idt3jb4m"]
 
-[ext_resource type="Script" path="res://scenes/components/audio_panel.gd" id="1"]
+[ext_resource type="Script" uid="uid://t1ik3t6frdpw" path="res://scenes/components/audio_panel.gd" id="1"]
 
-[node name="AudioPanel" type="Control"]
+[node name="AudioPanel" type="Control" unique_id=1392935788]
 custom_minimum_size = Vector2(220, 200)
+layout_mode = 3
+anchors_preset = 0
 script = ExtResource("1")

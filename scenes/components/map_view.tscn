@@ -1,21 +1,21 @@
-[gd_scene load_steps=4 format=3]
+[gd_scene format=3 uid="uid://mlu126sh5gtu"]
 
-[ext_resource type="Script" path="res://scenes/components/map_view.gd" id="1"]
-[ext_resource type="PackedScene" path="res://scenes/components/fog_layer.tscn" id="2"]
-[ext_resource type="Script" path="res://scenes/components/grid_overlay.gd" id="3"]
+[ext_resource type="Script" uid="uid://b03ctfiy4d2qq" path="res://scenes/components/map_view.gd" id="1"]
+[ext_resource type="PackedScene" uid="uid://dbxh0u3cb4cwg" path="res://scenes/components/fog_layer.tscn" id="2"]
+[ext_resource type="Script" uid="uid://dsy3qxc7yhnoc" path="res://scenes/components/grid_overlay.gd" id="3"]
 
-[node name="MapView" type="Node2D"]
+[node name="MapView" type="Node2D" unique_id=549942569]
 script = ExtResource("1")
 
-[node name="MapSprite" type="Sprite2D" parent="."]
+[node name="MapSprite" type="Sprite2D" parent="." unique_id=494425130]
 
-[node name="GridOverlay" type="Node2D" parent="."]
+[node name="GridOverlay" type="Node2D" parent="." unique_id=2078873950]
 script = ExtResource("3")
 
-[node name="TokenLayer" type="Node2D" parent="."]
+[node name="TokenLayer" type="Node2D" parent="." unique_id=1519799530]
 
-[node name="FogLayer" parent="." instance=ExtResource("2")]
+[node name="FogLayer" parent="." unique_id=750922701 instance=ExtResource("2")]
 
-[node name="AreaDragOverlay" type="Node2D" parent="."]
+[node name="AreaDragOverlay" type="Node2D" parent="." unique_id=1201011435]
 
-[node name="PingLayer" type="Node2D" parent="."]
+[node name="PingLayer" type="Node2D" parent="." unique_id=396714813]
