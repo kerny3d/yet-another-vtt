@@ -15,8 +15,16 @@ class_name FeatureFlags
 ## progress - the tool works, but its documents cannot be saved yet.
 const MAP_FORGE := "vtt/features/map_forge"
 
+## Choosing how diagonals count (feature 049): the group plays diagonals
+## alternating 1.5 and 3 m, always. The other rules stay in the code, and with
+## this on the Grid panel offers them again and a project keeps its own.
+const DIAGONAL_RULE_CHOICE := "vtt/features/diagonal_rule_choice"
+
 static func is_enabled(flag: String) -> bool:
 	return bool(ProjectSettings.get_setting(flag, false))
 
 static func map_forge() -> bool:
 	return is_enabled(MAP_FORGE)
+
+static func diagonal_rule_choice() -> bool:
+	return is_enabled(DIAGONAL_RULE_CHOICE)

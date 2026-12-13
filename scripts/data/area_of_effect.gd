@@ -11,7 +11,9 @@ const SIZES_M := [3, 6, 9, 12, 15, 18]
 ## - "alternate": diagonal steps alternate 1.5 m and 3 m;
 ## - "uniform": every step is 1.5 m, diagonal or not.
 const RULES := ["diagonal_3", "alternate", "uniform"]
-const DEFAULT_RULE := "diagonal_3"
+## The rule the group plays (feature 049); the others only with the hidden
+## FeatureFlags.DIAGONAL_RULE_CHOICE.
+const DEFAULT_RULE := "alternate"
 
 static func is_rule(rule: String) -> bool:
 	return RULES.has(rule)
