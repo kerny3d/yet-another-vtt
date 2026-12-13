@@ -121,3 +121,11 @@ func test_a_new_project_or_a_removed_map_has_no_ruler() -> void:
 	check(Session.ruler.is_empty(), "togliere la mappa toglie il righello")
 	Session.set_ruler(-1, Vector2i(0, 0), Vector2i(2, 0))
 	check(Session.ruler.is_empty(), "senza mappa non c'e' righello")
+
+func test_the_ruler_is_an_arrow_from_start_to_end() -> void:
+	var head := RulerLayer.arrow_head(Vector2(0, 0), Vector2(300, 0), 40.0)
+	check_eq(head.size(), 3, "la punta e' un triangolo")
+	check_eq(head[0], Vector2(300, 0), "la punta sta sul centro della casella d'arrivo")
+	check(head[1].x < 300 and head[2].x < 300, "e punta verso l'arrivo, non verso la partenza")
+	check(is_equal_approx(head[1].y, -head[2].y), "simmetrica rispetto alla linea")
+	check_eq(RulerLayer.arrow_head(Vector2(5, 5), Vector2(5, 5), 40.0).size(), 0, "righello di lunghezza zero: nessuna punta")
