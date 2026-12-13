@@ -172,6 +172,7 @@ func _ready() -> void:
 	_preview_container.gui_input.connect(_on_preview_gui_input)
 	_setup_center_players()
 	_setup_language_menu()
+	_setup_area_menu()
 	_setup_time_of_day()
 	_retranslate()
 	get_window().grab_focus()
@@ -186,6 +187,91 @@ var _time_buttons := {}
 
 ## Four buttons in the top bar, one per hour, for the map being edited: a
 ## radio, like the fog mode. The players' screen follows at once.
+# --- Range and area previews (feature 040) ---
+
+const AREA_MENU_CLEAR := 0
+const ICON_AREA_PREVIEW := preload("res://assets/ui/tabler/circle-dashed.svg")
+var _area_menu: MenuButton = null
+var _area_metres := 0
+var _diagonal_option: OptionButton = null
+var _diagonal_label: Label = null
+
+func _setup_area_menu() -> void:
+	_area_menu = MenuButton.new()
+	_area_menu.name = "AreaMenu"
+	_area_menu.icon = ICON_AREA_PREVIEW
+	_area_menu.flat = true
+	_area_menu.theme_type_variation = &"ToolButton"
+	_area_menu.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var bar := _mode_group.get_parent()
+	bar.add_child(_area_menu)
+	bar.move_child(_area_menu, _mode_group.get_index() + 1)
+	_fill_area_menu()
+	_area_menu.get_popup().id_pressed.connect(_on_area_menu)
+	Session.area_changed.connect(_fill_area_menu)
+	_setup_diagonal_option()
+
+func _fill_area_menu() -> void:
+	var menu := _area_menu.get_popup()
+	menu.clear()
+	for metres in AreaOfEffect.SIZES_M:
+		menu.add_item(tr("%d m (%d cells)") % [metres, int(metres / AreaOfEffect.CELL_M)], metres)
+	menu.add_separator()
+	menu.add_item(tr("Remove the range or area"), AREA_MENU_CLEAR)
+	menu.set_item_disabled(menu.get_item_index(AREA_MENU_CLEAR), Session.area.is_empty())
+	_area_menu.tooltip_text = tr("Range or area of an attack, for master and players")
+
+func _on_area_menu(id: int) -> void:
+	if id == AREA_MENU_CLEAR:
+		Session.clear_area()
+		return
+	_area_metres = id
+	_begin_pick(tr("Click a PC or NPC for its range, or a cell for the area of an attack\nRight click or Esc to cancel"),
+		1, _pick_area_origin, null)
+
+## A token under the click gives its range, an empty cell an area centred there.
+func _pick_area_origin(cell: Vector2i) -> bool:
+	var mi := Session.master_map_index
+	var map := Session.current_map()
+	if map == null:
+		return false
+	var enemies := map.enemies.duplicate()
+	enemies.reverse()
+	for enemy in enemies:
+		if Rect2i(enemy.cell, Vector2i(enemy.size, enemy.size)).has_point(cell):
+			Session.set_area_on_enemy(enemy, _area_metres)
+			return true
+	for player in Session.players:
+		if player.positions.get(map.map_id) == cell:
+			Session.set_area_on_player(player, mi, _area_metres)
+			return true
+	Session.set_area_at_cell(mi, cell, _area_metres)
+	return true
+
+## The group's rule for diagonals, in the Grid panel: it belongs to the project.
+func _setup_diagonal_option() -> void:
+	var grid := _map_type_option.get_parent()
+	_diagonal_label = Label.new()
+	grid.add_child(_diagonal_label)
+	_diagonal_option = OptionButton.new()
+	_diagonal_option.name = "DiagonalOption"
+	grid.add_child(_diagonal_option)
+	for rule in AreaOfEffect.RULES:
+		_diagonal_option.add_item(AreaOfEffect.rule_label(rule))
+	_diagonal_option.item_selected.connect(func(index: int) -> void:
+		Session.set_diagonal_rule(AreaOfEffect.RULES[index]))
+	Session.area_changed.connect(_sync_diagonal_option)
+	Session.project_loaded.connect(_sync_diagonal_option)
+	_sync_diagonal_option()
+
+func _sync_diagonal_option() -> void:
+	if _diagonal_option == null:
+		return
+	_diagonal_label.text = tr("Diagonals:")
+	for i in AreaOfEffect.RULES.size():
+		_diagonal_option.set_item_text(i, AreaOfEffect.rule_label(AreaOfEffect.RULES[i]))
+	_diagonal_option.select(AreaOfEffect.RULES.find(Session.diagonal_rule))
+
 func _setup_time_of_day() -> void:
 	var group := PanelContainer.new()
 	group.name = "TimeGroup"
@@ -329,6 +415,9 @@ func _setup_dice_preview() -> void:
 	_preview_aspect.add_child(overlay)
 
 func _retranslate() -> void:
+	if _area_menu:
+		_fill_area_menu()
+	_sync_diagonal_option()
 	_brush_btn.tooltip_text = tr("Brush on the fog\nP covers, E reveals - hold Alt to invert")
 	_area_btn.tooltip_text = tr("Area on the fog\nA covers, R reveals - hold Alt to invert")
 	for hour in _time_buttons:
@@ -556,6 +645,10 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		return
 	if key.physical_keycode == KEY_ESCAPE and _master_map_view.is_placing():
 		_master_map_view.cancel_placement()
+		accept_event()
+		return
+	if key.physical_keycode == KEY_ESCAPE and not Session.area.is_empty():
+		Session.clear_area()
 		accept_event()
 		return
 	if key.ctrl_pressed or key.alt_pressed or key.meta_pressed or key.shift_pressed:
@@ -1472,15 +1565,21 @@ var _placement_hint: PanelContainer = null
 var _placement_label: Label = null
 
 func _begin_placing(who: String, size: int, on_cell: Callable, btn: Button) -> void:
+	_begin_pick(tr("Click a cell of the map to place %s\nRight click or Esc to cancel") % who, size, on_cell, btn)
+
+## Wait for a click on the master's map: cross cursor, a note on the map, and
+## `btn` (if any) lit until the click comes or the master gives up.
+func _begin_pick(hint: String, size: int, on_cell: Callable, btn: Button) -> void:
 	if Session.current_map() == null:
-		btn.set_pressed_no_signal(false)
+		if btn:
+			btn.set_pressed_no_signal(false)
 		return
 	if _placing_button != null and is_instance_valid(_placing_button) and _placing_button != btn:
 		_placing_button.set_pressed_no_signal(false)
 	_placing_button = btn
 	_master_map_view.begin_placement(size, on_cell)
 	_map_container.mouse_default_cursor_shape = Control.CURSOR_CROSS
-	_show_placement_hint(tr("Click a cell of the map to place %s\nRight click or Esc to cancel") % who)
+	_show_placement_hint(hint)
 
 func _on_placement_finished(_done: bool) -> void:
 	if _placing_button != null and is_instance_valid(_placing_button):

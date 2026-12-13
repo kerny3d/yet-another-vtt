@@ -44,6 +44,12 @@ physical miniatures on it). Godot 4.6, GDScript.
   for the players, on a token too; a single click does nothing (it was the
   ping in 032, too easy to set off by mistake). There is no Ping button any
   more (036): with a fog tool chosen, clicks paint fog.
+- **Range and area previews** (040): Session.area holds one preview - an
+  attack's area centred on a cell, or a token's range from the edge of its
+  footprint, following it. AreaOfEffect computes the cells for the project's
+  diagonal rule (Session.diagonal_rule, saved; every diagonal 3 m by default);
+  each MapView draws them on an AreaLayer under the tokens. Not saved, not
+  dirty; a hidden NPC's range stays on the master's view.
 - **Interface**: code-built dark compact theme, Tabler icons, English source
   texts translated through tr() (locale/it.po, Italian by default).
 - **Feature flags** (scripts/feature_flags.gd): work in progress ships off.

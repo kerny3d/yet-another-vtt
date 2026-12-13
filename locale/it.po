@@ -896,3 +896,27 @@ msgstr "Colore e icona: clicca per cambiarli"
 
 msgid "Attitude"
 msgstr "Atteggiamento"
+
+msgid "%d m (%d cells)"
+msgstr "%d m (%d caselle)"
+
+msgid "Remove the range or area"
+msgstr "Togli gittata o area"
+
+msgid "Range or area of an attack, for master and players"
+msgstr "Gittata o area di un attacco, per master e giocatori"
+
+msgid "Click a PC or NPC for its range, or a cell for the area of an attack\nRight click or Esc to cancel"
+msgstr "Clicca un PG o un PNG per la sua gittata, o una casella per l'area di un attacco\nTasto destro o Esc per annullare"
+
+msgid "Diagonals:"
+msgstr "Diagonali:"
+
+msgid "Every diagonal 3 m"
+msgstr "Ogni diagonale 3 m"
+
+msgid "Diagonals alternate 1.5 m and 3 m"
+msgstr "Diagonali alternate 1,5 m e 3 m"
+
+msgid "Every step 1.5 m, diagonals too"
+msgstr "Ogni passo 1,5 m, anche in diagonale"

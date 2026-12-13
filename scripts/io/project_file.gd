@@ -57,6 +57,7 @@ static func _write_archive(path: String, session: Node) -> String:
 		"version": VERSION,
 		"player_map_index": session.player_map_index,
 		"master_map_index": session.master_map_index,
+		"diagonal_rule": session.diagonal_rule,
 		"player_view": {
 			"zoom": session.player_zoom_factor,
 			"center": [session.player_view_center.x, session.player_view_center.y],
@@ -192,6 +193,9 @@ static func load_file(path: String, session: Node) -> String:
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(TMP_DIR))
 
 	session.new_project()
+	# Feature 040; files from before it count diagonals the default way.
+	var rule := str(data.get("diagonal_rule", AreaOfEffect.DEFAULT_RULE))
+	session.diagonal_rule = rule if AreaOfEffect.is_rule(rule) else AreaOfEffect.DEFAULT_RULE
 
 	# --- Maps ---
 	for map_data in data.get("maps", []):
