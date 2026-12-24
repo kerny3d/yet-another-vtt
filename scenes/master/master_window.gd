@@ -385,7 +385,8 @@ func _sync_time_buttons() -> void:
 func _setup_autosave() -> void:
 	_autosave_timer = Timer.new()
 	_autosave_timer.wait_time = SessionPrefs.AUTOSAVE_SECONDS
-	_autosave_timer.timeout.connect(_autosave)
+	_autosave_timer.timeout.connect(Session.autosave)
+	Session.autosave_finished.connect(_on_autosave_finished)
 	add_child(_autosave_timer)
 	_set_autosave(SessionPrefs.autosave())
 	# Whatever was last opened or saved is what opens next time.
@@ -404,8 +405,7 @@ func _set_autosave(on: bool) -> void:
 	else:
 		_autosave_timer.stop()
 
-func _autosave() -> void:
-	var err := Session.autosave()
+func _on_autosave_finished(err: String) -> void:
 	if err == "":
 		_autosave_failed = false
 	elif not _autosave_failed:
@@ -2138,6 +2138,8 @@ func _do_save(path: String) -> void:
 		_show_error(tr("Save failed: the previous file was not touched.\n\n%s") % err)
 
 func _confirm_discard_changes(on_confirmed: Callable) -> void:
+	# What is being saved right now is not unsaved.
+	Session.finish_autosave()
 	if not Session.is_dirty:
 		on_confirmed.call()
 		return

@@ -96,7 +96,7 @@ func test_automatic_saves_wait_when_assets_are_missing() -> void:
 	check_eq(Session.keep_framing(), "", "chiudere non e' un errore")
 	check_eq(FileAccess.get_md5(path), md5, "chiudendo il file resta com'era")
 	Session.mark_dirty()
-	check_eq(Session.autosave(), "", "l'auto-save aspetta")
+	check(not Session.autosave(), "l'auto-save aspetta")
 	check_eq(FileAccess.get_md5(path), md5, "l'auto-save non tocca il file")
 	check(Session.is_dirty, "le modifiche restano da salvare")
 	# Saving by hand is the master's decision: from there on all is normal.
@@ -105,6 +105,7 @@ func test_automatic_saves_wait_when_assets_are_missing() -> void:
 	Session.maps[0].name = "Wood"
 	Session.mark_dirty()
 	Session.autosave()
+	Session.finish_autosave()
 	check_eq(load_detached(path).maps[0].name, "Wood", "l'auto-save riprende")
 
 func test_the_warning_names_the_file_and_what_is_missing() -> void:
