@@ -521,7 +521,13 @@ func _on_player_moved(player: PlayerData) -> void:
 	var map_id := Session.maps[_current_map_index].map_id
 	for child in _token_layer.get_children():
 		var t := child as TokenNode
-		if t and t.data == player:
+		if t and t.data == player and not t.is_queued_for_deletion():
+			# Its placement here was undone (feature 052).
+			if not player.positions.has(map_id):
+				if _dragging_token == t:
+					_dragging_token = null
+				t.queue_free()
+				return
 			t.setup(player, int(GRID_CELL_UNIT), _show_token_initials())
 			if player.positions.has(map_id):
 				t.move_to_cell(player.positions[map_id], int(GRID_CELL_UNIT))
@@ -646,7 +652,7 @@ static func _any_cell_revealed(fog: FogData, cell: Vector2i, cells: int) -> bool
 func _enemy_token(enemy: EnemyData) -> TokenNode:
 	for child in _token_layer.get_children():
 		var t := child as TokenNode
-		if t and t.is_enemy() and t.enemy == enemy:
+		if t and t.is_enemy() and t.enemy == enemy and not t.is_queued_for_deletion():
 			return t
 	return null
 
@@ -1105,6 +1111,9 @@ func _handle_left_press(global_pos: Vector2, double_click := false) -> void:
 		return
 
 	_stroke_tool = FogToolModel.inverted(active_fog_tool) if Input.is_key_pressed(KEY_ALT) else active_fog_tool
+	# Feature 052: a stroke is one step to undo, however many cells it covers.
+	if _stroke_tool in [FogTool.PAINT_SINGLE, FogTool.ERASE_SINGLE]:
+		Session.history.begin("fog", "", _current_map())
 	match _stroke_tool:
 		FogTool.PAINT_AREA, FogTool.ERASE_AREA:
 			if _map_size_px != Vector2.ZERO:
@@ -1195,6 +1204,7 @@ func _handle_left_drag(global_pos: Vector2) -> void:
 		_click_pending = false
 
 func _handle_left_release() -> void:
+	Session.history.end()
 	if _area_grip_dragging:
 		_area_grip_dragging = false
 		return
