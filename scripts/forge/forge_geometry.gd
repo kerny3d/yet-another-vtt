@@ -125,6 +125,18 @@ static func feather_strip(ring: PackedVector2Array, width: float) -> Dictionary:
 		indices.append_array([a, a + 1, c + 1, a, c + 1, c])
 	return {"points": points, "colors": colors, "indices": indices}
 
+## A feather strip as a mesh.
+static func strip_mesh(strip: Dictionary) -> ArrayMesh:
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = strip["points"]
+	arrays[Mesh.ARRAY_COLOR] = strip["colors"]
+	arrays[Mesh.ARRAY_INDEX] = strip["indices"]
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays, [], {},
+		Mesh.ARRAY_FLAG_USE_2D_VERTICES)
+	return mesh
+
 ## One scattered stamp: where it goes and how big it is.
 class Placement:
 	var position: Vector2

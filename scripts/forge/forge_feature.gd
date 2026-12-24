@@ -13,7 +13,8 @@ class_name ForgeFeature
 ## handle moves the shape without ever freezing the natural edge into the data.
 
 ## "area" (a closed region filled with terrain), "path" (a stroke: river, road)
-## or "light" (a fire placed on one point, feature 031).
+## "light" (a fire placed on one point, feature 031) or "building" (four corners
+## of a rectangle, feature 056: see ForgeBuilding).
 var mode: String = "area"
 ## Which terrain or stroke type, keyed into ForgePalette.
 var key: String = ""
@@ -32,8 +33,9 @@ var density: float = 1.0
 var name: String = ""
 ## Hidden elements stay in the drawing but are neither drawn nor exported.
 var visible: bool = true
-## Which way a light faces, in degrees clockwise (feature 031): a wall torch at
-## 0 hangs on a wall to its north. Always a multiple of 45.
+## Which way a light or a building faces, in degrees clockwise (feature 031): a
+## wall torch at 0 hangs on a wall to its north. A light turns in steps of 45, a
+## building in steps of 15.
 var angle: int = 0
 
 static func make(p_mode: String, p_key: String, p_anchors: PackedVector2Array,
@@ -56,6 +58,7 @@ func remove_anchor(index: int) -> void:
 func min_anchors() -> int:
 	match mode:
 		"area": return 3
+		"building": return 4
 		"light": return 1
 	return 2
 
@@ -80,7 +83,7 @@ func contains(point: Vector2, path_width: float) -> bool:
 	if mode == "light":
 		return not anchors.is_empty() and anchors[0].distance_to(point) <= LIGHT_PICK
 	var shape := outline()
-	if mode == "area":
+	if mode == "area" or mode == "building":
 		return shape.size() >= 3 and Geometry2D.is_point_in_polygon(point, shape)
 	for i in range(shape.size() - 1):
 		if Geometry2D.get_closest_point_to_segment(point, shape[i], shape[i + 1])\
@@ -99,7 +102,7 @@ func anchor_at(point: Vector2, radius: float) -> int:
 ## insert at, or -1 when the point is not near the outline.
 func edge_insert_index(point: Vector2, radius: float) -> int:
 	var n := anchors.size()
-	if n < 2 or mode == "light":
+	if n < 2 or mode == "light" or mode == "building":
 		return -1
 	var best := -1
 	var best_distance := radius

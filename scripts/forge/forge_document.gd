@@ -41,7 +41,7 @@ func to_dict() -> Dictionary:
 			anchors.append([p.x, p.y])
 		var entry := {"mode": f.mode, "key": f.key, "seed": f.seed, "density": f.density,
 			"name": f.name, "visible": f.visible, "anchors": anchors}
-		if f.mode == "light":
+		if f.mode == "light" or f.mode == "building":
 			entry["angle"] = f.angle
 		list.append(entry)
 	return {
@@ -73,6 +73,8 @@ static func from_dict(data: Dictionary) -> ForgeDocument:
 		f.density = float(entry.get("density", 1.0))
 		f.visible = bool(entry.get("visible", true))
 		f.angle = posmod(int(entry.get("angle", 0)), 360)
+		if f.mode == "building" and anchors.size() != 4:
+			continue
 		if anchors.size() >= f.min_anchors():
 			# Drawings older than names (feature 027) get the default ones.
 			f.name = str(entry.get("name", ""))
@@ -84,7 +86,8 @@ static func from_dict(data: Dictionary) -> ForgeDocument:
 ## The translated name of a terrain or stroke type: "Forest", "River".
 static func type_label(key: String) -> String:
 	var entry: Dictionary = ForgePalette.regions().get(key,
-		ForgePalette.paths().get(key, ForgePalette.lights().get(key, {})))
+		ForgePalette.paths().get(key, ForgePalette.lights().get(key,
+			ForgePalette.buildings().get(key, {}))))
 	return TranslationServer.translate(str(entry.get("label", key)))
 
 ## The default name for a new element of type `key`: its label and the first

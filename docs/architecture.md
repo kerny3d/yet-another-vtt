@@ -135,6 +135,13 @@ move_element...) used by both the widgets and the tests, and is undoable
   terrain, each with its shadow away from the sun. Props are baked offline from
   the style's light (tools/style/bake_props.gd, ForgeProps), never rotated.
   Areas drawn later clear the props under them; props keep off strokes.
+- **Buildings** (056): "building" elements, four corners of a rectangle on the
+  grid plus an angle (ForgeBuilding: all the geometry of moving, resizing and
+  turning). ForgeRoofs draws them over the props: one shader paints the roof in
+  its own frame, with the sun turned into it, and the shadow is the hull of
+  footprint, eaves and ridge. Gable or hipped, chimney and wear come from the
+  seed; colours and weather (snow, moss) from the style. Props keep off them
+  whatever the list order. Roofs only: interiors belong to the dungeons.
 - Colour grade.
 - **Fires** (031): campfires and wall torches are "light" elements, one point
   each (a torch also has a direction). The image holds only their baked prop;
@@ -163,9 +170,14 @@ In order; each step builds on the previous one.
    baked textures (ForgeTextures, tools/style/bake_terrain.gd); seasonal props
    come from the same generators (autumn leaves, snow settling on what faces
    up, dead trees, dry scrub).
-3. **Dungeons**: tools for rooms, corridors, walls, doors; walls as high relief
+3. **Villages and cities**: ~~buildings~~ (056, done); then grounds and
+   boundaries (cobbles, beaten earth, fields, fences, hedges, walls); single
+   objects (well, stalls, carts); a generator that lines houses along the roads
+   drawn, as ordinary editable elements. A map is at most 50 x 50 cells (75 m):
+   a village's heart or a city quarter.
+4. **Dungeons**: tools for rooms, corridors, walls, doors; walls as high relief
    (their shadows come for free); a dungeon style.
-4. **World → environments → dungeons**: a large-scale world map (height,
+5. **World → environments → dungeons**: a large-scale world map (height,
    climate, biomes, rivers, places); an environment is a window on the world
    generated as an ordinary ForgeDocument (still editable); a dungeon is entered
    from a point of an environment. Everything deterministic from seeds, so only
