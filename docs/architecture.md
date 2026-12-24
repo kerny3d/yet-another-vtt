@@ -142,6 +142,14 @@ move_element...) used by both the widgets and the tests, and is undoable
   footprint, eaves and ridge. Gable or hipped, chimney and wear come from the
   seed; colours and weather (snow, moss) from the style. Props keep off them
   whatever the list order. Roofs only: interiors belong to the dungeons.
+- **Boundaries** (057): "wall" elements, a chain of straight stretches
+  (ForgeWall). Where a road, street or trail crosses one, ForgeWall.pieces()
+  leaves an opening, as bridges appear over rivers; town walls get a tower at
+  each point and beside each gate. Drawn before the buildings, in the same
+  layer, and all standing things share one shadow group.
+- Grounds people make (057: cobbles, beaten earth, fields, streets) are ordinary
+  terrains; a field also has an angle, the way its rows run. The palette shows
+  only what the current tool draws.
 - Colour grade.
 - **Fires** (031): campfires and wall torches are "light" elements, one point
   each (a torch also has a direction). The image holds only their baked prop;
@@ -170,8 +178,8 @@ In order; each step builds on the previous one.
    baked textures (ForgeTextures, tools/style/bake_terrain.gd); seasonal props
    come from the same generators (autumn leaves, snow settling on what faces
    up, dead trees, dry scrub).
-3. **Villages and cities**: ~~buildings~~ (056, done); then grounds and
-   boundaries (cobbles, beaten earth, fields, fences, hedges, walls); single
+3. **Villages and cities**: ~~buildings~~ (056, done); ~~grounds and
+   boundaries~~ (057, done); then single
    objects (well, stalls, carts); a generator that lines houses along the roads
    drawn, as ordinary editable elements. A map is at most 50 x 50 cells (75 m):
    a village's heart or a city quarter.

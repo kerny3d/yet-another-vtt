@@ -16,6 +16,8 @@ uniform sampler2D normal_tex : filter_linear_mipmap, repeat_enable;
 uniform sampler2D variation_tex : source_color, filter_linear_mipmap, repeat_enable;
 uniform sampler2D noise_tex : filter_linear, repeat_enable;
 uniform float tex_scale = 600.0;
+// The way the texture lies: (cos, sin) of its turn, for the rows of a field.
+uniform vec2 lay = vec2(1.0, 0.0);
 uniform vec4 tint : source_color = vec4(1.0);
 // Below 1, the photo's own colour gives way to grey before the tint: how a
 // saturated photo is pulled into the style's palette.
@@ -51,7 +53,7 @@ float edge_noise(vec2 p) {
 }
 
 void fragment() {
-	vec2 uv = world / tex_scale;
+	vec2 uv = vec2(dot(world, lay), dot(world, vec2(-lay.y, lay.x))) / tex_scale;
 	vec3 col = texture(albedo_tex, uv).rgb;
 	if (variation_amount > 0.0) {
 		float patch = smoothstep(0.38, 0.62, texture(noise_tex, world / variation_patch + vec2(0.5, 0.2)).r);
@@ -61,6 +63,7 @@ void fragment() {
 	// OpenGL normal maps point green up the image; the map's y runs down.
 	vec3 n = texture(normal_tex, uv).rgb * 2.0 - 1.0;
 	n.y = -n.y;
+	n.xy = vec2(n.x * lay.x - n.y * lay.y, n.x * lay.y + n.y * lay.x);
 	n = normalize(n);
 	// 1.0 on flat ground, brighter facing the sun, darker away from it.
 	float lit = clamp(dot(n, light_dir) / light_dir.z, 0.0, 2.0);

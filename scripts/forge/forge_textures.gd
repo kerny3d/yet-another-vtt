@@ -64,6 +64,64 @@ static func bake_cracked(size: int) -> Array[Image]:
 			albedo.set_pixel(x, y, clay.lerp(Color(0.26, 0.2, 0.15), crack * 0.85))
 	return [albedo, _normal_map(height, size, 1.0)]
 
+## Cobbles: rounded stones packed close, no two of one grey, earth and a little
+## moss in the joints. Returns [albedo, normal].
+static func bake_cobbles(size: int) -> Array[Image]:
+	var cells := 17
+	var warp_x := _noise(size, 31, 9.0, 2)
+	var warp_y := _noise(size, 32, 9.0, 2)
+	var grain := _noise(size, 33, 80.0, 2)
+	var worn := _noise(size, 34, 3.0, 3)
+	var height := PackedFloat32Array()
+	height.resize(size * size)
+	var albedo := Image.create(size, size, false, Image.FORMAT_RGB8)
+	for y in size:
+		for x in size:
+			var i := y * size + x
+			var q := Vector2(x, y) / size + Vector2(warp_x[i] - 0.5, warp_y[i] - 0.5) * 0.02
+			var stone := _worley_tiled(q * cells, cells, 8)
+			var body := smoothstep(0.05, 0.42, stone.y - stone.x)
+			height[i] = body * 11.0 + grain[i] * 1.6 + stone.z * 1.5
+			var tone := 0.5 + stone.z * 0.2
+			var col := Color(tone * 1.02, tone * 0.99, tone * 0.93)
+			col = col.lerp(Color(0.52, 0.45, 0.37), smoothstep(0.7, 1.0, fmod(stone.z * 7.0, 1.0)) * 0.5)
+			col = col * (0.86 + grain[i] * 0.22) * (0.9 + worn[i] * 0.2)
+			var joint := Color(0.27, 0.24, 0.18).lerp(Color(0.25, 0.29, 0.14), smoothstep(0.5, 0.8, worn[i]))
+			albedo.set_pixel(x, y, joint.lerp(col, smoothstep(0.03, 0.16, stone.y - stone.x)))
+	return [albedo, _normal_map(height, size, 0.75)]
+
+## A ploughed field: furrows along x, clods, a line of sprouts on each ridge.
+static func bake_field(size: int) -> Array[Image]:
+	return _rows(size, 16, 41, 7.0, func(crest: float, clod: float, fine: float, _patch: float) -> Color:
+		var soil := Color(0.27, 0.19, 0.12).lerp(Color(0.5, 0.37, 0.25), crest * 0.7 + clod * 0.3) * (0.8 + fine * 0.4)
+		var sprout := smoothstep(0.82, 0.95, crest) * smoothstep(0.52, 0.62, clod)
+		return soil.lerp(Color(0.33, 0.44, 0.16), sprout * 0.85))
+
+## Ripe wheat, in rows close enough to nearly hide the ground.
+static func bake_wheat(size: int) -> Array[Image]:
+	return _rows(size, 26, 51, 5.0, func(crest: float, clod: float, fine: float, patch: float) -> Color:
+		var ear := Color(0.62, 0.48, 0.2).lerp(Color(0.88, 0.73, 0.4), fine) * (0.82 + patch * 0.3)
+		return Color(0.34, 0.26, 0.12).lerp(ear, smoothstep(0.12, 0.5, crest + (clod - 0.5) * 0.5)))
+
+## Rows along x: `paint` gives the colour from the row's crest (0 in the furrow,
+## 1 on the ridge), coarse and fine noise, and a broad patchiness.
+static func _rows(size: int, count: int, seed: int, deep: float, paint: Callable) -> Array[Image]:
+	var sway := _noise(size, seed, 4.0, 2)
+	var clod := _noise(size, seed + 1, 45.0, 2)
+	var fine := _noise(size, seed + 2, 150.0, 1)
+	var patch := _noise(size, seed + 3, 3.0, 2)
+	var height := PackedFloat32Array()
+	height.resize(size * size)
+	var albedo := Image.create(size, size, false, Image.FORMAT_RGB8)
+	for y in size:
+		for x in size:
+			var i := y * size + x
+			var row := float(y) / size * count + (sway[i] - 0.5) * 0.28 + (clod[i] - 0.5) * 0.12
+			var crest := 0.5 - 0.5 * cos(row * TAU)
+			height[i] = crest * deep + clod[i] * deep * 0.5 + fine[i] * 2.5
+			albedo.set_pixel(x, y, paint.call(crest, clod[i], fine[i], patch[i]))
+	return [albedo, _normal_map(height, size, 1.0)]
+
 # --- Helpers -------------------------------------------------------------------
 
 ## Tileable noise in 0..1, `frequency` features per tile.

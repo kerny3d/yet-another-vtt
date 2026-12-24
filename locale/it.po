@@ -998,3 +998,42 @@ msgstr "Trascina l'edificio: spostalo · Un angolo: ridimensionalo · Maniglia t
 
 msgid "Drag from corner to corner to put up a building · Choose the roof in the palette · Alt: ignore the grid"
 msgstr "Trascina da un angolo all'altro per costruire un edificio · Scegli il tetto nella tavolozza · Alt: ignora la griglia"
+
+msgid "Cobbles"
+msgstr "Selciato"
+
+msgid "Beaten earth"
+msgstr "Terra battuta"
+
+msgid "Ploughed field"
+msgstr "Campo arato"
+
+msgid "Wheat"
+msgstr "Grano"
+
+msgid "Cobbled street"
+msgstr "Strada lastricata"
+
+msgid "Fence"
+msgstr "Staccionata"
+
+msgid "Hedge"
+msgstr "Siepe"
+
+msgid "Palisade"
+msgstr "Palizzata"
+
+msgid "Town wall"
+msgstr "Mura"
+
+msgid "A boundary needs at least 2 points."
+msgstr "Un confine ha bisogno di almeno 2 punti."
+
+msgid "Which way its rows run"
+msgstr "Verso dove corrono i filari"
+
+msgid "Click the points · Enter or right button: finish · Click the first point: close it · A road through it opens a gate · Alt: ignore the grid"
+msgstr "Clicca i punti · Invio o tasto destro: concludi · Clic sul primo punto: chiudi · Una strada che lo attraversa apre un varco · Alt: ignora la griglia"
+
+msgid "Boundary: click the points of a fence, hedge, palisade or town wall (W)"
+msgstr "Confine: clicca i punti di staccionata, siepe, palizzata o mura (W)"

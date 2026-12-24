@@ -53,9 +53,10 @@ const ICON_REROLL := preload("res://assets/ui/tabler/dice-5.svg")
 const ICON_GRID := preload("res://assets/ui/tabler/grid-dots.svg")
 const ICON_PLACE := preload("res://assets/ui/forge/flame.svg")
 
+const ICON_WALL := preload("res://assets/ui/forge/wall.svg")
 const ICON_BUILD := preload("res://assets/ui/forge/home.svg")
 
-const TOOLS := ["select", "brush", "polygon", "stroke", "build", "place"]
+const TOOLS := ["select", "brush", "polygon", "stroke", "build", "wall", "place"]
 
 @onready var _holder: Control = %CanvasHolder
 @onready var _canvas_container: SubViewportContainer = %CanvasContainer
@@ -68,6 +69,7 @@ const TOOLS := ["select", "brush", "polygon", "stroke", "build", "place"]
 	"polygon": $VBox/TopBar/ToolGroup/Tools/PolygonTool,
 	"stroke": $VBox/TopBar/ToolGroup/Tools/StrokeTool,
 	"build": $VBox/TopBar/ToolGroup/Tools/BuildTool,
+	"wall": $VBox/TopBar/ToolGroup/Tools/WallTool,
 	"place": $VBox/TopBar/ToolGroup/Tools/PlaceTool,
 }
 @onready var _palette: HBoxContainer = $VBox/TopBar/PaletteGroup/Palette
@@ -132,6 +134,8 @@ var _light_key := "campfire"
 ## The roof the building tool draws (feature 056), and the corner the drag that
 ## draws one started from.
 var _roof_key := "thatch"
+## The boundary the wall tool draws (feature 057).
+var _wall_key := "fence"
 var _building_from := Vector2.INF
 ## The selected building under the mouse: "" when it is still, or "move",
 ## "resize" (by the corner _drag_anchor) or "turn". It starts from the corners
@@ -190,6 +194,8 @@ var _relief_smooth: SubViewport = null
 ## crown in half. Added to the board last.
 var _props_layer: Node2D = null
 var _swatches := {}
+## The tool the palette is showing the swatches of.
+var _palette_tool := ""
 
 var _noise := FastNoiseLite.new()
 var _rng := RandomNumberGenerator.new()
@@ -293,7 +299,7 @@ func _show_map_corner() -> void:
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_TRANSLATION_CHANGED and _save_btn != null:
 		_retranslate_save_button()
-		_build_palette()
+		_build_palette(true)
 		_refresh_list()
 		_refresh_properties()
 		_refresh_hint()
@@ -373,6 +379,7 @@ func set_tool(tool_name: String) -> void:
 	for key in _tool_buttons:
 		(_tool_buttons[key] as Button).set_pressed_no_signal(key == _tool)
 	_size_spin.editable = _tool == "brush"
+	_build_palette()
 	_refresh_hint()
 	_overlay.queue_redraw()
 
@@ -391,6 +398,9 @@ func set_terrain(key: String) -> void:
 	elif ForgePalette.lights().has(key):
 		_light_key = key
 		set_tool("place")
+	elif ForgePalette.walls().has(key):
+		_wall_key = key
+		set_tool("wall")
 	elif ForgePalette.buildings().has(key):
 		_roof_key = key
 		set_tool("build")
@@ -480,8 +490,11 @@ func _set_corners(house: ForgeFeature, corners: PackedVector2Array, angle: int) 
 func lighting() -> LightLayer:
 	return _lighting
 
-## A corner of the polygon in progress.
-func add_corner(point: Vector2) -> void:
+## A corner of the polygon or the boundary in progress. A boundary's sits on
+## half cells unless `snap` is off.
+func add_corner(point: Vector2, snap := true) -> void:
+	if _tool == "wall" and snap:
+		point = ForgeWall.snapped_point(point)
 	_draft.append(point)
 	_refresh_hint()
 	_overlay.queue_redraw()
@@ -595,6 +608,7 @@ static func _types_for(feature: ForgeFeature) -> Dictionary:
 		"area": return ForgePalette.regions()
 		"light": return ForgePalette.lights()
 		"building": return ForgePalette.buildings()
+		"wall": return ForgePalette.walls()
 	return ForgePalette.paths()
 
 ## Turn a light (feature 031) in 45-degree steps, or a building (feature 056) in
@@ -606,7 +620,18 @@ func set_element_angle(index: int, degrees: int) -> void:
 		var corners := house.anchors if turn == house.angle else ForgeBuilding.turned(house.anchors, turn)
 		_set_corners(house, corners, turn)
 		return
-	if index < 0 or index >= _features.size() or _features[index].mode != "light":
+	if index < 0 or index >= _features.size():
+		return
+	if _has_rows(_features[index]):
+		var rows := ForgeBuilding.nearest_step(degrees)
+		if rows == _features[index].angle:
+			_refresh_properties()
+			return
+		_remember()
+		_features[index].angle = rows
+		_changed()
+		return
+	if _features[index].mode != "light":
 		return
 	var angle := posmod(int(round(degrees / 45.0)) * 45, 360)
 	if _features[index].angle == angle:
@@ -615,6 +640,10 @@ func set_element_angle(index: int, degrees: int) -> void:
 	_remember()
 	_features[index].angle = angle
 	_changed()
+
+## Whether an element is an area with rows, that can be laid either way.
+func _has_rows(feature: ForgeFeature) -> bool:
+	return feature.mode == "area" and bool(ForgePalette.regions().get(feature.key, {}).get("turns", false))
 
 func set_element_density(index: int, density: float) -> void:
 	if index < 0 or index >= _features.size() or is_equal_approx(_features[index].density, density):
@@ -670,7 +699,7 @@ func _apply_biome(name: String) -> void:
 		for param in _style.grade:
 			grade_mat.set_shader_parameter(param, float(_style.grade[param]))
 	if _palette != null:
-		_build_palette()
+		_build_palette(true)
 
 func grid_visible() -> bool:
 	return _grid_on
@@ -762,6 +791,9 @@ func _confirm_painting() -> void:
 func _confirm_polygon() -> void:
 	var corners := _draft
 	_draft = PackedVector2Array()
+	if _tool == "wall":
+		_confirm_wall(corners)
+		return
 	if corners.size() < 3:
 		_refresh_hint()
 		_hint.text = tr("A polygon needs at least 3 corners.")
@@ -769,6 +801,19 @@ func _confirm_polygon() -> void:
 		return
 	_remember()
 	_add_area(corners, _area_key)
+	_selected_index = _features.size() - 1
+	_changed()
+
+func _confirm_wall(corners: PackedVector2Array) -> void:
+	if corners.size() < 2:
+		_refresh_hint()
+		_hint.text = tr("A boundary needs at least 2 points.")
+		_overlay.queue_redraw()
+		return
+	_remember()
+	var feature := ForgeFeature.make("wall", _wall_key, corners, randi_range(1, 99999))
+	feature.name = _free_name(_wall_key)
+	_features.append(feature)
 	_selected_index = _features.size() - 1
 	_changed()
 
@@ -857,6 +902,7 @@ func _on_canvas_input(event: InputEvent) -> void:
 		"polygon": _polygon_button(mb, at)
 		"stroke": _stroke_button(mb, at)
 		"build": _build_button(mb, at)
+		"wall": _wall_button(mb, at)
 		"place":
 			if mb.pressed and mb.button_index == MOUSE_BUTTON_LEFT:
 				place_light(at)
@@ -926,6 +972,20 @@ func _polygon_button(mb: InputEventMouseButton, at: Vector2) -> void:
 	elif mb.button_index == MOUSE_BUTTON_RIGHT:
 		confirm()
 
+func _wall_button(mb: InputEventMouseButton, at: Vector2) -> void:
+	if not mb.pressed:
+		return
+	if mb.button_index == MOUSE_BUTTON_RIGHT:
+		confirm()
+	elif mb.button_index == MOUSE_BUTTON_LEFT:
+		var point := ForgeWall.snapped_point(at) if _snapping() else at
+		if _draft.size() >= 3 and point.distance_to(_draft[0]) <= HANDLE_RADIUS:
+			# Back to the first corner: a closed ring.
+			_draft.append(_draft[0])
+			confirm()
+		elif _draft.is_empty() or not point.is_equal_approx(_draft[_draft.size() - 1]):
+			add_corner(point, false)
+
 func _stroke_button(mb: InputEventMouseButton, at: Vector2) -> void:
 	if mb.button_index != MOUSE_BUTTON_LEFT:
 		return
@@ -982,6 +1042,8 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		set_tool("stroke")
 	elif ke.keycode == KEY_H and not ke.ctrl_pressed:
 		set_tool("build")
+	elif ke.keycode == KEY_W and not ke.ctrl_pressed:
+		set_tool("wall")
 	elif ke.keycode == KEY_R and not ke.ctrl_pressed and _building(_selected_index) != null and _building_drag == "":
 		set_element_angle(_selected_index, _selected().angle + 90)
 	elif ke.keycode == KEY_L and not ke.ctrl_pressed:
@@ -1068,7 +1130,13 @@ func _move_anchor(to: Vector2) -> void:
 	var feature := _selected()
 	if feature == null or _drag_anchor < 0 or _drag_anchor >= feature.anchors.size():
 		return
-	feature.anchors[_drag_anchor] = to
+	if feature.mode == "wall":
+		var point := ForgeWall.snapped_point(to) if _snapping() else to
+		if point.is_equal_approx(feature.anchors[_drag_anchor]):
+			return
+		feature.anchors = ForgeWall.with_point(feature.anchors, _drag_anchor, point)
+	else:
+		feature.anchors[_drag_anchor] = to
 	_drag_moved = true
 	_rebuild()
 
@@ -1095,6 +1163,8 @@ func _remove_anchor(at: Vector2) -> void:
 	_changed()
 
 func _path_width(feature: ForgeFeature) -> float:
+	if feature.mode == "wall":
+		return float(ForgePalette.walls().get(feature.key, {}).get("width", 0.0)) * 0.5
 	if feature.mode != "path":
 		return 0.0
 	var cfg: Dictionary = ForgePalette.paths().get(feature.key, {})
@@ -1104,7 +1174,7 @@ func _path_width(feature: ForgeFeature) -> float:
 
 func _build_tool_bar() -> void:
 	var icons := {"select": ICON_SELECT, "brush": ICON_BRUSH, "polygon": ICON_POLYGON,
-		"stroke": ICON_STROKE, "build": ICON_BUILD, "place": ICON_PLACE}
+		"stroke": ICON_STROKE, "build": ICON_BUILD, "wall": ICON_WALL, "place": ICON_PLACE}
 	for key in _tool_buttons:
 		var button: Button = _tool_buttons[key]
 		button.icon = icons[key]
@@ -1116,29 +1186,47 @@ func _build_tool_bar() -> void:
 	_reroll_btn.icon = ICON_REROLL
 	_size_spin.value_changed.connect(func(_v: float) -> void: _overlay.queue_redraw())
 
-## A swatch per area type, then per stroke type: a small piece of what it looks
-## like in the current style.
-func _build_palette() -> void:
+## The kinds a tool can draw; the select tool draws nothing, so it keeps showing
+## what the last tool did.
+static func _kinds_of(tool_name: String) -> Dictionary:
+	match tool_name:
+		"brush", "polygon": return ForgePalette.regions()
+		"stroke": return ForgePalette.paths()
+		"build": return ForgePalette.buildings()
+		"wall": return ForgePalette.walls()
+		"place": return ForgePalette.lights()
+	return {}
+
+## What the palette offers right now.
+func palette_keys() -> Array:
+	return _swatches.keys()
+
+## A swatch for everything the current tool can draw (feature 057: there are too
+## many kinds for one row), each a small piece of what it looks like.
+func _build_palette(again := false) -> void:
+	var tool_name := _tool if _tool != "select" else _palette_tool
+	if tool_name == "":
+		tool_name = "brush"
+	if not again and _kinds_of(tool_name).keys() == _swatches.keys():
+		_sync_swatches()
+		return
+	_palette_tool = tool_name
 	for child in _palette.get_children():
+		_palette.remove_child(child)
 		child.queue_free()
 	_swatches.clear()
-	var first := true
-	for table in [ForgePalette.regions(), ForgePalette.paths(), ForgePalette.buildings(), ForgePalette.lights()]:
-		if not first:
-			_palette.add_child(VSeparator.new())
-		first = false
-		for key in table:
-			var swatch := Button.new()
-			swatch.theme_type_variation = &"ToolButton"
-			swatch.toggle_mode = true
-			swatch.icon = swatch_texture(key)
-			swatch.expand_icon = true
-			swatch.custom_minimum_size = Vector2(30, 30)
-			swatch.add_theme_constant_override("icon_max_width", 24)
-			swatch.tooltip_text = ForgeDocument.type_label(key)
-			swatch.pressed.connect(func() -> void: set_terrain(key))
-			_palette.add_child(swatch)
-			_swatches[key] = swatch
+	for key in _kinds_of(tool_name):
+		var swatch := Button.new()
+		swatch.theme_type_variation = &"ToolButton"
+		swatch.toggle_mode = true
+		swatch.icon = swatch_texture(key)
+		swatch.expand_icon = true
+		swatch.custom_minimum_size = Vector2(30, 30)
+		swatch.add_theme_constant_override("icon_max_width", 24)
+		swatch.tooltip_text = ForgeDocument.type_label(key)
+		swatch.pressed.connect(func() -> void: set_terrain(key))
+		_palette.add_child(swatch)
+		_swatches[key] = swatch
 	_sync_swatches()
 
 func _sync_swatches() -> void:
@@ -1150,12 +1238,17 @@ func _sync_swatches() -> void:
 			current = _light_key
 		elif ForgePalette.buildings().has(key):
 			current = _roof_key
+		elif ForgePalette.walls().has(key):
+			current = _wall_key
 		(_swatches[key] as Button).set_pressed_no_signal(key == current)
 
 ## A small picture of a terrain or stroke type, from the style's own texture.
 func swatch_texture(key: String) -> Texture2D:
 	if ForgePalette.lights().has(key):
 		return load(ForgeStyle.PROPS_DIR + str(ForgePalette.lights()[key]["prop"]))
+	if ForgePalette.walls().has(key):
+		return {"fence": preload("res://assets/ui/forge/fence.svg"), "hedge": preload("res://assets/ui/forge/hedge.svg"),
+			"palisade": preload("res://assets/ui/forge/palisade.svg"), "wall": ICON_WALL}[key]
 	if ForgePalette.buildings().has(key):
 		return ForgeRoofs.swatch(_style.roofs[key], _style.roof_weather)
 	var look := _style.look(key)
@@ -1331,11 +1424,13 @@ func _refresh_properties() -> void:
 		node.visible = not light and not building
 	for node in [_seed_label, _seed_row]:
 		node.visible = not light
-	_angle_label.visible = light or building
-	_angle_spin.visible = light or building
-	_angle_spin.step = ForgeBuilding.ANGLE_STEP if building else 45
+	var rows := _has_rows(feature)
+	_angle_label.visible = light or building or rows
+	_angle_spin.visible = light or building or rows
+	_angle_spin.step = 45 if light else ForgeBuilding.ANGLE_STEP
 	_angle_spin.max_value = 360 - _angle_spin.step
 	_angle_spin.tooltip_text = tr("Which way it is turned (R: a quarter turn)") if building \
+		else tr("Which way its rows run") if rows \
 		else tr("Which way it faces: a torch hangs on the wall behind it")
 	_angle_spin.value = feature.angle
 	_syncing = false
@@ -1399,7 +1494,9 @@ func _rebuild() -> void:
 	for feature in _features:
 		if feature.mode == "building" and feature.visible:
 			houses.append(feature)
-			_footprints.append([feature.anchors + PackedVector2Array([feature.anchors[0]]), 0.0])
+			_footprints.append([feature.anchors + PackedVector2Array([feature.anchors[0]]), 0.0, true])
+		elif feature.mode == "wall" and feature.visible:
+			_footprints.append([feature.anchors, _path_width(feature), false])
 	_covering.clear()
 	_strew_clutter()
 	_props_layer = Node2D.new()
@@ -1418,18 +1515,51 @@ func _rebuild() -> void:
 		match feature.mode:
 			"area": _build_area(feature)
 			"light": _build_light(feature)
-			"building": pass
+			"building", "wall": pass
 			_: _build_path(feature)
 	_build_bridges()
 	_board.add_child(_props_layer)
-	# Over the trees, which keep off them anyway: a crown never hides an eave.
-	var buildings := Node2D.new()
-	_board.add_child(buildings)
-	ForgeRoofs.build(houses, buildings, _style, _render_scale, _edge_noise)
+	_build_standing(houses)
 	_lighting.set_area(Rect2(Vector2.ZERO, Vector2(_canvas_size)))
 	_lighting.set_lights(_as_document().lights(), float(ForgeDocument.DEFAULT_PX_PER_CELL), Vector2.ZERO)
 	_refresh_hint()
 	_overlay.queue_redraw()
+
+## Boundaries and buildings, over the trees, which keep off them anyway: a crown
+## never hides an eave. All their shadows lie in one group underneath, so that
+## overlapping ones do not darken twice.
+func _build_standing(houses: Array[ForgeFeature]) -> void:
+	var standing := Node2D.new()
+	_board.add_child(standing)
+	var shadows := CanvasGroup.new()
+	shadows.self_modulate = Color(1.0, 1.0, 1.0, _style.shadow_opacity)
+	standing.add_child(shadows)
+	for feature in _features:
+		if feature.mode != "wall" or not feature.visible:
+			continue
+		if feature.key == "hedge":
+			_build_hedge(feature, standing)
+		else:
+			ForgeWall.build(feature, _clear_paths, standing, shadows, _style, _render_scale, _edge_noise)
+	ForgeRoofs.build(houses, standing, shadows, _style, _render_scale, _edge_noise)
+
+## A hedge is a row of bushes, clipped to one size.
+func _build_hedge(feature: ForgeFeature, layer: Node2D) -> void:
+	var cfg: Dictionary = ForgePalette.walls()["hedge"]
+	var props: Array = _style.hedge["props"]
+	var sizes: Array = _style.hedge["scale"]
+	var places: Array = []
+	_rng.seed = feature.seed
+	for piece in ForgeWall.pieces(feature.anchors, _clear_paths, float(cfg["room"])):
+		var steps := ForgeWall.post_count(piece[0].distance_to(piece[1]), 11.0)
+		for i in steps + 1:
+			places.append(ForgeGeometry.Placement.new(
+				piece[0].lerp(piece[1], float(i) / steps) + Vector2(_rng.randf_range(-2.0, 2.0), _rng.randf_range(-2.0, 2.0)),
+				_rng.randf_range(float(sizes[0]), float(sizes[1])), _rng.randi_range(0, props.size() - 1)))
+	var row := Node2D.new()
+	row.name = "Wall_hedge"
+	layer.add_child(row)
+	_add_props(props, places, float(cfg["height"]) / float(sizes[1]), _style.hedge["tint"], row, true)
 
 ## The style's small stones, over the whole map: the same ones on every redraw.
 func _strew_clutter() -> void:
@@ -1456,8 +1586,8 @@ func _make_ground() -> Polygon2D:
 # --- The style (feature 026) ---------------------------------------------------
 
 ## One shader material per terrain, shared by every shape of that terrain.
-func _terrain_material(key: String, stroke := false) -> ShaderMaterial:
-	var cache_key := key + ("|stroke" if stroke else "")
+func _terrain_material(key: String, stroke := false, angle := 0) -> ShaderMaterial:
+	var cache_key := key + ("|stroke" if stroke else "") + ("|%d" % angle if angle != 0 else "")
 	if _materials.has(cache_key):
 		return _materials[cache_key]
 	var look := _style.look(key)
@@ -1475,6 +1605,7 @@ func _terrain_material(key: String, stroke := false) -> ShaderMaterial:
 	mat.set_shader_parameter("variation_patch", float(look.get("variation_patch", 900.0)))
 	mat.set_shader_parameter("noise_tex", _edge_noise)
 	mat.set_shader_parameter("tex_scale", float(look["scale"]))
+	mat.set_shader_parameter("lay", Vector2.from_angle(deg_to_rad(angle)))
 	mat.set_shader_parameter("tint", look["tint"])
 	mat.set_shader_parameter("saturation", float(look["saturation"]))
 	mat.set_shader_parameter("relief_tex", _relief_smooth.get_texture())
@@ -1637,7 +1768,7 @@ func _relief_step(ring: PackedVector2Array, at: float, mat: ShaderMaterial) -> v
 		_relief_board.add_child(poly)
 
 ## A terrain laid over a ring: solid inside, blending out across its border.
-func _lay_terrain(ring: PackedVector2Array, key: String) -> void:
+func _lay_terrain(ring: PackedVector2Array, key: String, angle := 0) -> void:
 	var look := _style.look(key)
 	var feather := float(look["feather"]) / _render_scale
 	# The fill reaches well under the band's inner half, where the band is still
@@ -1646,14 +1777,14 @@ func _lay_terrain(ring: PackedVector2Array, key: String) -> void:
 	for filled in ForgeGeometry.offset_closed(ring, -feather * 0.35):
 		var poly := Polygon2D.new()
 		poly.polygon = filled
-		poly.material = _terrain_material(key)
+		poly.material = _terrain_material(key, false, angle)
 		_board.add_child(poly)
 	var strip := ForgeGeometry.feather_strip(ring, feather)
 	if (strip["indices"] as PackedInt32Array).is_empty():
 		return
 	var band := MeshInstance2D.new()
 	band.mesh = ForgeGeometry.strip_mesh(strip)
-	band.material = _terrain_material(key)
+	band.material = _terrain_material(key, false, angle)
 	_board.add_child(band)
 
 func _build_area(feature: ForgeFeature) -> void:
@@ -1683,7 +1814,7 @@ func _build_area(feature: ForgeFeature) -> void:
 				_lay_terrain(wide, shore)
 	for ring in rings:
 		if bool(look["paint"]):
-			_lay_terrain(ring, feature.key)
+			_lay_terrain(ring, feature.key, feature.angle)
 		if bool(look.get("water", false)):
 			_add_depth_source(ring)
 		if float(look["rise"]) != 0.0:
@@ -1714,9 +1845,10 @@ func _build_area(feature: ForgeFeature) -> void:
 ## overlapping shadows do not darken twice, then the props.
 ##
 ## One MultiMesh per picture: thousands of trees in a handful of draw calls.
+## `planted` props were put there on purpose: nothing clears them away.
 ## Pictures are drawn at the map's resolution, one pixel for one pixel at scale 1.
 func _add_props(files: Array, places: Array, height: float, tint := Color.WHITE,
-		layer: Node = null) -> void:
+		layer: Node = null, planted := false) -> void:
 	if layer == null:
 		layer = _props_layer
 	var by_picture := {}
@@ -1736,7 +1868,9 @@ func _add_props(files: Array, places: Array, height: float, tint := Color.WHITE,
 		var size := texture.get_size() / _render_scale
 		# Props keep off roads and rivers, but a crown may overhang them a bit.
 		var list: Array = by_picture[index].filter(func(place) -> bool:
-			return _off_buildings(place.position, size.x * 0.3 * place.scale) and ForgeGeometry.outside_all(place.position, _covering) 				and ForgeGeometry.clear_of(place.position, _clear_paths, size.x * 0.2 * place.scale))
+			return planted or _off_buildings(place.position, size.x * 0.3 * place.scale) \
+				and ForgeGeometry.outside_all(place.position, _covering) \
+				and ForgeGeometry.clear_of(place.position, _clear_paths, size.x * 0.2 * place.scale))
 		if list.is_empty():
 			continue
 		var mesh := _quad_mesh(size)
@@ -1779,10 +1913,11 @@ func _add_props(files: Array, places: Array, height: float, tint := Color.WHITE,
 		node.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 		layer.add_child(node)
 
-## Whether a prop whose crown reaches `reach` stands clear of every building.
+## Whether a prop whose crown reaches `reach` stands clear of every building and
+## every boundary.
 func _off_buildings(point: Vector2, reach: float) -> bool:
 	for footprint in _footprints:
-		if Geometry2D.is_point_in_polygon(point, footprint[0]):
+		if footprint[2] and Geometry2D.is_point_in_polygon(point, footprint[0]):
 			return false
 	return ForgeGeometry.clear_of(point, _footprints, reach)
 
@@ -1981,7 +2116,12 @@ func _draw_overlay() -> void:
 
 	if not _draft.is_empty():
 		var pts := _draft
-		if _draft.size() >= 3:
+		if _tool == "wall":
+			if _cursor_on:
+				pts = _draft + PackedVector2Array([ForgeWall.snapped_point(_cursor) if _snapping() else _cursor])
+			_overlay.draw_polyline(pts + PackedVector2Array([pts[pts.size() - 1]]),
+				Color(_DRAFT, 0.35), float(ForgePalette.walls()[_wall_key]["width"]))
+		elif _draft.size() >= 3:
 			pts = _draft + PackedVector2Array([_draft[0]])
 		if pts.size() >= 2:
 			_overlay.draw_polyline(pts, _DRAFT, 2.0)
@@ -2063,6 +2203,8 @@ func _refresh_hint() -> void:
 	match _tool:
 		"select" when _building(_selected_index) != null:
 			help = tr("Drag the building: move it · A corner: resize it · The round handle or R: turn it · Alt: ignore the grid · Del: delete")
+		"wall":
+			help = tr("Click the points · Enter or right button: finish · Click the first point: close it · A road through it opens a gate · Alt: ignore the grid")
 		"build":
 			help = tr("Drag from corner to corner to put up a building · Choose the roof in the palette · Alt: ignore the grid")
 		"select":
