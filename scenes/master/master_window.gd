@@ -354,6 +354,7 @@ func _setup_autosave() -> void:
 	# Whatever was last opened or saved is what opens next time.
 	Session.project_saved.connect(func(path: String) -> void: SessionPrefs.set_last_project(path))
 	Session.project_loaded.connect(func() -> void: SessionPrefs.set_last_project(Session.project_path))
+	Session.project_loaded.connect(_warn_missing_assets)
 
 func _set_autosave(on: bool) -> void:
 	SessionPrefs.set_autosave(on)
@@ -373,6 +374,14 @@ func _autosave() -> void:
 	elif not _autosave_failed:
 		_autosave_failed = true
 		_show_error(tr("Auto-save failed: the previous file was not touched.\n\n%s") % err)
+
+## Feature 051: what the project file should hold and does not is said on
+## opening, not found out at the table.
+func _warn_missing_assets() -> void:
+	if Session.missing_assets.is_empty():
+		return
+	_show_message(tr("Incomplete project"),
+		ProjectFile.missing_message(Session.project_path, Session.missing_assets))
 
 ## Start where the master left off: the project last opened or saved.
 func _reopen_last_project() -> void:

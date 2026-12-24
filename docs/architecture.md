@@ -22,6 +22,11 @@ physical miniatures on it). Godot 4.6, GDScript.
   A project with a file saves itself every minute when changed (029, File >
   Auto-save, per computer), and the app starts on the project last opened or
   saved (SessionPrefs).
+  A file is not trusted (051): project.json is checked against
+  `ProjectFile.SHAPE` before the open project is closed, assets are extracted
+  under names of ours, and a new archive is read back before it replaces the
+  old one. If images or sounds are missing the master is told, and nothing
+  saves by itself until they save by hand.
 - **Tokens**: player characters, PG (circles, shared by every map), and
   non-player characters, PNG (N x N squares, one map each). Automatic placement
   aims at the centre of the master's view (TokenPlacement.nearest_free_cell).

@@ -71,6 +71,10 @@ var player_viewport_px: Vector2 = Vector2.ZERO
 var calibration_reference_visible: bool = false
 var project_path: String = ""
 var is_dirty: bool = false
+## Feature 051: whose image or sound (map, player, track names) could not be
+## read from the project file. While any is, nothing saves by itself: the file
+## may be the only place they can still be recovered from.
+var missing_assets: PackedStringArray = []
 
 ## How diagonals count for ranges and areas (AreaOfEffect.RULES). Saved.
 var diagonal_rule: String = AreaOfEffect.DEFAULT_RULE
@@ -99,6 +103,7 @@ func new_project() -> void:
 	master_map_index = -1
 	player_map_index = -1
 	project_path = ""
+	missing_assets.clear()
 	diagonal_rule = AreaOfEffect.DEFAULT_RULE
 	diagonal_rule_changed.emit()
 	clear_ruler()
@@ -123,6 +128,7 @@ func save_project(path: String) -> String:
 		push_error("Session.save_project: %s" % err)
 		return err
 	project_path = path
+	missing_assets.clear()
 	_mark_clean()
 	framing_moved = false
 	project_saved.emit(path)
@@ -272,10 +278,11 @@ func set_master_view(map_index: int, zoom: float, center: Vector2) -> void:
 
 ## Auto-save (feature 029): write the project into its own file if anything
 ## changed - the framing included. A project never saved has no file to go to
-## and stays as it is. Returns "" when there was nothing to do or it went well,
+## and stays as it is; so does one opened with missing assets, until it is saved
+## by hand (feature 051). Returns "" when there was nothing to do or it went well,
 ## otherwise the reason it failed.
 func autosave() -> String:
-	if project_path == "" or not (is_dirty or framing_moved):
+	if project_path == "" or not missing_assets.is_empty() or not (is_dirty or framing_moved):
 		return ""
 	return save_project(project_path)
 
@@ -283,7 +290,7 @@ func autosave() -> String:
 ## file quietly, so it reopens framed as it was left. Returns "" when there
 ## was nothing to do or it went well, otherwise the reason it failed.
 func keep_framing() -> String:
-	if is_dirty or not framing_moved or project_path == "":
+	if is_dirty or not framing_moved or project_path == "" or not missing_assets.is_empty():
 		return ""
 	return save_project(project_path)
 

@@ -10,6 +10,32 @@ class_name ProjectFile
 const VERSION := "1"
 const TMP_DIR := "user://tmp_project_assets"
 
+## What project.json may hold, checked before anything of it is used (feature
+## 051). A field may be absent - older files lack many - but one that is there
+## must have its kind: "text", "number", "flag" (true/false), "numbers" (a list
+## of them), "pair" (at least two), a list [kind of its items], a dictionary of
+## fields, or {"*": kind} for a dictionary with any keys. A new field read by
+## load_file belongs here too.
+const SHAPE := {
+	"player_map_index": "number", "master_map_index": "number",
+	"player_view": {"zoom": "number", "center": "numbers"},
+	"maps": [{
+		"id": "text", "name": "text", "map_type": "number", "rotation": "number", "image": "text",
+		"align": {"scale": "number", "offset": "numbers"},
+		"grid": {"cell_size_px": "number", "offset_x": "number", "offset_y": "number"},
+		"master_view": {"zoom": "number", "center": "numbers"},
+		"fog": ["pair"],
+		"enemies": [{"id": "text", "name": "text", "color": "numbers", "cell": "pair",
+			"dead": "flag", "size": "number", "hidden": "flag"}],
+		"forge": {"size_cells": "numbers", "px_per_cell": "number", "features": [{
+			"anchors": ["numbers"], "seed": "number", "density": "number",
+			"visible": "flag", "angle": "number"}]},
+	}],
+	"players": [{"id": "text", "name": "text", "always_visible": "flag", "token": "text",
+		"token_color": "numbers", "positions": {"*": "pair"}}],
+	"audio": [{"label": "text", "volume": "number", "is_playing": "flag", "file": "text"}],
+}
+
 # --- Save ---
 
 ## Save atomically: the archive is written next to the target and only swapped
@@ -20,7 +46,10 @@ const TMP_DIR := "user://tmp_project_assets"
 ## it was meant to update. Now a failure costs the new save and nothing else.
 static func save(path: String, session: Node) -> String:
 	var tmp := path + ".tmp"
-	var err := _write_archive(tmp, session)
+	var sizes := {}
+	var err := _write_archive(tmp, session, sizes)
+	if err == "":
+		err = archive_problem(tmp, sizes)
 	if err != "":
 		DirAccess.remove_absolute(tmp)
 		return err
@@ -47,7 +76,24 @@ static func _replace_file(from: String, to: String) -> String:
 		DirAccess.remove_absolute(backup)
 	return ""
 
-static func _write_archive(path: String, session: Node) -> String:
+## Read a finished archive back: "" when every entry of `sizes` (key -> bytes)
+## is there whole, otherwise what is wrong. A full disk does not always show
+## while writing, and this archive is about to replace a good one.
+static func archive_problem(path: String, sizes: Dictionary) -> String:
+	var reader := ZIPReader.new()
+	var err := reader.open(path)
+	if err != OK:
+		return TranslationServer.translate("The file was not written completely (is the disk full?)")
+	var problem := ""
+	for key in sizes:
+		if not reader.file_exists(key) or reader.read_file(key).size() != sizes[key]:
+			problem = TranslationServer.translate("The file was not written completely (is the disk full?)")
+			break
+	reader.close()
+	return problem
+
+## Fills `sizes` with what was written: key -> bytes.
+static func _write_archive(path: String, session: Node, sizes: Dictionary) -> String:
 	var packer := ZIPPacker.new()
 	var err := packer.open(path)
 	if err != OK:
@@ -86,7 +132,7 @@ static func _write_archive(path: String, session: Node) -> String:
 		if map.image_path != "":
 			var zip_key := _asset_key("maps", map.map_id, map.image_path)
 			map_entry["image"] = zip_key
-			var write_err := _write_file_to_zip(packer, map.image_path, zip_key)
+			var write_err := _write_file_to_zip(packer, map.image_path, zip_key, sizes)
 			if write_err != "":
 				packer.close()
 				return write_err
@@ -131,7 +177,7 @@ static func _write_archive(path: String, session: Node) -> String:
 		if player.token_path != "":
 			var zip_key := _asset_key("tokens", player.id, player.token_path)
 			player_entry["token"] = zip_key
-			var write_err := _write_file_to_zip(packer, player.token_path, zip_key)
+			var write_err := _write_file_to_zip(packer, player.token_path, zip_key, sizes)
 			if write_err != "":
 				packer.close()
 				return write_err
@@ -149,7 +195,7 @@ static func _write_archive(path: String, session: Node) -> String:
 		if track.audio_path != "":
 			var zip_key := _asset_key("audio", str(track_index), track.audio_path)
 			audio_entry["file"] = zip_key
-			var write_err := _write_file_to_zip(packer, track.audio_path, zip_key)
+			var write_err := _write_file_to_zip(packer, track.audio_path, zip_key, sizes)
 			if write_err != "":
 				packer.close()
 				return write_err
@@ -157,11 +203,11 @@ static func _write_archive(path: String, session: Node) -> String:
 
 	# --- Write project.json ---
 	var json_str := JSON.stringify(json_dict, "\t")
-	packer.start_file("project.json")
-	packer.write_file(json_str.to_utf8_buffer())
-	packer.close_file()
-	packer.close()
-	return ""
+	var json_err := _write_entry(packer, "project.json", json_str.to_utf8_buffer(), sizes)
+	var close_err := packer.close()
+	if json_err == "" and close_err != OK:
+		return TranslationServer.translate("ZIP write error for '%s': %s") % [path.get_file(), error_string(close_err)]
+	return json_err
 
 # --- Load ---
 
@@ -184,10 +230,20 @@ static func load_file(path: String, session: Node) -> String:
 		reader.close()
 		return TranslationServer.translate("Corrupt project.json: %s") % json.get_error_message()
 
-	var data: Dictionary = json.data
-	if data.get("version", "") != VERSION:
+	if not json.data is Dictionary:
 		reader.close()
-		return "Unsupported project version '%s'" % data.get("version", "?")
+		return TranslationServer.translate("Corrupt project.json: %s") % type_string(typeof(json.data))
+	var data: Dictionary = json.data
+	var version := str(data.get("version", "?"))
+	if version != VERSION:
+		reader.close()
+		return TranslationServer.translate("Unsupported project version '%s'") % version
+	# Everything is checked before the open project is closed: from here on
+	# nothing can fail half way.
+	var wrong := _shape_problem(data, SHAPE, "")
+	if wrong != "":
+		reader.close()
+		return TranslationServer.translate("Corrupt project.json: %s") % wrong
 
 	# Ensure temp dir exists.
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(TMP_DIR))
@@ -211,10 +267,10 @@ static func load_file(path: String, session: Node) -> String:
 		map.time_of_day = hour if TimeOfDay.is_valid(hour) else "day"
 		_read_alignment(map, map_data)
 		var image_key: String = map_data.get("image", "")
-		if image_key != "" and reader.file_exists(image_key):
-			var extract_path := _extract_asset(reader, image_key)
-			if extract_path != "":
-				map.image_path = extract_path
+		if image_key != "":
+			map.image_path = _extract_asset(reader, image_key)
+			if map.image_path == "":
+				session.missing_assets.append(map.name)
 		if map_data.get("forge") is Dictionary:
 			map.forge = ForgeDocument.from_dict(map_data["forge"])
 		var view = map_data.get("master_view")
@@ -251,10 +307,10 @@ static func load_file(path: String, session: Node) -> String:
 		player.player_name = player_data.get("name", "Player")
 		player.always_visible = player_data.get("always_visible", true)
 		var token_key: String = player_data.get("token", "")
-		if token_key != "" and reader.file_exists(token_key):
-			var extract_path := _extract_asset(reader, token_key)
-			if extract_path != "":
-				player.token_path = extract_path
+		if token_key != "":
+			player.token_path = _extract_asset(reader, token_key)
+			if player.token_path == "":
+				session.missing_assets.append(player.player_name)
 		player.icon = str(player_data.get("icon", ""))
 		var color_arr: Array = player_data.get("token_color", [])
 		if color_arr.size() == 3:
@@ -272,10 +328,10 @@ static func load_file(path: String, session: Node) -> String:
 		track.volume = float(audio_data.get("volume", 0.8))
 		track.is_playing = bool(audio_data.get("is_playing", false))
 		var audio_key: String = audio_data.get("file", "")
-		if audio_key != "" and reader.file_exists(audio_key):
-			var extract_path := _extract_asset(reader, audio_key)
-			if extract_path != "":
-				track.audio_path = extract_path
+		if audio_key != "":
+			track.audio_path = _extract_asset(reader, audio_key)
+			if track.audio_path == "":
+				session.missing_assets.append(track.label)
 		session.audio_tracks.append(track)
 
 	reader.close()
@@ -303,15 +359,58 @@ static func load_file(path: String, session: Node) -> String:
 
 # --- Helpers ---
 
-static func _write_file_to_zip(packer: ZIPPacker, os_path: String, zip_key: String) -> String:
+## What the master is told when `names` lack their image or sound.
+static func missing_message(path: String, names: PackedStringArray) -> String:
+	return TranslationServer.translate("The images or sounds of these could not be read from '%s':\n\n%s\n\nAuto-save is paused, so the file stays as it is. Saving by hand keeps the project without them.") % [
+		path.get_file(), "\n".join(names)]
+
+## Where `value` departs from `shape` (see SHAPE), as "maps[0].fog[3]", or "".
+static func _shape_problem(value: Variant, shape: Variant, where: String) -> String:
+	if shape is Dictionary:
+		if not value is Dictionary:
+			return where
+		for key in value:
+			var kind: Variant = shape.get("*", shape.get(key))
+			if kind != null:
+				var problem := _shape_problem(value[key], kind, "%s.%s" % [where, key] if where != "" else str(key))
+				if problem != "":
+					return problem
+		return ""
+	if shape is Array:
+		if not value is Array:
+			return where
+		for i in value.size():
+			var problem := _shape_problem(value[i], shape[0], "%s[%d]" % [where, i])
+			if problem != "":
+				return problem
+		return ""
+	var ok := false
+	match shape:
+		"text": ok = value is String
+		"number": ok = _is_number(value)
+		"flag": ok = value is bool or _is_number(value)
+		"numbers": ok = value is Array and value.all(_is_number)
+		"pair": ok = value is Array and value.size() >= 2 and value.all(_is_number)
+	return "" if ok else where
+
+static func _is_number(value: Variant) -> bool:
+	return value is float or value is int
+
+static func _write_file_to_zip(packer: ZIPPacker, os_path: String, zip_key: String, sizes: Dictionary) -> String:
 	var bytes := FileAccess.get_file_as_bytes(os_path)
 	if bytes.is_empty() and not FileAccess.file_exists(os_path):
 		return TranslationServer.translate("Asset not found: '%s'") % os_path
+	return _write_entry(packer, zip_key, bytes, sizes)
+
+static func _write_entry(packer: ZIPPacker, zip_key: String, bytes: PackedByteArray, sizes: Dictionary) -> String:
 	var err := packer.start_file(zip_key)
+	if err == OK:
+		err = packer.write_file(bytes)
+	if err == OK:
+		err = packer.close_file()
 	if err != OK:
 		return TranslationServer.translate("ZIP write error for '%s': %s") % [zip_key, error_string(err)]
-	packer.write_file(bytes)
-	packer.close_file()
+	sizes[zip_key] = bytes.size()
 	return ""
 
 ## Where an asset lives inside the archive. Keyed by its owner's id, never by
@@ -324,18 +423,32 @@ static func _asset_key(folder: String, owner_id: String, source_path: String) ->
 	var name := owner_id.validate_filename()
 	return "%s/%s.%s" % [folder, name, extension] if extension != "" else "%s/%s" % [folder, name]
 
+## Extract an asset into TMP_DIR. Returns its path, or "" when the archive
+## lacks it or it cannot be read.
+##
+## The key comes from the file, which may come from anyone: it is only used to
+## look the asset up, never as a path. A key such as "maps/../../x" used to
+## write outside the folder. Its digest is a safe name, and different for a map
+## and a token sharing a file name in an older archive.
 static func _extract_asset(reader: ZIPReader, zip_key: String) -> String:
+	if not reader.file_exists(zip_key):
+		return ""
 	var bytes := reader.read_file(zip_key)
-	# Keep the archive's folders, so a map and a token sharing a file name in an
-	# older archive do not overwrite each other on the way out either.
-	var local_path := TMP_DIR.path_join(zip_key)
-	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(local_path.get_base_dir()))
+	if bytes.is_empty():
+		return ""
+	var extension := zip_key.get_extension().to_lower()
+	var local_path := TMP_DIR.path_join(zip_key.md5_text())
+	if extension.is_valid_identifier() and extension.length() <= 8:
+		local_path += "." + extension
 	var f := FileAccess.open(local_path, FileAccess.WRITE)
 	if f == null:
 		push_warning("ProjectFile: could not extract '%s' to '%s'" % [zip_key, local_path])
 		return ""
-	f.store_buffer(bytes)
+	var stored := f.store_buffer(bytes)
 	f.close()
+	if not stored:
+		push_warning("ProjectFile: could not extract '%s' to '%s'" % [zip_key, local_path])
+		return ""
 	return ProjectSettings.globalize_path(local_path)
 
 ## Read a map's image alignment under the global grid (feature 017).
