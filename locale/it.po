@@ -116,6 +116,18 @@ msgstr "spostamento di %s"
 msgid "adding %s"
 msgstr "aggiunta di %s"
 
+msgid "%s dead"
+msgstr "%s morto"
+
+msgid "%s alive"
+msgstr "%s vivo"
+
+msgid "%s hidden"
+msgstr "%s nascosto"
+
+msgid "%s shown"
+msgstr "%s visibile"
+
 msgid "removing %s"
 msgstr "eliminazione di %s"
 

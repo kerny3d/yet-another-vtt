@@ -4,8 +4,9 @@ Ctrl+Z undoes the master's last step, Ctrl+Y (or Ctrl+Shift+Z) redoes it. Two
 buttons in the top bar do the same; their tooltip says what would be undone.
 
 - **Undoable**: fog (a brush stroke or an area is one step), PCs and NPCs moved,
-  added, cloned or removed, maps removed.
-- **Not undoable**: names, colours, icons, size, dead, hidden, map settings and
+  added, cloned or removed, NPCs marked dead or hidden and back (053), maps
+  removed.
+- **Not undoable**: names, colours, icons, size, map settings and
   added maps; dice, audio, zoom, ruler and area are not edits at all.
 - What was removed comes back as it was: same place in the list, same cells,
   same state; a map with its fog, its NPCs and the PCs on it.
