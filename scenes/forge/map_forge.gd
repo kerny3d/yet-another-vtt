@@ -130,7 +130,14 @@ var _tool := "brush"
 var _area_key := "forest"
 var _stroke_key := "road"
 ## What the place tool puts down (feature 031).
-var _light_key := "campfire"
+## What the place tool puts down: a fire or an object (feature 058).
+var _place_key := "campfire"
+## Which way the next object faces.
+var _place_angle := 0
+## The picture under the mouse, held here: a canvas does not keep what it draws.
+var _ghost: Texture2D
+## Drawn before the click, so that the preview is what will be there.
+var _place_seed := randi_range(1, 99999)
 ## The roof the building tool draws (feature 056), and the corner the drag that
 ## draws one started from.
 var _roof_key := "thatch"
@@ -395,8 +402,8 @@ func set_terrain(key: String) -> void:
 	elif ForgePalette.paths().has(key):
 		_stroke_key = key
 		set_tool("stroke")
-	elif ForgePalette.lights().has(key):
-		_light_key = key
+	elif ForgePalette.lights().has(key) or ForgePalette.objects().has(key):
+		_place_key = key
 		set_tool("place")
 	elif ForgePalette.walls().has(key):
 		_wall_key = key
@@ -438,11 +445,15 @@ func draw_stroke(points: PackedVector2Array) -> void:
 	_overlay.queue_redraw()
 
 ## Put a fire of the chosen kind at `point` (feature 031): one click, done.
-func place_light(point: Vector2) -> void:
+func place(point: Vector2) -> void:
 	confirm()
 	_remember()
-	var feature := ForgeFeature.make("light", _light_key, PackedVector2Array([point]), randi_range(1, 99999))
-	feature.name = _free_name(_light_key)
+	var feature := ForgeFeature.make("light" if ForgePalette.lights().has(_place_key) else "object",
+		_place_key, PackedVector2Array([point]), _place_seed)
+	_place_seed = randi_range(1, 99999)
+	if feature.mode == "object":
+		feature.angle = _place_angle
+	feature.name = _free_name(_place_key)
 	_features.append(feature)
 	_selected_index = _features.size() - 1
 	_changed()
@@ -607,6 +618,7 @@ static func _types_for(feature: ForgeFeature) -> Dictionary:
 	match feature.mode:
 		"area": return ForgePalette.regions()
 		"light": return ForgePalette.lights()
+		"object": return ForgePalette.objects()
 		"building": return ForgePalette.buildings()
 		"wall": return ForgePalette.walls()
 	return ForgePalette.paths()
@@ -622,7 +634,7 @@ func set_element_angle(index: int, degrees: int) -> void:
 		return
 	if index < 0 or index >= _features.size():
 		return
-	if _has_rows(_features[index]):
+	if _has_rows(_features[index]) or _features[index].mode == "object":
 		var rows := ForgeBuilding.nearest_step(degrees)
 		if rows == _features[index].angle:
 			_refresh_properties()
@@ -905,7 +917,7 @@ func _on_canvas_input(event: InputEvent) -> void:
 		"wall": _wall_button(mb, at)
 		"place":
 			if mb.pressed and mb.button_index == MOUSE_BUTTON_LEFT:
-				place_light(at)
+				place(at)
 	_overlay.queue_redraw()
 
 func _on_mouse_moved(at: Vector2) -> void:
@@ -1044,6 +1056,11 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		set_tool("build")
 	elif ke.keycode == KEY_W and not ke.ctrl_pressed:
 		set_tool("wall")
+	elif ke.keycode == KEY_R and not ke.ctrl_pressed and _tool == "place":
+		_place_angle = posmod(_place_angle + 90, 360)
+		_overlay.queue_redraw()
+	elif ke.keycode == KEY_R and not ke.ctrl_pressed and _selected() != null and _selected().mode == "object":
+		set_element_angle(_selected_index, _selected().angle + 90)
 	elif ke.keycode == KEY_R and not ke.ctrl_pressed and _building(_selected_index) != null and _building_drag == "":
 		set_element_angle(_selected_index, _selected().angle + 90)
 	elif ke.keycode == KEY_L and not ke.ctrl_pressed:
@@ -1082,7 +1099,7 @@ func _press_select(at: Vector2) -> void:
 			if _features[i].mode == "building":
 				_grab_building("move", at)
 			# A fire is only its point: picking it up is already grabbing it.
-			if _features[i].mode == "light":
+			if _features[i].mode == "light" or _features[i].mode == "object":
 				_remember()
 				_drag_anchor = 0
 				_drag_moved = false
@@ -1194,7 +1211,7 @@ static func _kinds_of(tool_name: String) -> Dictionary:
 		"stroke": return ForgePalette.paths()
 		"build": return ForgePalette.buildings()
 		"wall": return ForgePalette.walls()
-		"place": return ForgePalette.lights()
+		"place": return ForgePalette.lights().merged(ForgePalette.objects())
 	return {}
 
 ## What the palette offers right now.
@@ -1223,6 +1240,10 @@ func _build_palette(again := false) -> void:
 		swatch.expand_icon = true
 		swatch.custom_minimum_size = Vector2(30, 30)
 		swatch.add_theme_constant_override("icon_max_width", 24)
+		if tool_name == "place":
+			# Small dark things on a dark bar.
+			for state in ["normal", "hover", "pressed", "hover_pressed"]:
+				swatch.add_theme_color_override("icon_%s_color" % state, Color(1.5, 1.5, 1.5))
 		swatch.tooltip_text = ForgeDocument.type_label(key)
 		swatch.pressed.connect(func() -> void: set_terrain(key))
 		_palette.add_child(swatch)
@@ -1234,8 +1255,8 @@ func _sync_swatches() -> void:
 		var current := _area_key
 		if ForgePalette.paths().has(key):
 			current = _stroke_key
-		elif ForgePalette.lights().has(key):
-			current = _light_key
+		elif ForgePalette.lights().has(key) or ForgePalette.objects().has(key):
+			current = _place_key
 		elif ForgePalette.buildings().has(key):
 			current = _roof_key
 		elif ForgePalette.walls().has(key):
@@ -1246,6 +1267,8 @@ func _sync_swatches() -> void:
 func swatch_texture(key: String) -> Texture2D:
 	if ForgePalette.lights().has(key):
 		return load(ForgeStyle.PROPS_DIR + str(ForgePalette.lights()[key]["prop"]))
+	if ForgePalette.objects().has(key):
+		return ForgeObjects.swatch(key)
 	if ForgePalette.walls().has(key):
 		return {"fence": preload("res://assets/ui/forge/fence.svg"), "hedge": preload("res://assets/ui/forge/hedge.svg"),
 			"palisade": preload("res://assets/ui/forge/palisade.svg"), "wall": ICON_WALL}[key]
@@ -1419,7 +1442,8 @@ func _refresh_properties() -> void:
 	_seed_spin.value = feature.seed
 	# A fire has no density nor randomness, but a direction.
 	var light := feature.mode == "light"
-	var building := feature.mode == "building"
+	# An object turns freely too, and its seed picks its version.
+	var building := feature.mode == "building" or feature.mode == "object"
 	for node in [_density_label, _density_spin]:
 		node.visible = not light and not building
 	for node in [_seed_label, _seed_row]:
@@ -1497,6 +1521,9 @@ func _rebuild() -> void:
 			_footprints.append([feature.anchors + PackedVector2Array([feature.anchors[0]]), 0.0, true])
 		elif feature.mode == "wall" and feature.visible:
 			_footprints.append([feature.anchors, _path_width(feature), false])
+		elif feature.mode == "object" and feature.visible:
+			var room := feature.footprint()
+			_footprints.append([room + PackedVector2Array([room[0]]), 0.0, true])
 	_covering.clear()
 	_strew_clutter()
 	_props_layer = Node2D.new()
@@ -1515,7 +1542,7 @@ func _rebuild() -> void:
 		match feature.mode:
 			"area": _build_area(feature)
 			"light": _build_light(feature)
-			"building", "wall": pass
+			"building", "wall", "object": pass
 			_: _build_path(feature)
 	_build_bridges()
 	_board.add_child(_props_layer)
@@ -1541,7 +1568,15 @@ func _build_standing(houses: Array[ForgeFeature]) -> void:
 			_build_hedge(feature, standing)
 		else:
 			ForgeWall.build(feature, _clear_paths, standing, shadows, _style, _render_scale, _edge_noise)
+	for feature in _features:
+		if feature.visible and (feature.mode == "object" or _is_lamp(feature)):
+			ForgeObjects.build(feature.key, feature.anchors[0], feature.angle, feature.seed,
+				standing, shadows, _style, _render_scale, _edge_noise)
 	ForgeRoofs.build(houses, standing, shadows, _style, _render_scale, _edge_noise)
+
+## A light that is an object too, standing in the open.
+func _is_lamp(feature: ForgeFeature) -> bool:
+	return feature.mode == "light" and bool(ForgePalette.lights().get(feature.key, {}).get("stands", false))
 
 ## A hedge is a row of bushes, clipped to one size.
 func _build_hedge(feature: ForgeFeature, layer: Node2D) -> void:
@@ -1927,7 +1962,7 @@ func _off_buildings(point: Vector2, reach: float) -> bool:
 func _build_light(feature: ForgeFeature) -> void:
 	var cfg: Dictionary = ForgePalette.lights().get(feature.key, {})
 	var file := ForgeStyle.PROPS_DIR + str(cfg.get("prop", ""))
-	if cfg.is_empty() or feature.anchors.is_empty() or not ResourceLoader.exists(file):
+	if cfg.is_empty() or feature.anchors.is_empty() or _is_lamp(feature) or not ResourceLoader.exists(file):
 		return
 	var sprite := Sprite2D.new()
 	sprite.texture = load(file)
@@ -2108,6 +2143,14 @@ func _draw_overlay() -> void:
 			for p in feature.anchors:
 				_draw_handle(p)
 
+	if _tool == "place" and _cursor_on and ForgePalette.objects().has(_place_key):
+		# What the click would put down, where it would.
+		_ghost = load(ForgeObjects.files(_place_key, ForgeObjects.variant_of(_place_key, _place_seed))[0])
+		var margin := Vector2(CANVAS_MARGIN, CANVAS_MARGIN)
+		_overlay.draw_set_transform(margin + _cursor, deg_to_rad(_place_angle), Vector2.ONE / _render_scale)
+		_overlay.draw_texture(_ghost, -_ghost.get_size() * 0.5, Color(1, 1, 1, 0.6))
+		_overlay.draw_set_transform(margin)
+
 	# The painting in progress: what Enter will make of it.
 	for ring in _mask_preview:
 		if ring.size() >= 3:
@@ -2189,10 +2232,10 @@ func _stroke_shape(feature: ForgeFeature, color: Color, width: float) -> void:
 		if not feature.anchors.is_empty():
 			_overlay.draw_arc(feature.anchors[0], ForgeFeature.LIGHT_PICK, 0.0, TAU, 32, color, width)
 		return
-	var shape := feature.outline()
+	var shape := feature.footprint() if feature.mode == "object" else feature.outline()
 	if shape.size() < 2:
 		return
-	if feature.mode == "area" or feature.mode == "building":
+	if feature.mode == "area" or feature.mode == "building" or feature.mode == "object":
 		shape = shape + PackedVector2Array([shape[0]])
 	_overlay.draw_polyline(shape, color, width)
 
@@ -2201,6 +2244,8 @@ func _refresh_hint() -> void:
 		return
 	var help := ""
 	match _tool:
+		"select" when _selected() != null and _selected().mode == "object":
+			help = tr("Drag the object: move it · R: turn it · Del: delete")
 		"select" when _building(_selected_index) != null:
 			help = tr("Drag the building: move it · A corner: resize it · The round handle or R: turn it · Alt: ignore the grid · Del: delete")
 		"wall":
@@ -2219,7 +2264,7 @@ func _refresh_hint() -> void:
 		"polygon":
 			help = tr("Click the corners · Enter or click the first corner: close · Esc: cancel")
 		"place":
-			help = tr("Click to place the fire · Choose campfire or torch in the palette · Turn a torch in its properties")
+			help = tr("Click to put it down · Choose what in the palette · R: turn it")
 		"stroke":
 			if _freehand.is_empty():
 				help = tr("Draw the stroke in one go, then Enter · Esc: cancel")

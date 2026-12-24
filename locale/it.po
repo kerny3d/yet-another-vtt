@@ -828,17 +828,11 @@ msgstr "Fuoco da campo"
 msgid "Wall torch"
 msgstr "Torcia da parete"
 
-msgid "Place: put a fire on the map with a click (L)"
-msgstr "Posiziona: metti un fuoco sulla mappa con un clic (L)"
-
 msgid "Direction"
 msgstr "Direzione"
 
 msgid "Which way it faces: a torch hangs on the wall behind it"
 msgstr "Verso dove guarda: una torcia è appesa al muro dietro di sé"
-
-msgid "Click to place the fire · Choose campfire or torch in the palette · Turn a torch in its properties"
-msgstr "Clic: posiziona il fuoco · Scegli fuoco da campo o torcia nella tavolozza · Gira la torcia nelle proprietà"
 
 msgid "PCs"
 msgstr "PG"
@@ -1037,3 +1031,48 @@ msgstr "Clicca i punti · Invio o tasto destro: concludi · Clic sul primo punto
 
 msgid "Boundary: click the points of a fence, hedge, palisade or town wall (W)"
 msgstr "Confine: clicca i punti di staccionata, siepe, palizzata o mura (W)"
+
+msgid "Well"
+msgstr "Pozzo"
+
+msgid "Fountain"
+msgstr "Fontana"
+
+msgid "Market stall"
+msgstr "Bancarella"
+
+msgid "Cart"
+msgstr "Carretto"
+
+msgid "Barrels"
+msgstr "Barili"
+
+msgid "Crates"
+msgstr "Casse"
+
+msgid "Haystack"
+msgstr "Pagliaio"
+
+msgid "Woodpile"
+msgstr "Catasta"
+
+msgid "Statue"
+msgstr "Statua"
+
+msgid "Signpost"
+msgstr "Cartello"
+
+msgid "Trough"
+msgstr "Abbeveratoio"
+
+msgid "Lamp post"
+msgstr "Lampione"
+
+msgid "Place: put an object or a fire on the map with a click (L)"
+msgstr "Posiziona: metti un oggetto o un fuoco sulla mappa con un clic (L)"
+
+msgid "Click to put it down · Choose what in the palette · R: turn it"
+msgstr "Clicca per posarlo · Scegli cosa nella tavolozza · R: giralo"
+
+msgid "Drag the object: move it · R: turn it · Del: delete"
+msgstr "Trascina l'oggetto: spostalo · R: giralo · Canc: elimina"

@@ -81,7 +81,7 @@ toggle_mode = true
 
 [node name="PlaceTool" type="Button" parent="VBox/TopBar/ToolGroup/Tools" unique_id=1978576244]
 layout_mode = 2
-tooltip_text = "Place: put a fire on the map with a click (L)"
+tooltip_text = "Place: put an object or a fire on the map with a click (L)"
 theme_type_variation = &"ToolButton"
 toggle_mode = true
 
