@@ -8,6 +8,17 @@ a screen laid flat under the miniatures. Made with Godot 4, in GDScript.
 
 ![The players' screen at night: the same area and ruler, hidden NPCs left out](docs/screenshots/players-screen.jpg)
 
+## Offline, on purpose
+
+Dungeons & Dragons is a game of good company. It lives on the faces around the
+table, the dice that roll off the edge, the silence before a door is opened and
+the laughter after it - and very little of that survives a video call.
+
+So this is not a tool for playing remotely, and it is not missing that feature:
+there are no accounts, no servers and no online sessions, by choice. It puts the
+map, the light and the fog on the table, and leaves the game to the people
+sitting round it.
+
 ## What it does
 
 - **Maps** from images or Universal VTT files (.uvtt, .dd2vtt, .df2vtt), on a
