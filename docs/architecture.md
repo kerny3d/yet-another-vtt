@@ -153,6 +153,10 @@ move_element...) used by both the widgets and the tests, and is undoable
   leaves an opening, as bridges appear over rivers; town walls get a tower at
   each point and beside each gate. Drawn before the buildings, in the same
   layer, and all standing things share one shadow group.
+- **Towns** (059): ForgeTown.generate() is a pure function from a drawing and a
+  few choices (village or city, density, walls, seed) to ordinary elements,
+  lined along the roads already drawn or along those it lays. MapForge adds them
+  in one undo step; a town just made and untouched is replaced by the next one.
 - Grounds people make (057: cobbles, beaten earth, fields, streets) are ordinary
   terrains; a field also has an angle, the way its rows run. The palette shows
   only what the current tool draws.
@@ -186,8 +190,8 @@ In order; each step builds on the previous one.
    up, dead trees, dry scrub).
 3. **Villages and cities**: ~~buildings~~ (056, done); ~~grounds and
    boundaries~~ (057, done); ~~objects~~ (058, done);
-   then a generator that lines houses along the roads
-   drawn, as ordinary editable elements. A map is at most 50 x 50 cells (75 m):
+   ~~a generator that lines houses along the roads
+   drawn, as ordinary editable elements~~ (059, done). A map is at most 50 x 50 cells (75 m):
    a village's heart or a city quarter.
 4. **Dungeons**: tools for rooms, corridors, walls, doors; walls as high relief
    (their shadows come for free); a dungeon style.

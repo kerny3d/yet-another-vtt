@@ -104,6 +104,11 @@ min_value = 4.0
 max_value = 160.0
 value = 28.0
 
+[node name="TownButton" type="Button" parent="VBox/TopBar" unique_id=1590590591]
+layout_mode = 2
+tooltip_text = "Generate a village or a city"
+theme_type_variation = &"ToolButton"
+
 [node name="UndoButton" type="Button" parent="VBox/TopBar" unique_id=1325174464]
 layout_mode = 2
 tooltip_text = "Undo (Ctrl+Z)"

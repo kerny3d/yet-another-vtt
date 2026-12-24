@@ -53,6 +53,7 @@ const ICON_REROLL := preload("res://assets/ui/tabler/dice-5.svg")
 const ICON_GRID := preload("res://assets/ui/tabler/grid-dots.svg")
 const ICON_PLACE := preload("res://assets/ui/forge/flame.svg")
 
+const ICON_TOWN := preload("res://assets/ui/forge/village.svg")
 const ICON_WALL := preload("res://assets/ui/forge/wall.svg")
 const ICON_BUILD := preload("res://assets/ui/forge/home.svg")
 
@@ -75,6 +76,7 @@ const TOOLS := ["select", "brush", "polygon", "stroke", "build", "wall", "place"
 @onready var _palette: HBoxContainer = $VBox/TopBar/PaletteGroup/Palette
 @onready var _size_spin: SpinBox = $VBox/TopBar/SizeSpin
 @onready var _undo_btn: Button = $VBox/TopBar/UndoButton
+@onready var _town_btn: Button = $VBox/TopBar/TownButton
 @onready var _grid_btn: Button = $VBox/TopBar/GridButton
 @onready var _map_properties: GridContainer = $VBox/Workspace/InnerSplit/RightPanel/MapProperties
 @onready var _width_spin: SpinBox = $VBox/Workspace/InnerSplit/RightPanel/MapProperties/WidthSpin
@@ -134,6 +136,11 @@ var _stroke_key := "road"
 var _place_key := "campfire"
 ## Which way the next object faces.
 var _place_angle := 0
+var _town_popup: TownPopup
+## Counts the changes to the drawing, and where it stood when a town was made:
+## as long as they agree, that town is untouched (feature 059).
+var _edits := 0
+var _town_edit := -1
 ## The picture under the mouse, held here: a canvas does not keep what it draws.
 var _ghost: Texture2D
 ## Drawn before the click, so that the preview is what will be there.
@@ -733,6 +740,42 @@ func reroll_seed() -> void:
 		value = randi_range(1, 99999)
 	set_element_seed(_selected_index, value)
 
+## Fill the map with a village or a city (feature 059): see ForgeTown for the
+## options. A town just made and not touched since is replaced, not built upon.
+func generate_town(options: Dictionary) -> void:
+	confirm()
+	if _town_edit == _edits:
+		undo()
+	var town := ForgeTown.generate(_map_cells, _features, options)
+	if town.is_empty():
+		_town_edit = -1
+		_hint.text = tr("No room for a single house here.")
+		return
+	_remember()
+	# Numbered here, once per kind: asking for a free name each time would read
+	# the whole drawing again for every house.
+	var used := {}
+	for feature in _features:
+		used[feature.name] = true
+	var next := {}
+	for feature in town:
+		var label := ForgeDocument.type_label(feature.key)
+		var n: int = next.get(feature.key, 1)
+		while used.has("%s %d" % [label, n]):
+			n += 1
+		feature.name = "%s %d" % [label, n]
+		used[feature.name] = true
+		next[feature.key] = n + 1
+	for feature in town:
+		if ForgeTown.is_bed(feature):
+			_features.push_front(feature)
+		else:
+			_features.append(feature)
+	_selected_index = -1
+	set_tool("select")
+	_changed()
+	_town_edit = _edits
+
 func undo() -> void:
 	if _mask != null or not _draft.is_empty() or not _freehand.is_empty():
 		# Undoing a painting in progress drops it: nothing was committed yet.
@@ -869,6 +912,7 @@ func _remember() -> void:
 
 ## After any change to the drawing: redraw it and every view of it.
 func _changed() -> void:
+	_edits += 1
 	if _selected_index >= _features.size():
 		_selected_index = -1
 	_rebuild()
@@ -1196,6 +1240,13 @@ func _build_tool_bar() -> void:
 		var button: Button = _tool_buttons[key]
 		button.icon = icons[key]
 		button.pressed.connect(func() -> void: set_tool(key))
+	_town_btn.icon = ICON_TOWN
+	_town_btn.pressed.connect(func() -> void:
+		if _town_popup == null:
+			_town_popup = TownPopup.new()
+			_town_popup.requested.connect(generate_town)
+			add_child(_town_popup)
+		_town_popup.open_under(_town_btn))
 	_undo_btn.icon = ICON_UNDO
 	_undo_btn.pressed.connect(undo)
 	_grid_btn.icon = ICON_GRID
