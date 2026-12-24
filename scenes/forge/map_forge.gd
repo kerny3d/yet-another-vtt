@@ -53,7 +53,9 @@ const ICON_REROLL := preload("res://assets/ui/tabler/dice-5.svg")
 const ICON_GRID := preload("res://assets/ui/tabler/grid-dots.svg")
 const ICON_PLACE := preload("res://assets/ui/forge/flame.svg")
 
-const TOOLS := ["select", "brush", "polygon", "stroke", "place"]
+const ICON_BUILD := preload("res://assets/ui/forge/home.svg")
+
+const TOOLS := ["select", "brush", "polygon", "stroke", "build", "place"]
 
 @onready var _holder: Control = %CanvasHolder
 @onready var _canvas_container: SubViewportContainer = %CanvasContainer
@@ -65,6 +67,7 @@ const TOOLS := ["select", "brush", "polygon", "stroke", "place"]
 	"brush": $VBox/TopBar/ToolGroup/Tools/BrushTool,
 	"polygon": $VBox/TopBar/ToolGroup/Tools/PolygonTool,
 	"stroke": $VBox/TopBar/ToolGroup/Tools/StrokeTool,
+	"build": $VBox/TopBar/ToolGroup/Tools/BuildTool,
 	"place": $VBox/TopBar/ToolGroup/Tools/PlaceTool,
 }
 @onready var _palette: HBoxContainer = $VBox/TopBar/PaletteGroup/Palette
@@ -126,6 +129,16 @@ var _area_key := "forest"
 var _stroke_key := "road"
 ## What the place tool puts down (feature 031).
 var _light_key := "campfire"
+## The roof the building tool draws (feature 056), and the corner the drag that
+## draws one started from.
+var _roof_key := "thatch"
+var _building_from := Vector2.INF
+## The selected building under the mouse: "" when it is still, or "move",
+## "resize" (by the corner _drag_anchor) or "turn". It starts from the corners
+## it had when it was grabbed, at the point it was grabbed by.
+var _building_drag := ""
+var _grabbed_at := Vector2.ZERO
+var _grabbed_corners := PackedVector2Array()
 ## The fires' flames, live over the board (feature 031): never in the image.
 var _lighting := LightLayer.new()
 
@@ -164,6 +177,9 @@ var _edge_noise: Texture2D = null
 var _clear_paths: Array = []
 ## Outlines of the areas drawn after the one being built: its props keep out.
 var _covering: Array = []
+## The buildings standing on the map, as closed outlines in the same form as
+## _clear_paths: no prop grows in a house, wherever the wood is in the list.
+var _footprints: Array = []
 ## The relief: a float viewport of heights (ForgeStyle.relief_value), one texel
 ## per drawing pixel, painted by every shape that rises or sinks.
 var _relief: SubViewport = null
@@ -346,7 +362,7 @@ func selected_index() -> int:
 func current_tool() -> String:
 	return _tool
 
-## "select", "brush", "polygon" or "stroke". A painting, polygon or stroke in
+## One of TOOLS. A painting, polygon or stroke in
 ## progress is confirmed first rather than lost.
 func set_tool(tool_name: String) -> void:
 	if not TOOLS.has(tool_name):
@@ -375,6 +391,9 @@ func set_terrain(key: String) -> void:
 	elif ForgePalette.lights().has(key):
 		_light_key = key
 		set_tool("place")
+	elif ForgePalette.buildings().has(key):
+		_roof_key = key
+		set_tool("build")
 	else:
 		return
 	select_element(-1)
@@ -418,6 +437,45 @@ func place_light(point: Vector2) -> void:
 	_selected_index = _features.size() - 1
 	_changed()
 
+## Put up a building between two opposite corners (feature 056), on the grid
+## lines unless `snap` is off. Less than a cell wide or deep, it is no building.
+func place_building(from: Vector2, to: Vector2, snap := true) -> void:
+	confirm()
+	var corners := ForgeBuilding.dragged(from, to, snap)
+	if corners.is_empty():
+		return
+	_remember()
+	var feature := ForgeFeature.make("building", _roof_key, corners, randi_range(1, 99999))
+	feature.name = _free_name(_roof_key)
+	_features.append(feature)
+	_selected_index = _features.size() - 1
+	_changed()
+
+func move_building(index: int, by: Vector2, snap := true) -> void:
+	var house := _building(index)
+	if house != null:
+		_set_corners(house, ForgeBuilding.moved(house.anchors, house.angle, by, snap), house.angle)
+
+## Drag one corner of a building to a point; the opposite one stays put.
+func resize_building(index: int, corner: int, to: Vector2, snap := true) -> void:
+	var house := _building(index)
+	if house != null:
+		_set_corners(house, ForgeBuilding.resized(house.anchors, house.angle, corner, to, snap), house.angle)
+
+func _building(index: int) -> ForgeFeature:
+	if index < 0 or index >= _features.size() or _features[index].mode != "building":
+		return null
+	return _features[index]
+
+func _set_corners(house: ForgeFeature, corners: PackedVector2Array, angle: int) -> void:
+	if corners == house.anchors and angle == house.angle:
+		_refresh_properties()
+		return
+	_remember()
+	house.anchors = corners
+	house.angle = angle
+	_changed()
+
 ## The flames over the board, as the table will show them.
 func lighting() -> LightLayer:
 	return _lighting
@@ -440,7 +498,9 @@ func confirm() -> void:
 ## Esc: whatever is in progress is dropped; with nothing in progress, the
 ## selection is.
 func cancel() -> void:
-	if _mask != null or not _draft.is_empty() or not _freehand.is_empty():
+	if _building_from != Vector2.INF:
+		_building_from = Vector2.INF
+	elif _mask != null or not _draft.is_empty() or not _freehand.is_empty():
 		_mask = null
 		_mask_preview.clear()
 		_brushing = false
@@ -534,10 +594,18 @@ static func _types_for(feature: ForgeFeature) -> Dictionary:
 	match feature.mode:
 		"area": return ForgePalette.regions()
 		"light": return ForgePalette.lights()
+		"building": return ForgePalette.buildings()
 	return ForgePalette.paths()
 
-## Turn a light (feature 031), in 45-degree steps round the full circle.
+## Turn a light (feature 031) in 45-degree steps, or a building (feature 056) in
+## 15-degree ones, round the full circle.
 func set_element_angle(index: int, degrees: int) -> void:
+	var house := _building(index)
+	if house != null:
+		var turn := ForgeBuilding.nearest_step(degrees)
+		var corners := house.anchors if turn == house.angle else ForgeBuilding.turned(house.anchors, turn)
+		_set_corners(house, corners, turn)
+		return
 	if index < 0 or index >= _features.size() or _features[index].mode != "light":
 		return
 	var angle := posmod(int(round(degrees / 45.0)) * 45, 360)
@@ -788,6 +856,7 @@ func _on_canvas_input(event: InputEvent) -> void:
 		"brush": _brush_button(mb, at)
 		"polygon": _polygon_button(mb, at)
 		"stroke": _stroke_button(mb, at)
+		"build": _build_button(mb, at)
 		"place":
 			if mb.pressed and mb.button_index == MOUSE_BUTTON_LEFT:
 				place_light(at)
@@ -801,7 +870,9 @@ func _on_mouse_moved(at: Vector2) -> void:
 	var held := Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) or Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT)
 	if not held:
 		_end_drag()
-	if _drag_anchor >= 0:
+	if _building_drag != "":
+		_drag_building(at)
+	elif _drag_anchor >= 0:
 		_move_anchor(at)
 	elif _brushing:
 		paint(PackedVector2Array([_brush_last, at]), _brush_adds)
@@ -812,8 +883,10 @@ func _on_mouse_moved(at: Vector2) -> void:
 	_overlay.queue_redraw()
 
 func _end_drag() -> void:
-	if _drag_anchor >= 0 and _drag_moved:
+	if (_drag_anchor >= 0 or _building_drag != "") and _drag_moved:
 		_changed()
+	_building_drag = ""
+	_building_from = Vector2.INF
 	_drag_anchor = -1
 	_drag_moved = false
 	_brushing = false
@@ -864,6 +937,20 @@ func _stroke_button(mb: InputEventMouseButton, at: Vector2) -> void:
 		_drawing_freehand = false
 	_refresh_hint()
 
+func _build_button(mb: InputEventMouseButton, at: Vector2) -> void:
+	if mb.button_index != MOUSE_BUTTON_LEFT:
+		return
+	if mb.pressed:
+		_building_from = at
+	elif _building_from != Vector2.INF:
+		var from := _building_from
+		_building_from = Vector2.INF
+		place_building(from, at, _snapping())
+
+## Alt lets go of the grid.
+func _snapping() -> bool:
+	return not Input.is_key_pressed(KEY_ALT)
+
 func _on_canvas_exited() -> void:
 	_cursor_on = false
 	_overlay.queue_redraw()
@@ -893,6 +980,10 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		set_tool("polygon")
 	elif ke.keycode == KEY_S and not ke.ctrl_pressed:
 		set_tool("stroke")
+	elif ke.keycode == KEY_H and not ke.ctrl_pressed:
+		set_tool("build")
+	elif ke.keycode == KEY_R and not ke.ctrl_pressed and _building(_selected_index) != null and _building_drag == "":
+		set_element_angle(_selected_index, _selected().angle + 90)
 	elif ke.keycode == KEY_L and not ke.ctrl_pressed:
 		set_tool("place")
 	else:
@@ -906,7 +997,16 @@ func _press_select(at: Vector2) -> void:
 	# Grabbing a handle of what is already selected beats re-picking, so a handle
 	# lying over another shape stays reachable.
 	var current := _selected()
-	if current != null:
+	if current != null and current.mode == "building":
+		if at.distance_to(ForgeBuilding.turn_handle(current.anchors)) <= HANDLE_RADIUS:
+			_grab_building("turn", at)
+			return
+		var corner := current.anchor_at(at, HANDLE_RADIUS)
+		if corner >= 0:
+			_grab_building("resize", at)
+			_drag_anchor = corner
+			return
+	elif current != null:
 		var anchor := current.anchor_at(at, HANDLE_RADIUS)
 		if anchor >= 0:
 			_remember()
@@ -917,6 +1017,8 @@ func _press_select(at: Vector2) -> void:
 	for i in range(_features.size() - 1, -1, -1):
 		if _features[i].visible and _features[i].contains(at, _path_width(_features[i])):
 			select_element(i)
+			if _features[i].mode == "building":
+				_grab_building("move", at)
 			# A fire is only its point: picking it up is already grabbing it.
 			if _features[i].mode == "light":
 				_remember()
@@ -924,6 +1026,43 @@ func _press_select(at: Vector2) -> void:
 				_drag_moved = false
 			return
 	select_element(-1)
+
+func _grab_building(how: String, at: Vector2) -> void:
+	_building_drag = how
+	_grabbed_at = at
+	_grabbed_corners = _selected().anchors
+	_drag_moved = false
+
+## The building follows the mouse. The drawing is remembered for undo only once
+## something really changes: a click alone is not an edit.
+func _drag_building(at: Vector2) -> void:
+	var house := _building(_selected_index)
+	if house == null:
+		return
+	var corners := house.anchors
+	var angle := house.angle
+	match _building_drag:
+		"move":
+			# A hand is never quite still: a click must not nudge a house that
+			# stands off the grid.
+			if not _drag_moved and at.distance_to(_grabbed_at) < PAINT_STEP:
+				return
+			corners = ForgeBuilding.moved(_grabbed_corners, angle, at - _grabbed_at, _snapping())
+		"resize":
+			corners = ForgeBuilding.resized(_grabbed_corners, angle, _drag_anchor, at, _snapping())
+		"turn":
+			var towards := at - ForgeBuilding.centre_of(_grabbed_corners)
+			angle = ForgeBuilding.nearest_step(rad_to_deg(towards.angle()) + 90.0)
+			if angle != house.angle:
+				corners = ForgeBuilding.turned(_grabbed_corners, angle)
+	if corners == house.anchors and angle == house.angle:
+		return
+	if not _drag_moved:
+		_remember()
+	_drag_moved = true
+	house.anchors = corners
+	house.angle = angle
+	_rebuild()
 
 func _move_anchor(to: Vector2) -> void:
 	var feature := _selected()
@@ -965,7 +1104,7 @@ func _path_width(feature: ForgeFeature) -> float:
 
 func _build_tool_bar() -> void:
 	var icons := {"select": ICON_SELECT, "brush": ICON_BRUSH, "polygon": ICON_POLYGON,
-		"stroke": ICON_STROKE, "place": ICON_PLACE}
+		"stroke": ICON_STROKE, "build": ICON_BUILD, "place": ICON_PLACE}
 	for key in _tool_buttons:
 		var button: Button = _tool_buttons[key]
 		button.icon = icons[key]
@@ -984,7 +1123,7 @@ func _build_palette() -> void:
 		child.queue_free()
 	_swatches.clear()
 	var first := true
-	for table in [ForgePalette.regions(), ForgePalette.paths(), ForgePalette.lights()]:
+	for table in [ForgePalette.regions(), ForgePalette.paths(), ForgePalette.buildings(), ForgePalette.lights()]:
 		if not first:
 			_palette.add_child(VSeparator.new())
 		first = false
@@ -1009,12 +1148,16 @@ func _sync_swatches() -> void:
 			current = _stroke_key
 		elif ForgePalette.lights().has(key):
 			current = _light_key
+		elif ForgePalette.buildings().has(key):
+			current = _roof_key
 		(_swatches[key] as Button).set_pressed_no_signal(key == current)
 
 ## A small picture of a terrain or stroke type, from the style's own texture.
 func swatch_texture(key: String) -> Texture2D:
 	if ForgePalette.lights().has(key):
 		return load(ForgeStyle.PROPS_DIR + str(ForgePalette.lights()[key]["prop"]))
+	if ForgePalette.buildings().has(key):
+		return ForgeRoofs.swatch(_style.roofs[key], _style.roof_weather)
 	var look := _style.look(key)
 	if bool(look.get("water", false)):
 		var gradient := Gradient.new()
@@ -1183,10 +1326,17 @@ func _refresh_properties() -> void:
 	_seed_spin.value = feature.seed
 	# A fire has no density nor randomness, but a direction.
 	var light := feature.mode == "light"
-	for node in [_density_label, _density_spin, _seed_label, _seed_row]:
+	var building := feature.mode == "building"
+	for node in [_density_label, _density_spin]:
+		node.visible = not light and not building
+	for node in [_seed_label, _seed_row]:
 		node.visible = not light
-	_angle_label.visible = light
-	_angle_spin.visible = light
+	_angle_label.visible = light or building
+	_angle_spin.visible = light or building
+	_angle_spin.step = ForgeBuilding.ANGLE_STEP if building else 45
+	_angle_spin.max_value = 360 - _angle_spin.step
+	_angle_spin.tooltip_text = tr("Which way it is turned (R: a quarter turn)") if building \
+		else tr("Which way it faces: a torch hangs on the wall behind it")
 	_angle_spin.value = feature.angle
 	_syncing = false
 
@@ -1244,6 +1394,12 @@ func _rebuild() -> void:
 				_clear_paths.append([ForgeGeometry.wobble_polyline(
 					feature.outline(), _noise, float(cfg["wobble"])), float(cfg["width"]) * 0.5,
 					feature.key])
+	var houses: Array[ForgeFeature] = []
+	_footprints.clear()
+	for feature in _features:
+		if feature.mode == "building" and feature.visible:
+			houses.append(feature)
+			_footprints.append([feature.anchors + PackedVector2Array([feature.anchors[0]]), 0.0])
 	_covering.clear()
 	_strew_clutter()
 	_props_layer = Node2D.new()
@@ -1262,9 +1418,14 @@ func _rebuild() -> void:
 		match feature.mode:
 			"area": _build_area(feature)
 			"light": _build_light(feature)
+			"building": pass
 			_: _build_path(feature)
 	_build_bridges()
 	_board.add_child(_props_layer)
+	# Over the trees, which keep off them anyway: a crown never hides an eave.
+	var buildings := Node2D.new()
+	_board.add_child(buildings)
+	ForgeRoofs.build(houses, buildings, _style, _render_scale, _edge_noise)
 	_lighting.set_area(Rect2(Vector2.ZERO, Vector2(_canvas_size)))
 	_lighting.set_lights(_as_document().lights(), float(ForgeDocument.DEFAULT_PX_PER_CELL), Vector2.ZERO)
 	_refresh_hint()
@@ -1475,17 +1636,6 @@ func _relief_step(ring: PackedVector2Array, at: float, mat: ShaderMaterial) -> v
 		poly.material = mat
 		_relief_board.add_child(poly)
 
-func _strip_mesh(strip: Dictionary) -> ArrayMesh:
-	var arrays := []
-	arrays.resize(Mesh.ARRAY_MAX)
-	arrays[Mesh.ARRAY_VERTEX] = strip["points"]
-	arrays[Mesh.ARRAY_COLOR] = strip["colors"]
-	arrays[Mesh.ARRAY_INDEX] = strip["indices"]
-	var mesh := ArrayMesh.new()
-	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays, [], {},
-		Mesh.ARRAY_FLAG_USE_2D_VERTICES)
-	return mesh
-
 ## A terrain laid over a ring: solid inside, blending out across its border.
 func _lay_terrain(ring: PackedVector2Array, key: String) -> void:
 	var look := _style.look(key)
@@ -1502,7 +1652,7 @@ func _lay_terrain(ring: PackedVector2Array, key: String) -> void:
 	if (strip["indices"] as PackedInt32Array).is_empty():
 		return
 	var band := MeshInstance2D.new()
-	band.mesh = _strip_mesh(strip)
+	band.mesh = ForgeGeometry.strip_mesh(strip)
 	band.material = _terrain_material(key)
 	_board.add_child(band)
 
@@ -1586,7 +1736,7 @@ func _add_props(files: Array, places: Array, height: float, tint := Color.WHITE,
 		var size := texture.get_size() / _render_scale
 		# Props keep off roads and rivers, but a crown may overhang them a bit.
 		var list: Array = by_picture[index].filter(func(place) -> bool:
-			return ForgeGeometry.outside_all(place.position, _covering) 				and ForgeGeometry.clear_of(place.position, _clear_paths, size.x * 0.2 * place.scale))
+			return _off_buildings(place.position, size.x * 0.3 * place.scale) and ForgeGeometry.outside_all(place.position, _covering) 				and ForgeGeometry.clear_of(place.position, _clear_paths, size.x * 0.2 * place.scale))
 		if list.is_empty():
 			continue
 		var mesh := _quad_mesh(size)
@@ -1628,6 +1778,13 @@ func _add_props(files: Array, places: Array, height: float, tint := Color.WHITE,
 		node.self_modulate = tint
 		node.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 		layer.add_child(node)
+
+## Whether a prop whose crown reaches `reach` stands clear of every building.
+func _off_buildings(point: Vector2, reach: float) -> bool:
+	for footprint in _footprints:
+		if Geometry2D.is_point_in_polygon(point, footprint[0]):
+			return false
+	return ForgeGeometry.clear_of(point, _footprints, reach)
 
 ## A fire's picture (feature 031): stones and logs, or the torch on its
 ## bracket, turned to face its way. The flame is not drawn here but live over
@@ -1806,11 +1963,15 @@ func _draw_overlay() -> void:
 			if shape.size() >= 3:
 				_overlay.draw_colored_polygon(shape, Color(0.35, 0.75, 1.0, 0.10))
 		_stroke_shape(feature, Color(0.45, 0.85, 1.0, 0.95), 2.0)
+		if _tool == "select" and feature.mode == "building":
+			var handle := ForgeBuilding.turn_handle(feature.anchors)
+			_overlay.draw_line((feature.anchors[0] + feature.anchors[1]) * 0.5, handle, Color(0.45, 0.85, 1.0, 0.95), 2.0)
+			_draw_handle(handle)
+			if _building_drag == "resize":
+				_draw_size(feature.anchors)
 		if _tool == "select":
 			for p in feature.anchors:
-				var hot: bool = _cursor_on and p.distance_to(_cursor) <= HANDLE_RADIUS
-				_overlay.draw_circle(p, 6.5, Color(0, 0, 0, 0.6))
-				_overlay.draw_circle(p, 5.0, Color(1.0, 0.9, 0.35) if hot else Color(0.45, 0.85, 1.0))
+				_draw_handle(p)
 
 	# The painting in progress: what Enter will make of it.
 	for ring in _mask_preview:
@@ -1827,6 +1988,13 @@ func _draw_overlay() -> void:
 		for p in _draft:
 			_overlay.draw_circle(p, 4.0, _DRAFT)
 
+	if _building_from != Vector2.INF:
+		var house := ForgeBuilding.dragged(_building_from, _cursor, _snapping())
+		if not house.is_empty():
+			_overlay.draw_colored_polygon(house, Color(_DRAFT, 0.25))
+			_overlay.draw_polyline(house + PackedVector2Array([house[0]]), _DRAFT, 2.0)
+			_draw_size(house)
+
 	if _freehand.size() >= 2:
 		var width := float(ForgePalette.paths().get(_stroke_key, {}).get("width", 20.0))
 		_overlay.draw_polyline(_freehand, Color(_DRAFT, 0.35), width)
@@ -1835,6 +2003,21 @@ func _draw_overlay() -> void:
 	if _tool == "brush" and _cursor_on:
 		var erasing := Input.is_key_pressed(KEY_SHIFT) or (_brushing and not _brush_adds)
 		_overlay.draw_arc(_cursor, brush_radius(), 0.0, TAU, 48, _ERASE if erasing else _PAINT, 1.5)
+
+func _draw_handle(at: Vector2) -> void:
+	var hot: bool = _cursor_on and at.distance_to(_cursor) <= HANDLE_RADIUS
+	_overlay.draw_circle(at, 6.5, Color(0, 0, 0, 0.6))
+	_overlay.draw_circle(at, 5.0, Color(1.0, 0.9, 0.35) if hot else Color(0.45, 0.85, 1.0))
+
+## A building's size in cells, in the middle of it, while it is being sized.
+func _draw_size(corners: PackedVector2Array) -> void:
+	var size := (ForgeBuilding.size_of(corners) / ForgeBuilding.CELL).snapped(Vector2(0.1, 0.1))
+	var text := "%s × %s" % [String.num(size.x, 1).trim_suffix(".0"), String.num(size.y, 1).trim_suffix(".0")]
+	var font := _overlay.get_theme_default_font()
+	var wide := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 16)
+	var at := ForgeBuilding.centre_of(corners) + Vector2(-wide.x * 0.5, wide.y * 0.3)
+	_overlay.draw_string_outline(font, at, text, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, 6, Color(0, 0, 0, 0.8))
+	_overlay.draw_string(font, at, text, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color.WHITE)
 
 ## One line per cell edge across the map, faint enough to draw through.
 func _draw_grid() -> void:
@@ -1869,7 +2052,7 @@ func _stroke_shape(feature: ForgeFeature, color: Color, width: float) -> void:
 	var shape := feature.outline()
 	if shape.size() < 2:
 		return
-	if feature.mode == "area":
+	if feature.mode == "area" or feature.mode == "building":
 		shape = shape + PackedVector2Array([shape[0]])
 	_overlay.draw_polyline(shape, color, width)
 
@@ -1878,6 +2061,10 @@ func _refresh_hint() -> void:
 		return
 	var help := ""
 	match _tool:
+		"select" when _building(_selected_index) != null:
+			help = tr("Drag the building: move it · A corner: resize it · The round handle or R: turn it · Alt: ignore the grid · Del: delete")
+		"build":
+			help = tr("Drag from corner to corner to put up a building · Choose the roof in the palette · Alt: ignore the grid")
 		"select":
 			help = tr("Click: select · Drag a point: move it · Double click on the edge: add a point · Right click on a point: remove it · Del: delete")
 		"brush":

@@ -974,3 +974,27 @@ msgstr "Gittata o area di un attacco, per master e giocatori. Trascina la manigl
 
 msgid "Click a PC or NPC for its range, or a cell for the area of an attack\nRight click or Esc to cancel"
 msgstr "Clicca un PG o un PNG per la sua gittata, o una casella per l'area di un attacco\nTasto destro o Esc per annullare"
+
+msgid "Thatch"
+msgstr "Paglia"
+
+msgid "Shingles"
+msgstr "Legno"
+
+msgid "Tiles"
+msgstr "Tegole"
+
+msgid "Slate"
+msgstr "Ardesia"
+
+msgid "Building: drag a rectangle to put up a house (H)"
+msgstr "Edificio: trascina un rettangolo per costruire una casa (H)"
+
+msgid "Which way it is turned (R: a quarter turn)"
+msgstr "Di quanto è girato (R: un quarto di giro)"
+
+msgid "Drag the building: move it · A corner: resize it · The round handle or R: turn it · Alt: ignore the grid · Del: delete"
+msgstr "Trascina l'edificio: spostalo · Un angolo: ridimensionalo · Maniglia tonda o R: giralo · Alt: ignora la griglia · Canc: elimina"
+
+msgid "Drag from corner to corner to put up a building · Choose the roof in the palette · Alt: ignore the grid"
+msgstr "Trascina da un angolo all'altro per costruire un edificio · Scegli il tetto nella tavolozza · Alt: ignora la griglia"

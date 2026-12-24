@@ -64,9 +64,23 @@ static func lights() -> Dictionary:
 		},
 	}
 
+## Buildings drawn on the grid (feature 056), by what covers their roof.
+static func buildings() -> Dictionary:
+	return {
+		"thatch": {"label": "Thatch"},
+		"shingles": {"label": "Shingles"},
+		"tiles": {"label": "Tiles"},
+		"slate": {"label": "Slate"},
+	}
+
 static func texture(file_name: String) -> Texture2D:
 	return load(DIR + file_name) as Texture2D
 
 ## The fires' names, spelled out so the translation check finds them.
 static func light_labels() -> Array[String]:
 	return [TranslationServer.translate("Campfire"), TranslationServer.translate("Wall torch")]
+
+## The roofs' names, for the same reason.
+static func building_labels() -> Array[String]:
+	return [TranslationServer.translate("Thatch"), TranslationServer.translate("Shingles"),
+		TranslationServer.translate("Tiles"), TranslationServer.translate("Slate")]

@@ -84,6 +84,11 @@ var terrains := {}
 ## width and how far it reaches onto each bank (map px), how high it stands
 ## (its shadow on the water).
 var bridge := {}
+## Roofs (feature 056), by material: the two colours its tiles vary between,
+## the depth of a row and the width of a tile (map px), how steep it is.
+var roofs := {}
+## What the biome does to every roof: snow and moss (0-1), a tint.
+var roof_weather := {"snow": 0.0, "moss": 0.12, "tint": Color.WHITE}
 ## Small things strewn over the whole ground before anything is drawn on it,
 ## so open ground is never bare: props, spacing (drawing px), scale, height.
 ## Whatever is drawn later covers them.
@@ -245,6 +250,7 @@ static func _winter(s: ForgeStyle) -> void:
 	s.clutter = {"props": _numbered("boulder_snow", 6), "spacing": 140.0,
 		"scale": [0.06, 0.13], "height": 8.0}
 	s.bridge["wood"] = Color(0.42, 0.36, 0.3)
+	s.roof_weather = {"snow": 0.8, "moss": 0.0, "tint": Color(0.94, 0.96, 1.0)}
 	s.grade = {"contrast": 1.04, "saturation": 0.82, "warmth": -0.05, "brightness": 1.02}
 
 ## Arid: cracked earth and sand, dead trees and dry scrub where the woods were,
@@ -269,6 +275,7 @@ static func _arid(s: ForgeStyle) -> void:
 		"prop_tint": Color(1.0, 0.88, 0.74)})
 	_tweak(s, "road", {"tint": Color(0.98, 0.86, 0.7)})
 	_tweak(s, "trail", {"tint": Color(0.98, 0.88, 0.72)})
+	s.roof_weather = {"snow": 0.0, "moss": 0.0, "tint": Color(1.06, 0.98, 0.86)}
 	s.grade = {"contrast": 1.08, "saturation": 0.86, "warmth": 0.08, "brightness": 1.02}
 
 ## Swamp: mud and rank grass, dark wet woods, murky green water crowded with
@@ -287,6 +294,7 @@ static func _swamp(s: ForgeStyle) -> void:
 	_tweak(s, "river", {"shallow": Color(0.3, 0.36, 0.2), "deep": Color(0.12, 0.16, 0.1), "clarity": 0.35})
 	_tweak(s, "road", {"tint": Color(0.7, 0.66, 0.56), "saturation": 0.35})
 	_tweak(s, "trail", {"tint": Color(0.66, 0.64, 0.52), "saturation": 0.35})
+	s.roof_weather = {"snow": 0.0, "moss": 0.6, "tint": Color(0.84, 0.86, 0.78)}
 	s.grade = {"contrast": 1.04, "saturation": 0.84, "warmth": 0.0, "brightness": 0.96}
 
 static func _water(extra := {}) -> Dictionary:
@@ -348,6 +356,16 @@ static func semi_realistic() -> ForgeStyle:
 	}
 	s.bridge = {"wood": Color(0.47, 0.38, 0.28), "plank": 16.0, "reach": 34.0,
 		"height": 22.0}
+	s.roofs = {
+		"thatch": {"base": Color(0.72, 0.6, 0.38), "other": Color(0.46, 0.36, 0.2),
+			"course": 74.0, "tile": 10.0, "pitch": 0.9},
+		"shingles": {"base": Color(0.5, 0.39, 0.28), "other": Color(0.36, 0.28, 0.21),
+			"course": 24.0, "tile": 15.0, "pitch": 0.75},
+		"tiles": {"base": Color(0.6, 0.35, 0.25), "other": Color(0.47, 0.26, 0.19),
+			"course": 25.0, "tile": 13.0, "pitch": 0.65},
+		"slate": {"base": Color(0.38, 0.42, 0.47), "other": Color(0.27, 0.3, 0.35),
+			"course": 17.0, "tile": 14.0, "pitch": 0.85},
+	}
 	s.clutter = {"props": _numbered("boulder", 10), "spacing": 115.0,
 		"scale": [0.06, 0.14], "height": 8.0}
 	s.grade = {"contrast": 1.06, "saturation": 0.9, "warmth": 0.03, "brightness": 1.0}
