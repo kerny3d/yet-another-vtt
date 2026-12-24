@@ -32,7 +32,10 @@ a screen laid flat under the miniatures. Made with Godot 4, in GDScript.
 
 ## Running it
 
-Open the folder with [Godot](https://godotengine.org) 4.6 or later and press
+Each release has a download for Windows x64 and one for Linux x64: unpack it
+and start the program.
+
+From the source, open the folder with [Godot](https://godotengine.org) 4.8 or later and press
 Play. To try Map Forge, set `vtt/features/map_forge` to true (see
 `CLAUDE.md` for how feature flags work).
 

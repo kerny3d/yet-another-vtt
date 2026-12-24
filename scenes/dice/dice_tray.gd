@@ -34,7 +34,9 @@ const STILL_SPIN := 0.6
 const STILL_FRAMES := 12
 ## Leaning more than this is not lying on a face.
 const MAX_TILT := deg_to_rad(8.0)
-const MAX_NUDGES := 6
+const MAX_NUDGES := 14
+## After this many each nudge is stronger: some dice wedge against another one.
+const GENTLE_NUDGES := 6
 ## Past this the dice are read as they are: nothing waits forever.
 const TIMEOUT_S := 15.0
 
@@ -225,11 +227,12 @@ func _physics_process(delta: float) -> void:
 			# Leaning on a wall, a miniature or another die: a small hop and a
 			# twist until it lies on a face.
 			_nudges[i] += 1
+			var strength := 1.0 + 0.25 * maxi(0, _nudges[i] - GENTLE_NUDGES)
 			_still_frames[i] = 0
 			die.sleeping = false
-			die.apply_central_impulse(Vector3.UP * rng.randf_range(25.0, 45.0)
-				+ Vector3(rng.randf_range(-15.0, 15.0), 0.0, rng.randf_range(-15.0, 15.0)))
-			die.apply_torque_impulse(_random_direction() * rng.randf_range(2.0, 5.0))
+			die.apply_central_impulse((Vector3.UP * rng.randf_range(25.0, 45.0)
+				+ Vector3(rng.randf_range(-15.0, 15.0), 0.0, rng.randf_range(-15.0, 15.0))) * strength)
+			die.apply_torque_impulse(_random_direction() * rng.randf_range(2.0, 5.0) * strength)
 			all_still = false
 	if all_still or _elapsed > TIMEOUT_S:
 		_rolling = false

@@ -176,4 +176,7 @@ In order; each step builds on the previous one.
 - A short spec for features with interface or behaviour to agree on; no plan or
   task documents. This file holds the big picture.
 - A failing test first (tests/test_*.gd); reference renders for visual work.
-- One branch per feature, fast-forwarded to master, then deleted.
+- Gitflow (055): one branch per feature, fast-forwarded to `develop`, then
+  deleted; `master` only receives releases, tagged `vX.Y.Z`. GitHub runs the
+  tests on every push to `develop` and builds Windows and Linux x64 from the
+  tag (.github/, specs/055-release-pipeline).
