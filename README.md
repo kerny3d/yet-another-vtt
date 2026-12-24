@@ -41,6 +41,33 @@ sitting round it.
 - Projects are saved as a single `.yavtt` file. Interface in Italian and
   English.
 
+## A closer look
+
+**Hidden enemies.** The same spot at the same moment. The master sees who is
+lying in wait, faded and with a dashed border, and lets each one out with a click;
+the players see only what they are meant to.
+
+| The master | The players |
+| --- | --- |
+| ![The master's map: a wolf and a goblin in the open; an orc, a bandit and a second goblin faded, with a dashed border](docs/screenshots/hidden-master.jpg) | ![The players' screen: the same spot with only the wolf and the goblin](docs/screenshots/hidden-players.jpg) |
+
+**3D dice.** They roll across the players' screen, bounce off the miniatures and
+are read where they stop.
+
+![Seven dice of different kinds lying on the village map among the tokens](docs/screenshots/dice-players.jpg)
+
+The master can also roll in secret, in a small tray nobody else sees, and keeps
+the history of both.
+
+![The master's window with the Dice tab: the secret tray, the history and the players' preview](docs/screenshots/dice-master.jpg)
+
+**Map Forge** (work in progress). A walled city generated in one click: every
+house, wall and stall can then be moved, changed or deleted.
+
+![The Map Forge editor with a small walled city, its list of elements and its tools](docs/screenshots/map-forge.jpg)
+
+![A larger walled city, as Map Forge renders it](docs/screenshots/map-forge-city.jpg)
+
 ## Running it
 
 Each release has a download for Windows x64 and one for Linux x64: unpack it
