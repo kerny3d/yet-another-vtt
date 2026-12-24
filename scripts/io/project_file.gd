@@ -45,9 +45,14 @@ const SHAPE := {
 ## half way - one map image moved off the disk is enough - destroyed the project
 ## it was meant to update. Now a failure costs the new save and nothing else.
 static func save(path: String, session: Node) -> String:
+	return write(path, snapshot(session))
+
+## Write a snapshot(). It touches nothing but files, so it may run on a thread
+## (feature 054).
+static func write(path: String, project: Dictionary) -> String:
 	var tmp := path + ".tmp"
 	var sizes := {}
-	var err := _write_archive(tmp, session, sizes)
+	var err := _write_archive(tmp, project, sizes)
 	if err == "":
 		err = archive_problem(tmp, sizes)
 	if err != "":
@@ -92,13 +97,27 @@ static func archive_problem(path: String, sizes: Dictionary) -> String:
 	reader.close()
 	return problem
 
-## Fills `sizes` with what was written: key -> bytes.
-static func _write_archive(path: String, session: Node, sizes: Dictionary) -> String:
+## Write what snapshot() took. Fills `sizes` with what was written: key -> bytes.
+static func _write_archive(path: String, project: Dictionary, sizes: Dictionary) -> String:
 	var packer := ZIPPacker.new()
 	var err := packer.open(path)
 	if err != OK:
 		return TranslationServer.translate("Could not open '%s' for writing: %s") % [path, error_string(err)]
+	for asset in project["assets"]:
+		var write_err := _write_file_to_zip(packer, asset[1], asset[0], sizes)
+		if write_err != "":
+			packer.close()
+			return write_err
+	var json_err := _write_entry(packer, "project.json", JSON.stringify(project["json"], "\t").to_utf8_buffer(), sizes)
+	var close_err := packer.close()
+	if json_err == "" and close_err != OK:
+		return TranslationServer.translate("ZIP write error for '%s': %s") % [path.get_file(), error_string(close_err)]
+	return json_err
 
+## The whole project as it is now, sharing nothing with the session: {json: the
+## content of project.json, assets: [[key in the archive, file on disk], ...]}.
+static func snapshot(session: Node) -> Dictionary:
+	var assets: Array = []
 	var json_dict := {
 		"version": VERSION,
 		"player_map_index": session.player_map_index,
@@ -132,10 +151,7 @@ static func _write_archive(path: String, session: Node, sizes: Dictionary) -> St
 		if map.image_path != "":
 			var zip_key := _asset_key("maps", map.map_id, map.image_path)
 			map_entry["image"] = zip_key
-			var write_err := _write_file_to_zip(packer, map.image_path, zip_key, sizes)
-			if write_err != "":
-				packer.close()
-				return write_err
+			assets.append([zip_key, map.image_path])
 		if map.forge != null:
 			map_entry["forge"] = map.forge.to_dict()
 		if map.master_zoom > 0.0:
@@ -177,10 +193,7 @@ static func _write_archive(path: String, session: Node, sizes: Dictionary) -> St
 		if player.token_path != "":
 			var zip_key := _asset_key("tokens", player.id, player.token_path)
 			player_entry["token"] = zip_key
-			var write_err := _write_file_to_zip(packer, player.token_path, zip_key, sizes)
-			if write_err != "":
-				packer.close()
-				return write_err
+			assets.append([zip_key, player.token_path])
 		json_dict["players"].append(player_entry)
 
 	# --- Audio ---
@@ -195,19 +208,10 @@ static func _write_archive(path: String, session: Node, sizes: Dictionary) -> St
 		if track.audio_path != "":
 			var zip_key := _asset_key("audio", str(track_index), track.audio_path)
 			audio_entry["file"] = zip_key
-			var write_err := _write_file_to_zip(packer, track.audio_path, zip_key, sizes)
-			if write_err != "":
-				packer.close()
-				return write_err
+			assets.append([zip_key, track.audio_path])
 		json_dict["audio"].append(audio_entry)
 
-	# --- Write project.json ---
-	var json_str := JSON.stringify(json_dict, "\t")
-	var json_err := _write_entry(packer, "project.json", json_str.to_utf8_buffer(), sizes)
-	var close_err := packer.close()
-	if json_err == "" and close_err != OK:
-		return TranslationServer.translate("ZIP write error for '%s': %s") % [path.get_file(), error_string(close_err)]
-	return json_err
+	return {"json": json_dict, "assets": assets}
 
 # --- Load ---
 

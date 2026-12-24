@@ -44,6 +44,8 @@ signal player_physical_scale_changed(ppcm: float, calibrated: bool)
 signal calibration_reference_toggled(visible: bool)
 signal calibration_reference_scale_changed(ppcm: float)
 signal project_saved(path: String)
+## Feature 054: a background auto-save ended; `error` is "" if it went well.
+signal autosave_finished(error: String)
 ## Feature 024: a public dice roll, thrown on the players' screen; the dice
 ## taken off it; and the roll once the dice lie still, with its faces filled in.
 signal dice_thrown(roll: DiceRoll)
@@ -98,10 +100,17 @@ var area: Dictionary = {}
 ## last saved or opened (feature 028). Framing is not an edit - it never marks
 ## the project dirty - but it is kept: see keep_framing().
 var framing_moved: bool = false
+## Counts the edits, so an auto-save can tell whether more came while it wrote.
+var _edits := 0
+## The auto-save under way: the thread writing the file, and what it is saving
+## ({path, edits, framing_moved}). null when none is.
+var _autosave_thread: Thread = null
+var _autosave_job: Dictionary = {}
 
 # --- Project lifecycle ---
 
 func new_project() -> void:
+	finish_autosave()
 	maps.clear()
 	players.clear()
 	audio_tracks.clear()
@@ -129,6 +138,7 @@ func new_project() -> void:
 ## from is_dirty, which an unmodified project never sets - so a save that failed
 ## on a project nobody had touched was never reported at all.
 func save_project(path: String) -> String:
+	finish_autosave()
 	var err := ProjectFile.save(path, self)
 	if err != "":
 		push_error("Session.save_project: %s" % err)
@@ -145,6 +155,8 @@ func save_project(path: String) -> String:
 ## failure from project_path being empty - which it is not when another project
 ## was already open, so a failed open went unreported.
 func load_project(path: String) -> String:
+	# It may be writing this very file, or reading images about to be replaced.
+	finish_autosave()
 	var err := ProjectFile.load_file(path, self)
 	if err != "":
 		push_error("Session.load_project: %s" % err)
@@ -158,6 +170,7 @@ func load_project(path: String) -> String:
 ## Announced only when the state flips, not on every edit: painting fog marks
 ## the project dirty once per cell, and the toolbar only cares about the change.
 func mark_dirty() -> void:
+	_edits += 1
 	if is_dirty:
 		return
 	is_dirty = true
@@ -339,17 +352,51 @@ func set_master_view(map_index: int, zoom: float, center: Vector2) -> void:
 ## Auto-save (feature 029): write the project into its own file if anything
 ## changed - the framing included. A project never saved has no file to go to
 ## and stays as it is; so does one opened with missing assets, until it is saved
-## by hand (feature 051). Returns "" when there was nothing to do or it went well,
-## otherwise the reason it failed.
-func autosave() -> String:
-	if project_path == "" or not missing_assets.is_empty() or not (is_dirty or framing_moved):
+## by hand (feature 051).
+##
+## The file is written on a thread (feature 054), from a copy of the project
+## taken here, so the table never waits. Returns whether one started;
+## autosave_finished tells how it went.
+func autosave() -> bool:
+	if _autosave_thread != null or project_path == "" or not missing_assets.is_empty() \
+			or not (is_dirty or framing_moved):
+		return false
+	_autosave_job = {"path": project_path, "edits": _edits, "framing_moved": framing_moved}
+	# From here on it tells whether the framing moves again.
+	framing_moved = false
+	_autosave_thread = Thread.new()
+	_autosave_thread.start(ProjectFile.write.bind(project_path, ProjectFile.snapshot(self)))
+	return true
+
+## Wait for the auto-save under way, if any. Returns why it failed, or "".
+func finish_autosave() -> String:
+	if _autosave_thread == null:
 		return ""
-	return save_project(project_path)
+	var thread := _autosave_thread
+	_autosave_thread = null
+	var err: String = thread.wait_to_finish()
+	if err != "":
+		push_error("Session.autosave: %s" % err)
+		framing_moved = framing_moved or _autosave_job["framing_moved"]
+	else:
+		if _edits == _autosave_job["edits"]:
+			_mark_clean()
+		project_saved.emit(_autosave_job["path"])
+	autosave_finished.emit(err)
+	return err
+
+func _process(_delta: float) -> void:
+	if _autosave_thread != null and not _autosave_thread.is_alive():
+		finish_autosave()
+
+func _exit_tree() -> void:
+	finish_autosave()
 
 ## Closing with nothing unsaved but the framing: write it into the project
 ## file quietly, so it reopens framed as it was left. Returns "" when there
 ## was nothing to do or it went well, otherwise the reason it failed.
 func keep_framing() -> String:
+	finish_autosave()
 	if is_dirty or not framing_moved or project_path == "" or not missing_assets.is_empty():
 		return ""
 	return save_project(project_path)
