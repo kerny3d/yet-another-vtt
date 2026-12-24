@@ -36,8 +36,8 @@ sitting round it.
 - **Ambient audio** mixer.
 - **Time of day** on every map: dawn, day, dusk, night.
 - **Map Forge** (work in progress, behind a feature flag): draw top-down maps -
-  forests, lakes, hills, roads, rivers, fires - rendered with relief, shadows
-  and biomes.
+  forests, lakes, hills, roads, rivers, buildings, walls, market stalls -
+  rendered with relief, shadows and biomes, or generate a whole village or city.
 - Projects are saved as a single `.yavtt` file. Interface in Italian and
   English.
 

@@ -997,19 +997,19 @@ msgid "Cobbles"
 msgstr "Selciato"
 
 msgid "Beaten earth"
-msgstr "Terra battuta"
+msgstr "Terra"
 
 msgid "Ploughed field"
-msgstr "Campo arato"
+msgstr "Campo"
 
 msgid "Wheat"
 msgstr "Grano"
 
 msgid "Cobbled street"
-msgstr "Strada lastricata"
+msgstr "Lastricato"
 
 msgid "Fence"
-msgstr "Staccionata"
+msgstr "Recinto"
 
 msgid "Hedge"
 msgstr "Siepe"
@@ -1039,7 +1039,7 @@ msgid "Fountain"
 msgstr "Fontana"
 
 msgid "Market stall"
-msgstr "Bancarella"
+msgstr "Banco"
 
 msgid "Cart"
 msgstr "Carretto"
@@ -1063,7 +1063,7 @@ msgid "Signpost"
 msgstr "Cartello"
 
 msgid "Trough"
-msgstr "Abbeveratoio"
+msgstr "Trogolo"
 
 msgid "Lamp post"
 msgstr "Lampione"
@@ -1076,3 +1076,39 @@ msgstr "Clicca per posarlo · Scegli cosa nella tavolozza · R: giralo"
 
 msgid "Drag the object: move it · R: turn it · Del: delete"
 msgstr "Trascina l'oggetto: spostalo · R: giralo · Canc: elimina"
+
+msgid "Kind"
+msgstr "Tipo"
+
+msgid "Houses"
+msgstr "Case"
+
+msgid "Walled"
+msgstr "Con le mura"
+
+msgid "Village"
+msgstr "Villaggio"
+
+msgid "City"
+msgstr "Città"
+
+msgid "Generate"
+msgstr "Genera"
+
+msgid "From a few scattered houses to a crowded town"
+msgstr "Da poche case sparse a un abitato fitto"
+
+msgid "A palisade round a village, a town wall round a city"
+msgstr "Una palizzata attorno al villaggio, le mura attorno alla città"
+
+msgid "Try another: a new seed in place of the last one"
+msgstr "Provane un altro: un nuovo seme al posto dell'ultimo"
+
+msgid "Houses follow the roads you drew. With no roads, it draws them too."
+msgstr "Le case seguono le strade che hai disegnato. Se non ce ne sono, le traccia lui."
+
+msgid "No room for a single house here."
+msgstr "Qui non c'è posto nemmeno per una casa."
+
+msgid "Generate a village or a city"
+msgstr "Genera un villaggio o una città"
