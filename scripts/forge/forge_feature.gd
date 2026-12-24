@@ -15,7 +15,8 @@ class_name ForgeFeature
 ## "area" (a closed region filled with terrain), "path" (a stroke: river, road)
 ## "light" (a fire placed on one point, feature 031) or "building" (four corners
 ## of a rectangle, feature 056: see ForgeBuilding) or "wall" (a boundary, a chain
-## of points, feature 057: see ForgeWall).
+## of points, feature 057: see ForgeWall) or "object" (a well, a cart... on one
+## point, feature 058: see ForgeObjects).
 var mode: String = "area"
 ## Which terrain or stroke type, keyed into ForgePalette.
 var key: String = ""
@@ -67,7 +68,7 @@ func min_anchors() -> int:
 	match mode:
 		"area": return 3
 		"building": return 4
-		"light": return 1
+		"light", "object": return 1
 	return 2
 
 ## Radius around a light's point that picks it, in drawing pixels.
@@ -85,11 +86,20 @@ func outline() -> PackedVector2Array:
 		return anchors
 	return ForgeGeometry.curve_through(anchors).tessellate(4, 2.0)
 
+## The rectangle an object stands on, turned with it.
+func footprint() -> PackedVector2Array:
+	var size: Vector2 = ForgePalette.objects().get(key, {}).get("size", Vector2.ONE)
+	var half := size * ForgeBuilding.CELL * 0.5
+	return Transform2D(deg_to_rad(angle), anchors[0]) * PackedVector2Array([
+		-half, Vector2(half.x, -half.y), half, Vector2(-half.x, half.y)])
+
 ## Does this object cover `point`? Areas test their filled shape; paths test a
 ## band around the stroke, since a line has no inside.
 func contains(point: Vector2, path_width: float) -> bool:
 	if mode == "light":
 		return not anchors.is_empty() and anchors[0].distance_to(point) <= LIGHT_PICK
+	if mode == "object":
+		return not anchors.is_empty() and Geometry2D.is_point_in_polygon(point, footprint())
 	var shape := outline()
 	if mode == "area" or mode == "building":
 		return shape.size() >= 3 and Geometry2D.is_point_in_polygon(point, shape)
@@ -110,7 +120,7 @@ func anchor_at(point: Vector2, radius: float) -> int:
 ## insert at, or -1 when the point is not near the outline.
 func edge_insert_index(point: Vector2, radius: float) -> int:
 	var n := anchors.size()
-	if n < 2 or mode == "light" or mode == "building":
+	if n < 2 or mode == "light" or mode == "building" or mode == "object":
 		return -1
 	var best := -1
 	var best_distance := radius

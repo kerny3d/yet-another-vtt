@@ -12,3 +12,6 @@ tree_swamp, reeds_dry.
 The `.import` files are versioned on purpose (`*.import` is otherwise ignored):
 mipmaps must be on, because a prop's shadow is drawn from a blurred mipmap of
 its picture.
+
+The objects (well, cart, stall... and their `_relief` pictures, feature 058) are
+carved by `ForgeObjects` through `tools/style/bake_objects.gd`, in the same way.

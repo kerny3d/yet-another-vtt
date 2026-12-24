@@ -103,7 +103,7 @@ func test_map_forge_places_a_campfire() -> void:
 	var forge := _forge()
 	forge.set_terrain("campfire")
 	check_eq(forge.current_tool(), "place", "scegliere il fuoco prende lo strumento Posiziona")
-	forge.place_light(Vector2(200, 220))
+	forge.place(Vector2(200, 220))
 	check_eq(forge.elements().size(), 2, "il fuoco e' un elemento")
 	var fire := forge.elements()[1]
 	check_eq(fire.mode, "light", "una luce")
@@ -117,7 +117,7 @@ func test_map_forge_places_a_campfire() -> void:
 func test_a_torch_turns_along_its_wall() -> void:
 	var forge := _forge()
 	forge.set_terrain("torch")
-	forge.place_light(Vector2(150, 150))
+	forge.place(Vector2(150, 150))
 	forge.set_element_angle(1, 135)
 	check_eq(forge.elements()[1].angle, 135, "girata")
 	forge.set_element_angle(1, 400)
@@ -130,7 +130,7 @@ func test_a_torch_turns_along_its_wall() -> void:
 func test_map_forge_shows_live_flames() -> void:
 	var forge := _forge()
 	forge.set_terrain("campfire")
-	forge.place_light(Vector2(200, 220))
+	forge.place(Vector2(200, 220))
 	check_eq(forge.lighting().light_count(), 1, "la fiamma si vede nell'editor")
 	forge.set_element_visible(1, false)
 	check_eq(forge.lighting().light_count(), 0, "nascosta, si spegne")

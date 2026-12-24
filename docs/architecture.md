@@ -142,6 +142,12 @@ move_element...) used by both the widgets and the tests, and is undoable
   footprint, eaves and ridge. Gable or hipped, chimney and wear come from the
   seed; colours and weather (snow, moss) from the style. Props keep off them
   whatever the list order. Roofs only: interiors belong to the dungeons.
+- **Objects** (058): "object" elements, one point plus an angle (and the lamp
+  post, a light that stands). ForgeObjects carves them from primitives, baked by
+  tools/style/bake_objects.gd as colour plus relief (slope and height), NOT with
+  the light painted in as for trees: forge_object.gdshader lights them and
+  forge_object_shadow.gdshader casts their shadow with the sun turned into the
+  object's frame, so they can face any way. The seed picks version and cloth.
 - **Boundaries** (057): "wall" elements, a chain of straight stretches
   (ForgeWall). Where a road, street or trail crosses one, ForgeWall.pieces()
   leaves an opening, as bridges appear over rivers; town walls get a tower at
@@ -179,8 +185,8 @@ In order; each step builds on the previous one.
    come from the same generators (autumn leaves, snow settling on what faces
    up, dead trees, dry scrub).
 3. **Villages and cities**: ~~buildings~~ (056, done); ~~grounds and
-   boundaries~~ (057, done); then single
-   objects (well, stalls, carts); a generator that lines houses along the roads
+   boundaries~~ (057, done); ~~objects~~ (058, done);
+   then a generator that lines houses along the roads
    drawn, as ordinary editable elements. A map is at most 50 x 50 cells (75 m):
    a village's heart or a city quarter.
 4. **Dungeons**: tools for rooms, corridors, walls, doors; walls as high relief
