@@ -1,0 +1,75 @@
+# Tests on every push to develop and on pull requests. A tag vX.Y.Z on master
+# also builds Windows x64 and Linux x64 and publishes them as a release.
+name: Build
+
+on:
+  push:
+    branches: [develop]
+    tags: ["v*"]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
+
+env:
+  GODOT_VERSION: "4.8"
+  GODOT_SHA512: 3b56f9fe8f0ea24c9af9ed820d6f7897664aef4aa0fba5fa8cfc2ed6022782bba1a7a1ca69b940e680b0e942b3e154c651db1609c9eb9c96f31f2fad8352193b
+  TEMPLATES_SHA512: 1a9f118018565249d83751c9278940b08c1c00bf5c02951a55741a122cefed497fe7178832ec3818b3887f7adab03b0e4f07b0526080325292d2a08679f7e307
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Cache Godot
+        uses: actions/cache@v4
+        with:
+          path: ~/godot
+          key: godot-${{ env.GODOT_VERSION }}
+      - name: Get Godot
+        run: bash .github/get_godot.sh
+      - name: Import
+        run: ~/godot/godot --headless --path . --import
+      - name: Test
+        run: ~/godot/godot --headless --path . res://tests/run_tests.tscn
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: test
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: The tag must be on master
+        run: git merge-base --is-ancestor "$GITHUB_SHA" origin/master
+      - name: Cache Godot
+        uses: actions/cache@v4
+        with:
+          path: ~/godot
+          key: godot-${{ env.GODOT_VERSION }}
+      - name: Cache export templates
+        uses: actions/cache@v4
+        with:
+          path: ~/.local/share/godot/export_templates
+          key: godot-templates-${{ env.GODOT_VERSION }}
+      - name: Get Godot and its export templates
+        run: bash .github/get_godot.sh templates
+      - name: Import
+        run: ~/godot/godot --headless --path . --import
+      - name: Export
+        env:
+          GODOT: /home/runner/godot/godot
+        run: bash .github/export.sh "$GITHUB_REF_NAME"
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" build/*.zip build/*.tar.gz --verify-tag --generate-notes --title "$GITHUB_REF_NAME"

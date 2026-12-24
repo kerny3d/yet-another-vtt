@@ -15,3 +15,6 @@ export_presets.cfg
 /test/
 /override.cfg
 .claude/settings.local.json
+
+# Exported builds (.github/export.sh)
+/build/
