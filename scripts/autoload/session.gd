@@ -72,7 +72,7 @@ var calibration_reference_visible: bool = false
 var project_path: String = ""
 var is_dirty: bool = false
 ## Feature 052: what can be undone and redone - fog, tokens moved, added or
-## removed, maps removed.
+## removed, NPCs dead or hidden, maps removed.
 var history := EditHistory.new()
 ## The fog change the open step is collecting: {map, was, now}, cell -> hidden.
 var _fog_stroke: Dictionary = {}
@@ -748,9 +748,13 @@ func move_enemy(enemy: EnemyData, cell: Vector2i) -> void:
 
 ## Hide an enemy from the players, or show it (feature 028).
 func set_enemy_hidden(enemy: EnemyData, hidden: bool) -> void:
+	var was := enemy.hidden
 	enemy.hidden = hidden
 	mark_dirty()
 	enemy_updated.emit(enemy)
+	if was != hidden:
+		history.record("hidden" if hidden else "shown", enemy.name, _map_of_enemy(enemy),
+			set_enemy_hidden.bind(enemy, was), set_enemy_hidden.bind(enemy, hidden))
 
 ## Feature 037: rename an NPC. Surrounding spaces go; an empty name is ignored;
 ## a name another NPC on the same map already has gets numbered.
@@ -783,9 +787,13 @@ func set_enemy_attitude(enemy: EnemyData, attitude: String) -> void:
 	enemy_updated.emit(enemy)
 
 func set_enemy_dead(enemy: EnemyData, dead: bool) -> void:
+	var was := enemy.is_dead
 	enemy.is_dead = dead
 	mark_dirty()
 	enemy_updated.emit(enemy)
+	if was != dead:
+		history.record("dead" if dead else "alive", enemy.name, _map_of_enemy(enemy),
+			set_enemy_dead.bind(enemy, was), set_enemy_dead.bind(enemy, dead))
 
 ## Set an enemy's icon to a TokenLibrary id, or "" for none (feature 021).
 func set_enemy_icon(enemy: EnemyData, icon: String) -> void:

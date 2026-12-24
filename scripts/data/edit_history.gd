@@ -116,4 +116,8 @@ static func _label(step: Dictionary) -> String:
 		"move": return TranslationServer.translate("moving %s") % step["name"]
 		"add": return TranslationServer.translate("adding %s") % step["name"]
 		"remove": return TranslationServer.translate("removing %s") % step["name"]
+		"dead": return TranslationServer.translate("%s dead") % step["name"]
+		"alive": return TranslationServer.translate("%s alive") % step["name"]
+		"hidden": return TranslationServer.translate("%s hidden") % step["name"]
+		"shown": return TranslationServer.translate("%s shown") % step["name"]
 	return TranslationServer.translate("fog")
