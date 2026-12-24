@@ -325,6 +325,18 @@ msgstr "Non è un file .yavtt valido: manca project.json"
 msgid "Corrupt project.json: %s"
 msgstr "project.json danneggiato: %s"
 
+msgid "Unsupported project version '%s'"
+msgstr "Versione del progetto non supportata: '%s'"
+
+msgid "The file was not written completely (is the disk full?)"
+msgstr "Il file non è stato scritto per intero (il disco è pieno?)"
+
+msgid "Incomplete project"
+msgstr "Progetto incompleto"
+
+msgid "The images or sounds of these could not be read from '%s':\n\n%s\n\nAuto-save is paused, so the file stays as it is. Saving by hand keeps the project without them."
+msgstr "Da '%s' non è stato possibile leggere le immagini o i suoni di:\n\n%s\n\nIl salvataggio automatico è in pausa, così il file resta com'è. Salvando a mano il progetto si conserva senza."
+
 msgid "Asset not found: '%s'"
 msgstr "Risorsa non trovata: '%s'"
 
