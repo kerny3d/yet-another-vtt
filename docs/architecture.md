@@ -27,6 +27,12 @@ physical miniatures on it). Godot 4.6, GDScript.
   under names of ours, and a new archive is read back before it replaces the
   old one. If images or sounds are missing the master is told, and nothing
   saves by itself until they save by hand.
+- **Undo and redo** (scripts/data/edit_history.gd, 052): `Session.history`
+  holds the master's last 100 steps - fog, tokens moved, added or removed, maps
+  removed - as pairs of callables recorded by Session where it makes the
+  change. `history.begin()`/`end()` make several changes one step (a brush
+  stroke, an NPC added and placed). A new undoable change records itself the
+  same way; changes hold maps and tokens as objects, never by index.
 - **Tokens**: player characters, PG (circles, shared by every map), and
   non-player characters, PNG (N x N squares, one map each). Automatic placement
   aims at the centre of the master's view (TokenPlacement.nearest_free_cell).

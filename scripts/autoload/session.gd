@@ -71,6 +71,11 @@ var player_viewport_px: Vector2 = Vector2.ZERO
 var calibration_reference_visible: bool = false
 var project_path: String = ""
 var is_dirty: bool = false
+## Feature 052: what can be undone and redone - fog, tokens moved, added or
+## removed, maps removed.
+var history := EditHistory.new()
+## The fog change the open step is collecting: {map, was, now}, cell -> hidden.
+var _fog_stroke: Dictionary = {}
 ## Feature 051: whose image or sound (map, player, track names) could not be
 ## read from the project file. While any is, nothing saves by itself: the file
 ## may be the only place they can still be recovered from.
@@ -104,6 +109,7 @@ func new_project() -> void:
 	player_map_index = -1
 	project_path = ""
 	missing_assets.clear()
+	history.clear()
 	diagonal_rule = AreaOfEffect.DEFAULT_RULE
 	diagonal_rule_changed.emit()
 	clear_ruler()
@@ -163,6 +169,25 @@ func _mark_clean() -> void:
 	is_dirty = false
 	dirty_changed.emit(false)
 
+# --- Undo and redo (feature 052) ---
+
+## Undo the master's last step. False when there is none.
+func undo() -> bool:
+	return _show_step(history.undo())
+
+func redo() -> bool:
+	return _show_step(history.redo())
+
+## Take the master to the map a step changed, or it would change unseen. The
+## players' screen stays where it is.
+func _show_step(step: Dictionary) -> bool:
+	if step.is_empty():
+		return false
+	var index := maps.find(step["map"])
+	if index >= 0 and index != master_map_index:
+		switch_master_map(index)
+	return true
+
 # --- Map management ---
 
 func add_map(map: MapData) -> void:
@@ -186,11 +211,15 @@ func remove_map(index: int) -> void:
 	var master_was_above_removed := (master_map_index > index)
 
 	var removed := maps[index]
+	var framing := [player_zoom_factor, player_view_center]
+	var positions := {}
 	maps.remove_at(index)
 	# Positions on a map that no longer exists would be carried in every save
 	# from now on, pointing nowhere.
 	for player in players:
-		player.positions.erase(removed.map_id)
+		if player.positions.has(removed.map_id):
+			positions[player] = player.positions[removed.map_id]
+			player.positions.erase(removed.map_id)
 	mark_dirty()
 
 	if maps.is_empty():
@@ -216,6 +245,37 @@ func remove_map(index: int) -> void:
 		set_player_map(0 if not maps.is_empty() else -1)
 	elif player_map_index >= 0:
 		player_map_changed.emit(player_map_index, maps[player_map_index])
+
+	history.record("remove", removed.name, null,
+		_restore_map.bind(index, removed, positions, framing if player_was_on_removed else [], _player_map()),
+		func() -> void: remove_map(maps.find(removed)))
+
+func _player_map() -> MapData:
+	return maps[player_map_index] if player_map_index >= 0 and player_map_index < maps.size() else null
+
+## Put a removed map back. It returns to the players' screen, framed as it was
+## (`framing`), only if they were on it and still see the one that took its
+## place (`replacement`): a map chosen for them since is not taken away.
+func _restore_map(index: int, map: MapData, positions: Dictionary, framing: Array, replacement: MapData) -> void:
+	clear_ruler()
+	clear_area()
+	var shown := _player_map()
+	maps.insert(index, map)
+	for player in positions:
+		player.positions[map.map_id] = positions[player]
+	mark_dirty()
+	master_map_index = index
+	if shown != null:
+		player_map_index = maps.find(shown)
+	map_added.emit(map)
+	# As in remove_map: views hold indices, and these have just shifted.
+	master_map_switched.emit(index, map)
+	if not framing.is_empty() and shown == replacement:
+		set_player_map(index)
+		set_player_zoom(framing[0])
+		set_player_pan(framing[1])
+	elif shown != null:
+		player_map_changed.emit(player_map_index, shown)
 
 ## Feature 025: a Map Forge map edited and rendered again. Only the drawing and
 ## its image change: fog, enemies and tokens stay where they are, and the map
@@ -503,17 +563,48 @@ func current_map() -> MapData:
 func paint_fog(map_index: int, cell: Vector2i, hidden: bool) -> void:
 	if map_index < 0 or map_index >= maps.size():
 		return
-	maps[map_index].fog.set_cell(cell, hidden)
+	var map := maps[map_index]
+	if map.fog.is_hidden(cell) != hidden:
+		_record_fog(map, [cell], hidden)
+	map.fog.set_cell(cell, hidden)
 	mark_dirty()
 	fog_changed.emit(map_index, cell, hidden)
+
+## Remember that `cells`, all of them the other way until now, become `hidden`.
+## The cells of one stroke add up to one change, redrawn once when undone.
+func _record_fog(map: MapData, cells: Array, hidden: bool) -> void:
+	if cells.is_empty():
+		return
+	var ongoing: bool = history.is_open() and _fog_stroke.get("step") == history.open_id() \
+		and _fog_stroke["map"] == map
+	if not ongoing:
+		_fog_stroke = {"step": history.open_id(), "map": map, "was": {}, "now": {}}
+	for cell in cells:
+		if not _fog_stroke["was"].has(cell):
+			_fog_stroke["was"][cell] = not hidden
+		_fog_stroke["now"][cell] = hidden
+	if not ongoing:
+		history.record("fog", "", map, _apply_fog.bind(map, _fog_stroke["was"]),
+			_apply_fog.bind(map, _fog_stroke["now"]))
+
+func _apply_fog(map: MapData, cells: Dictionary) -> void:
+	for cell in cells:
+		map.fog.set_cell(cell, cells[cell])
+	mark_dirty()
+	fog_rect_changed.emit(maps.find(map))
 
 func paint_fog_rect(map_index: int, top_left: Vector2i, bottom_right: Vector2i, hidden: bool) -> void:
 	if map_index < 0 or map_index >= maps.size():
 		return
 	var fog := maps[map_index].fog
+	var changed: Array = []
 	for row in range(top_left.y, bottom_right.y + 1):
 		for col in range(top_left.x, bottom_right.x + 1):
-			fog.set_cell(Vector2i(col, row), hidden)
+			var cell := Vector2i(col, row)
+			if fog.is_hidden(cell) != hidden:
+				changed.append(cell)
+				fog.set_cell(cell, hidden)
+	_record_fog(maps[map_index], changed, hidden)
 	mark_dirty()
 	fog_rect_changed.emit(map_index)
 
@@ -534,6 +625,15 @@ func add_player(player: PlayerData) -> void:
 	players.append(player)
 	mark_dirty()
 	player_added.emit(player)
+	history.record("add", player.player_name, null, remove_player.bind(player),
+		_restore_player.bind(player, players.size() - 1))
+
+func _restore_player(player: PlayerData, index: int) -> void:
+	players.insert(index, player)
+	mark_dirty()
+	player_added.emit(player)
+	# Lists append who is added: this one has them follow the order again.
+	player_updated.emit(player)
 
 func remove_player(player: PlayerData) -> void:
 	var idx := players.find(player)
@@ -544,6 +644,8 @@ func remove_player(player: PlayerData) -> void:
 	if area.get("player") == player:
 		clear_area()
 	player_removed.emit(player)
+	history.record("remove", player.player_name, null, _restore_player.bind(player, idx),
+		remove_player.bind(player))
 
 ## Notify views that a player's display attributes (e.g. name) changed so they
 ## refresh the affected token (feature 009).
@@ -560,7 +662,22 @@ func update_player(player: PlayerData) -> void:
 	player_updated.emit(player)
 
 func move_player(player: PlayerData, map_id: String, cell: Vector2i) -> void:
+	var was: Variant = player.positions.get(map_id)
 	player.positions[map_id] = cell
+	mark_dirty()
+	player_moved.emit(player)
+	if was != cell:
+		var map: MapData = null
+		for candidate in maps:
+			if candidate.map_id == map_id:
+				map = candidate
+		history.record("move", player.player_name, map,
+			_take_off_map.bind(player, map_id) if was == null else move_player.bind(player, map_id, was),
+			move_player.bind(player, map_id, cell))
+
+## Undo a PC's first placement on a map.
+func _take_off_map(player: PlayerData, map_id: String) -> void:
+	player.positions.erase(map_id)
 	mark_dirty()
 	player_moved.emit(player)
 
@@ -585,7 +702,25 @@ func add_enemy(map_index: int, name: String, color: Color, size := 1, icon := ""
 	maps[map_index].enemies.append(enemy)
 	mark_dirty()
 	enemy_added.emit(map_index, enemy)
+	_record_added_enemy(maps[map_index], enemy)
 	return enemy
+
+func _record_added_enemy(map: MapData, enemy: EnemyData) -> void:
+	history.record("add", enemy.name, map, func() -> void: remove_enemy(maps.find(map), enemy),
+		_restore_enemy.bind(map, enemy, map.enemies.find(enemy)))
+
+func _restore_enemy(map: MapData, enemy: EnemyData, index: int) -> void:
+	# Another may have been given its name since.
+	enemy.name = _unique_enemy_name(maps.find(map), enemy.name)
+	map.enemies.insert(index, enemy)
+	mark_dirty()
+	enemy_added.emit(maps.find(map), enemy)
+
+func _map_of_enemy(enemy: EnemyData) -> MapData:
+	for map in maps:
+		if map.enemies.has(enemy):
+			return map
+	return null
 
 func remove_enemy(map_index: int, enemy: EnemyData) -> void:
 	if map_index < 0 or map_index >= maps.size():
@@ -598,11 +733,18 @@ func remove_enemy(map_index: int, enemy: EnemyData) -> void:
 	if area.get("enemy") == enemy:
 		clear_area()
 	enemy_removed.emit(map_index, enemy)
+	var map := maps[map_index]
+	history.record("remove", enemy.name, map, _restore_enemy.bind(map, enemy, idx),
+		func() -> void: remove_enemy(maps.find(map), enemy))
 
 func move_enemy(enemy: EnemyData, cell: Vector2i) -> void:
+	var was := enemy.cell
 	enemy.cell = cell
 	mark_dirty()
 	enemy_moved.emit(enemy)
+	if was != cell:
+		history.record("move", enemy.name, _map_of_enemy(enemy),
+			move_enemy.bind(enemy, was), move_enemy.bind(enemy, cell))
 
 ## Hide an enemy from the players, or show it (feature 028).
 func set_enemy_hidden(enemy: EnemyData, hidden: bool) -> void:
@@ -675,6 +817,7 @@ func clone_enemy(map_index: int, source: EnemyData) -> EnemyData:
 	maps[map_index].enemies.append(clone)
 	mark_dirty()
 	enemy_added.emit(map_index, clone)
+	_record_added_enemy(maps[map_index], clone)
 	return clone
 
 ## Return the trimmed name without a trailing " <digits>" token (e.g. "Goblin 2" →

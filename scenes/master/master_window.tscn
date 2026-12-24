@@ -426,7 +426,7 @@ placeholder_text = "Map name"
 [node name="RemoveMapDialog" type="ConfirmationDialog" parent="." unique_id=540914273]
 title = "Remove map"
 ok_button_text = "Remove"
-dialog_text = "Remove this map from the project? This cannot be undone."
+dialog_text = "Remove this map from the project?"
 
 [node name="DiscardDialog" type="ConfirmationDialog" parent="." unique_id=194432743]
 title = "Unsaved changes"

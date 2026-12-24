@@ -98,8 +98,29 @@ msgstr "Nome della mappa"
 msgid "Remove map"
 msgstr "Rimuovi mappa"
 
-msgid "Remove this map from the project? This cannot be undone."
-msgstr "Rimuovere questa mappa dal progetto? L'operazione non si può annullare."
+msgid "Remove this map from the project?"
+msgstr "Rimuovere questa mappa dal progetto?"
+
+msgid "Undo (Ctrl+Z): %s"
+msgstr "Annulla (Ctrl+Z): %s"
+
+msgid "Redo (Ctrl+Y): %s"
+msgstr "Ripeti (Ctrl+Y): %s"
+
+msgid "Redo (Ctrl+Y)"
+msgstr "Ripeti (Ctrl+Y)"
+
+msgid "moving %s"
+msgstr "spostamento di %s"
+
+msgid "adding %s"
+msgstr "aggiunta di %s"
+
+msgid "removing %s"
+msgstr "eliminazione di %s"
+
+msgid "fog"
+msgstr "nebbia"
 
 msgid "Remove the map '%s'?"
 msgstr "Rimuovere la mappa '%s'?"

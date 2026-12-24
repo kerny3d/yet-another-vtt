@@ -238,7 +238,44 @@ func _setup_measuring() -> void:
 	bar.move_child(_ruler_btn, _area_menu.get_index() + 1)
 	_ruler_btn.toggled.connect(_set_ruler_armed)
 	_ruler_btn.tooltip_text = _ruler_tooltip()
+	_setup_undo(bar)
 	_setup_diagonal_option()
+
+# --- Undo and redo (feature 052) ---
+
+var _undo_btn: Button = null
+var _redo_btn: Button = null
+
+## Two buttons ahead of the fog tools; Ctrl+Z and Ctrl+Y do the same.
+func _setup_undo(bar: Node) -> void:
+	_undo_btn = _history_button("UndoButton", ICON_UNDO, Session.undo)
+	_redo_btn = _history_button("RedoButton", ICON_REDO, Session.redo)
+	var at := _brush_btn.get_parent().get_parent().get_index()
+	bar.add_child(_undo_btn)
+	bar.move_child(_undo_btn, at)
+	bar.add_child(_redo_btn)
+	bar.move_child(_redo_btn, at + 1)
+	Session.history.changed.connect(_sync_undo)
+	_sync_undo()
+
+func _history_button(node_name: String, icon: Texture2D, action: Callable) -> Button:
+	var button := Button.new()
+	button.name = node_name
+	button.icon = icon
+	button.focus_mode = Control.FOCUS_NONE
+	button.theme_type_variation = &"ToolButton"
+	button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	button.pressed.connect(func() -> void: action.call())
+	return button
+
+func _sync_undo() -> void:
+	if _undo_btn == null:
+		return
+	var history := Session.history
+	_undo_btn.disabled = not history.can_undo()
+	_redo_btn.disabled = not history.can_redo()
+	_undo_btn.tooltip_text = tr("Undo (Ctrl+Z): %s") % history.undo_label() if history.can_undo() else tr("Undo (Ctrl+Z)")
+	_redo_btn.tooltip_text = tr("Redo (Ctrl+Y): %s") % history.redo_label() if history.can_redo() else tr("Redo (Ctrl+Y)")
 
 func _ruler_tooltip() -> String:
 	return tr("Ruler (M): drag from a cell or a token. Drag its tip to change it, right click it to remove it")
@@ -463,6 +500,7 @@ func _retranslate() -> void:
 		_ruler_btn.tooltip_text = _ruler_tooltip()
 	if _area_menu:
 		_fill_area_menu()
+	_sync_undo()
 	_sync_diagonal_option()
 	_brush_btn.tooltip_text = tr("Brush on the fog\nP covers, E reveals - hold Alt to invert")
 	_area_btn.tooltip_text = tr("Area on the fog\nA covers, R reveals - hold Alt to invert")
@@ -628,6 +666,8 @@ const ICON_RENAME := preload("res://assets/ui/tabler/pencil.svg")
 const ICON_TRASH := preload("res://assets/ui/tabler/trash.svg")
 const ICON_CHECK := preload("res://assets/ui/tabler/check.svg")
 const ICON_EYE_OFF := preload("res://assets/ui/forge/eye-off.svg")
+const ICON_UNDO := preload("res://assets/ui/forge/undo.svg")
+const ICON_REDO := preload("res://assets/ui/forge/redo.svg")
 const ICON_COPY := preload("res://assets/ui/tabler/copy.svg")
 const ICON_SKULL := preload("res://assets/ui/tabler/skull.svg")
 const ICON_PLACE := preload("res://assets/ui/tabler/map-pin.svg")
@@ -701,6 +741,14 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		return
 	if key.physical_keycode == KEY_ESCAPE and not Session.area.is_empty():
 		Session.clear_area()
+		accept_event()
+		return
+	# By letter, not by position: Z and Y trade places on some keyboards.
+	if key.is_command_or_control_pressed() and not key.alt_pressed and key.keycode in [KEY_Z, KEY_Y]:
+		if key.keycode == KEY_Y or key.shift_pressed:
+			Session.redo()
+		else:
+			Session.undo()
 		accept_event()
 		return
 	if key.ctrl_pressed or key.alt_pressed or key.meta_pressed or key.shift_pressed:
@@ -1200,12 +1248,14 @@ func _on_add_enemy_pressed() -> void:
 	if mi < 0 or mi >= Session.maps.size():
 		return
 	# The form keeps the chosen icon, so a wave of goblins is one pick.
+	Session.history.begin("add", enemy_name, Session.maps[mi])
 	var enemy := Session.add_enemy(mi, enemy_name, _new_enemy_color,
 		int(_enemy_size_spin.value), _new_enemy_icon, _new_enemy_attitude)
 	if enemy:
 		Session.move_enemy(enemy, _free_cell_or_corner(mi, enemy.size, enemy))
 		if _enemy_hidden_btn.button_pressed:
 			Session.set_enemy_hidden(enemy, true)
+	Session.history.end()
 	_enemy_name_edit.text = ""
 
 func _rebuild_enemy_list() -> void:
@@ -1267,13 +1317,15 @@ func _make_enemy_row(enemy: EnemyData, map_index: int) -> Control:
 	clone_btn.toggle_mode = false
 	clone_btn.theme_type_variation = &"ToolButton"
 	clone_btn.pressed.connect(func() -> void:
+		Session.history.begin("add", enemy.name, Session.maps[map_index])
 		var clone := Session.clone_enemy(map_index, enemy)
 		if clone:
 			# Next to the enemy it copies, not where the view is centred.
 			var cell: Variant = _free_cell(map_index, clone.size, clone,
 				enemy.cell + Vector2i(enemy.size / 2, enemy.size / 2))
 			if cell != null:
-				Session.move_enemy(clone, cell))
+				Session.move_enemy(clone, cell)
+		Session.history.end())
 	row.add_child(clone_btn)
 
 	var remove_btn := _remove_button(tr("Remove"))
