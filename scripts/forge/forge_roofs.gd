@@ -30,15 +30,10 @@ static func variant(seed: int, key: String, size_px: Vector2) -> Dictionary:
 		out["chimney"] = Vector2(along * reach, across * size_px.y)
 	return out
 
-## Draw `houses` onto `layer`: every shadow first, then the roofs in order.
-static func build(houses: Array[ForgeFeature], layer: Node2D, style: ForgeStyle,
-		render_scale: float, noise: Texture2D) -> void:
-	if houses.is_empty():
-		return
-	# In one group, so that overlapping shadows do not darken twice.
-	var shadows := CanvasGroup.new()
-	shadows.self_modulate = Color(1.0, 1.0, 1.0, style.shadow_opacity)
-	layer.add_child(shadows)
+## Draw `houses` onto `layer`, and their shadows into the group every standing
+## thing shares, so that overlapping ones do not darken twice.
+static func build(houses: Array[ForgeFeature], layer: Node2D, shadows: CanvasGroup,
+		style: ForgeStyle, render_scale: float, noise: Texture2D) -> void:
 	for house in houses:
 		var frame := ForgeBuilding.roof_frame(house.anchors, house.angle)
 		var size: Vector2 = frame["size"] * render_scale
@@ -47,19 +42,12 @@ static func build(houses: Array[ForgeFeature], layer: Node2D, style: ForgeStyle,
 		var look: Dictionary = style.roofs[house.key]
 		var kind := variant(house.seed, house.key, size)
 		_add_shadow(shadows, frame, size, look, kind, style, render_scale)
-		layer.add_child(_roof(house, frame, size, look, kind, style, render_scale, noise))
+		layer.add_child(_roof(house, frame, size, look, kind, style, render_scale, noise), true)
 
 static func _roof(house: ForgeFeature, frame: Dictionary, size: Vector2, look: Dictionary,
 		kind: Dictionary, style: ForgeStyle, render_scale: float, noise: Texture2D) -> MeshInstance2D:
-	var quad := size + Vector2(BLEED, BLEED) * 2.0
-	var half := quad * 0.5
-	var arrays := []
-	arrays.resize(Mesh.ARRAY_MAX)
-	arrays[Mesh.ARRAY_VERTEX] = PackedVector2Array([-half, Vector2(half.x, -half.y), half, Vector2(-half.x, half.y)])
-	arrays[Mesh.ARRAY_TEX_UV] = PackedVector2Array([Vector2(0, 0), Vector2(1, 0), Vector2(1, 1), Vector2(0, 1)])
-	arrays[Mesh.ARRAY_INDEX] = PackedInt32Array([0, 1, 2, 0, 2, 3])
-	var mesh := ArrayMesh.new()
-	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays, [], {}, Mesh.ARRAY_FLAG_USE_2D_VERTICES)
+	var quad_size := size + Vector2(BLEED, BLEED) * 2.0
+	var node := quad(quad_size)
 	var sun := style.light_direction()
 	# The shader works in the roof's frame, so the sun is turned into it: the
 	# light keeps coming from the north-west however the house stands.
@@ -70,7 +58,7 @@ static func _roof(house: ForgeFeature, frame: Dictionary, size: Vector2, look: D
 	mat.shader = SHADER
 	mat.set_shader_parameter("noise_tex", noise)
 	mat.set_shader_parameter("size_px", size)
-	mat.set_shader_parameter("quad_px", quad)
+	mat.set_shader_parameter("quad_px", quad_size)
 	mat.set_shader_parameter("kind", int(_KINDS.get(house.key, 1)))
 	mat.set_shader_parameter("base", look["base"])
 	mat.set_shader_parameter("other", look["other"])
@@ -84,13 +72,25 @@ static func _roof(house: ForgeFeature, frame: Dictionary, size: Vector2, look: D
 	mat.set_shader_parameter("snow", float(style.roof_weather["snow"]))
 	mat.set_shader_parameter("moss", float(style.roof_weather["moss"]))
 	mat.set_shader_parameter("weather_tint", style.roof_weather["tint"])
-	var node := MeshInstance2D.new()
 	node.name = "Roof"
-	node.mesh = mesh
 	node.material = mat
 	node.position = frame["centre"]
 	node.rotation = frame["rotation"]
 	node.scale = Vector2.ONE / render_scale
+	return node
+
+## A rectangle centred on its node, its UVs from corner to corner.
+static func quad(size: Vector2) -> MeshInstance2D:
+	var half := size * 0.5
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = PackedVector2Array([-half, Vector2(half.x, -half.y), half, Vector2(-half.x, half.y)])
+	arrays[Mesh.ARRAY_TEX_UV] = PackedVector2Array([Vector2(0, 0), Vector2(1, 0), Vector2(1, 1), Vector2(0, 1)])
+	arrays[Mesh.ARRAY_INDEX] = PackedInt32Array([0, 1, 2, 0, 2, 3])
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays, [], {}, Mesh.ARRAY_FLAG_USE_2D_VERTICES)
+	var node := MeshInstance2D.new()
+	node.mesh = mesh
 	return node
 
 ## The shade of the whole volume: the footprint, the eaves and the ridge, each
@@ -110,12 +110,13 @@ static func _add_shadow(group: CanvasGroup, frame: Dictionary, size: Vector2, lo
 	points.append_array(Transform2D(0.0, peak) * top)
 	var hull := Geometry2D.convex_hull(points)
 	hull.remove_at(hull.size() - 1)
-	_add_shade(group, hull, 9.0, 1.0)
+	add_shade(group, hull, 9.0, 1.0)
 	# The darker line where the walls meet the ground.
 	for grown in ForgeGeometry.offset_closed(foot, 3.0):
-		_add_shade(group, grown, 8.0, 0.75)
+		add_shade(group, grown, 8.0, 0.75)
 
-static func _add_shade(group: CanvasGroup, ring: PackedVector2Array, soft: float, dark: float) -> void:
+## A dark shape on the ground, soft at its edge.
+static func add_shade(group: CanvasGroup, ring: PackedVector2Array, soft: float, dark: float) -> void:
 	var tone := Color(0.0, 0.0, 0.0, dark)
 	for inner in ForgeGeometry.offset_closed(ring, -soft * 0.5):
 		var fill := Polygon2D.new()

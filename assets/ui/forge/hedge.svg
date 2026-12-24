@@ -1,0 +1,5 @@
+<!-- Map Forge: a boundary. Drawn for this project in the style of the Tabler set. -->
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+  <path d="M3 19v-8a3 3 0 0 1 5 -2.5a4 4 0 0 1 8 0a3 3 0 0 1 5 2.5v8z" />
+  <path d="M8 13v.01M12 11v.01M16 13v.01M10 16v.01M14 16v.01" />
+</svg>

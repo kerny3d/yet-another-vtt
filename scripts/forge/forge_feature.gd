@@ -14,7 +14,8 @@ class_name ForgeFeature
 
 ## "area" (a closed region filled with terrain), "path" (a stroke: river, road)
 ## "light" (a fire placed on one point, feature 031) or "building" (four corners
-## of a rectangle, feature 056: see ForgeBuilding).
+## of a rectangle, feature 056: see ForgeBuilding) or "wall" (a boundary, a chain
+## of points, feature 057: see ForgeWall).
 var mode: String = "area"
 ## Which terrain or stroke type, keyed into ForgePalette.
 var key: String = ""
@@ -35,7 +36,7 @@ var name: String = ""
 var visible: bool = true
 ## Which way a light or a building faces, in degrees clockwise (feature 031): a
 ## wall torch at 0 hangs on a wall to its north. A light turns in steps of 45, a
-## building in steps of 15.
+## building in steps of 15, like the rows of a field.
 var angle: int = 0
 
 static func make(p_mode: String, p_key: String, p_anchors: PackedVector2Array,
@@ -52,6 +53,13 @@ func insert_anchor(index: int, point: Vector2) -> void:
 
 func remove_anchor(index: int) -> void:
 	if index < 0 or index >= anchors.size():
+		return
+	var last := anchors.size() - 1
+	if mode == "wall" and ForgeWall.is_closed(anchors) and (index == 0 or index == last):
+		# Both ends of a closed boundary are one point: the ring closes on the next.
+		anchors.remove_at(last)
+		anchors.remove_at(0)
+		anchors.append(anchors[0])
 		return
 	anchors.remove_at(index)
 

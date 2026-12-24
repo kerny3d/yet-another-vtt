@@ -41,7 +41,7 @@ func to_dict() -> Dictionary:
 			anchors.append([p.x, p.y])
 		var entry := {"mode": f.mode, "key": f.key, "seed": f.seed, "density": f.density,
 			"name": f.name, "visible": f.visible, "anchors": anchors}
-		if f.mode == "light" or f.mode == "building":
+		if f.mode == "light" or f.mode == "building" or f.angle != 0:
 			entry["angle"] = f.angle
 		list.append(entry)
 	return {
@@ -87,7 +87,7 @@ static func from_dict(data: Dictionary) -> ForgeDocument:
 static func type_label(key: String) -> String:
 	var entry: Dictionary = ForgePalette.regions().get(key,
 		ForgePalette.paths().get(key, ForgePalette.lights().get(key,
-			ForgePalette.buildings().get(key, {}))))
+			ForgePalette.buildings().get(key, ForgePalette.walls().get(key, {})))))
 	return TranslationServer.translate(str(entry.get("label", key)))
 
 ## The default name for a new element of type `key`: its label and the first

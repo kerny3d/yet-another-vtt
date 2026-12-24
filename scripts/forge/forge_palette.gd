@@ -20,6 +20,12 @@ static func regions() -> Dictionary:
 		"rocks": {"label": "Rocks", "edge": 24.0},
 		"mountain": {"label": "Mountains", "edge": 30.0},
 		"hills": {"label": "Hills", "edge": 40.0},
+		# What people make (feature 057): cleaner edges. A "turns" area has a
+		# direction, the way its rows run.
+		"cobbles": {"label": "Cobbles", "edge": 5.0},
+		"earth": {"label": "Beaten earth", "edge": 18.0},
+		"field": {"label": "Ploughed field", "edge": 5.0, "turns": true},
+		"wheat": {"label": "Wheat", "edge": 5.0, "turns": true},
 	}
 
 ## Stroked features drawn along a curve.
@@ -40,6 +46,10 @@ static func paths() -> Dictionary:
 		"trail": {
 			"label": "Trail", "tile": "tile_sand.png",
 			"width": 26.0, "taper": false, "wobble": 7.0,
+		},
+		"street": {
+			"label": "Cobbled street", "tile": "tile_rock.png",
+			"width": 76.0, "taper": false, "wobble": 2.0,
 		},
 	}
 
@@ -64,6 +74,18 @@ static func lights() -> Dictionary:
 		},
 	}
 
+## Boundaries (feature 057), in drawing pixels:
+##   width, room:  how thick, and what is left free beside a road running through
+##   height:       how tall, in map pixels: its shadow
+##   tower:        radius of the towers of a town wall
+static func walls() -> Dictionary:
+	return {
+		"fence": {"label": "Fence", "width": 8.0, "room": 4.0, "height": 30.0},
+		"hedge": {"label": "Hedge", "width": 26.0, "room": 10.0, "height": 34.0},
+		"palisade": {"label": "Palisade", "width": 13.0, "room": 8.0, "height": 75.0},
+		"wall": {"label": "Town wall", "width": 44.0, "room": 34.0, "height": 130.0, "tower": 36.0},
+	}
+
 ## Buildings drawn on the grid (feature 056), by what covers their roof.
 static func buildings() -> Dictionary:
 	return {
@@ -79,6 +101,11 @@ static func texture(file_name: String) -> Texture2D:
 ## The fires' names, spelled out so the translation check finds them.
 static func light_labels() -> Array[String]:
 	return [TranslationServer.translate("Campfire"), TranslationServer.translate("Wall torch")]
+
+## The boundaries' names, for the same reason.
+static func wall_labels() -> Array[String]:
+	return [TranslationServer.translate("Fence"), TranslationServer.translate("Hedge"),
+		TranslationServer.translate("Palisade"), TranslationServer.translate("Town wall")]
 
 ## The roofs' names, for the same reason.
 static func building_labels() -> Array[String]:

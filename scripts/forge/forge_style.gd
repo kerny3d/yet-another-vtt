@@ -89,6 +89,8 @@ var bridge := {}
 var roofs := {}
 ## What the biome does to every roof: snow and moss (0-1), a tint.
 var roof_weather := {"snow": 0.0, "moss": 0.12, "tint": Color.WHITE}
+## A hedge (feature 057): the bushes it is made of, their size and tint.
+var hedge := {}
 ## Small things strewn over the whole ground before anything is drawn on it,
 ## so open ground is never bare: props, spacing (drawing px), scale, height.
 ## Whatever is drawn later covers them.
@@ -214,6 +216,7 @@ static func _autumn(s: ForgeStyle) -> void:
 		"props": _numbered("tree_autumn", 10) + _numbered("conifer", 4) + _numbered("bush_autumn", 3)})
 	_tweak(s, "water", {"edge_props": _numbered("reeds_dry", 4)})
 	_tweak(s, "road", {"tint": Color(0.84, 0.76, 0.64)})
+	s.hedge = {"props": _numbered("bush_autumn", 4), "scale": [0.38, 0.5], "tint": Color.WHITE}
 	s.grade = {"contrast": 1.07, "saturation": 0.92, "warmth": 0.07, "brightness": 1.0}
 
 ## Winter: snow over the ground, snowy firs (the broadleaves are bare and do
@@ -246,6 +249,16 @@ static func _winter(s: ForgeStyle) -> void:
 		"props": _numbered("boulder_snow", 6), "prop_tint": Color.WHITE})
 	_tweak(s, "mountain", drifts)
 	_tweak(s, "road", {"tint": Color(0.9, 0.88, 0.86), "saturation": 0.3})
+	_tweak(s, "earth", {"tint": Color(0.92, 0.9, 0.88), "saturation": 0.3})
+	for key in ["cobbles", "street"]:
+		_tweak(s, key, drifts)
+		_tweak(s, key, {"variation_amount": 0.6})
+	# Nothing ripens under the snow: both fields are bare furrows, half buried.
+	for key in ["field", "wheat"]:
+		_tweak(s, key, _baked("field", 620.0, {"feather": 30.0, "ragged": 0.6, "relief": 0.9,
+			"tint": Color(1.05, 1.05, 1.1), "saturation": 0.35}))
+		_tweak(s, key, drifts)
+	s.hedge = {"props": _numbered("bush_snow", 4), "scale": [0.38, 0.5], "tint": Color.WHITE}
 	_tweak(s, "trail", {"tint": Color(0.92, 0.92, 0.92), "saturation": 0.25})
 	s.clutter = {"props": _numbered("boulder_snow", 6), "spacing": 140.0,
 		"scale": [0.06, 0.13], "height": 8.0}
@@ -274,6 +287,12 @@ static func _arid(s: ForgeStyle) -> void:
 	_tweak(s, "mountain", {"tint": Color(1.05, 0.9, 0.72), "saturation": 0.35,
 		"prop_tint": Color(1.0, 0.88, 0.74)})
 	_tweak(s, "road", {"tint": Color(0.98, 0.86, 0.7)})
+	_tweak(s, "earth", {"tint": Color(1.02, 0.88, 0.7)})
+	for key in ["cobbles", "street"]:
+		_tweak(s, key, {"tint": Color(1.0, 0.89, 0.72), "variation": _tex("coast_sand_01", "diff"),
+			"variation_amount": 0.4, "variation_patch": 1200.0})
+	_tweak(s, "field", {"tint": Color(1.25, 1.1, 0.9)})
+	s.hedge = {"props": _numbered("bush_dry", 4), "scale": [0.38, 0.5], "tint": Color.WHITE}
 	_tweak(s, "trail", {"tint": Color(0.98, 0.88, 0.72)})
 	s.roof_weather = {"snow": 0.0, "moss": 0.0, "tint": Color(1.06, 0.98, 0.86)}
 	s.grade = {"contrast": 1.08, "saturation": 0.86, "warmth": 0.08, "brightness": 1.02}
@@ -293,6 +312,12 @@ static func _swamp(s: ForgeStyle) -> void:
 		"edge_spacing": 6.0, "edge_reach": [34.0, 8.0], "edge_scale": [0.6, 1.1]})
 	_tweak(s, "river", {"shallow": Color(0.3, 0.36, 0.2), "deep": Color(0.12, 0.16, 0.1), "clarity": 0.35})
 	_tweak(s, "road", {"tint": Color(0.7, 0.66, 0.56), "saturation": 0.35})
+	_tweak(s, "earth", {"tint": Color(0.68, 0.64, 0.52), "saturation": 0.4})
+	for key in ["cobbles", "street"]:
+		_tweak(s, key, {"tint": Color(0.68, 0.7, 0.6)})
+	_tweak(s, "field", {"tint": Color(0.8, 0.8, 0.7)})
+	_tweak(s, "wheat", {"tint": Color(0.82, 0.82, 0.66)})
+	s.hedge["tint"] = Color(0.7, 0.74, 0.6)
 	_tweak(s, "trail", {"tint": Color(0.66, 0.64, 0.52), "saturation": 0.35})
 	s.roof_weather = {"snow": 0.0, "moss": 0.6, "tint": Color(0.84, 0.86, 0.78)}
 	s.grade = {"contrast": 1.04, "saturation": 0.84, "warmth": 0.0, "brightness": 0.96}
@@ -354,6 +379,15 @@ static func semi_realistic() -> ForgeStyle:
 		"trail": _photo("dirt_aerial_02", 420.0, {
 			"tint": Color(0.8, 0.76, 0.64), "saturation": 0.4, "ragged": 1.0}),
 	}
+	# What people make (feature 057).
+	s.terrains["cobbles"] = _baked("cobbles", 440.0, {"tint": Color(0.9, 0.87, 0.8),
+		"feather": 14.0, "ragged": 0.25, "relief": 0.9})
+	s.terrains["street"] = _baked("cobbles", 380.0, {"tint": Color(0.84, 0.8, 0.73), "ragged": 0.4, "relief": 0.9})
+	s.terrains["earth"] = _photo("dirt_aerial_02", 520.0, {"tint": Color(0.9, 0.82, 0.7),
+		"saturation": 0.5, "feather": 60.0, "ragged": 0.9})
+	s.terrains["field"] = _baked("field", 620.0, {"feather": 22.0, "ragged": 0.5, "relief": 0.9})
+	s.terrains["wheat"] = _baked("wheat", 560.0, {"feather": 16.0, "ragged": 0.5, "relief": 0.9})
+	s.hedge = {"props": _numbered("bush", 6), "scale": [0.38, 0.5], "tint": Color(0.86, 0.95, 0.82)}
 	s.bridge = {"wood": Color(0.47, 0.38, 0.28), "plank": 16.0, "reach": 34.0,
 		"height": 22.0}
 	s.roofs = {
