@@ -18,6 +18,7 @@ var fill: Color = Color.GRAY:
 var icon_id: String = "":
 	set(value):
 		icon_id = value
+		_icon = TokenLibrary.texture(icon_id)
 		queue_redraw()
 ## "" for a PC; hostile, neutral or ally for an NPC.
 var attitude: String = "":
@@ -28,6 +29,10 @@ var dead := false:
 	set(value):
 		dead = value
 		queue_redraw()
+
+## Held here, not only while drawing: drawing keeps no reference, and an icon
+## nobody else holds would be freed and show as a plain square.
+var _icon: Texture2D = null
 
 const EDGE_PX := 2.5
 
@@ -61,11 +66,10 @@ func _draw() -> void:
 		box.shadow_color = Color(1, 1, 1, 0.35)
 		box.shadow_size = 2
 	draw_style_box(box, rect)
-	var tex := TokenLibrary.texture(icon_id)
-	if tex != null:
+	if _icon != null:
 		var ink := Color.BLACK if colour.get_luminance() > 0.55 else Color.WHITE
 		var icon_side := side * 0.66
-		draw_texture_rect(tex, Rect2(rect.get_center() - Vector2(icon_side, icon_side) * 0.5,
+		draw_texture_rect(_icon, Rect2(rect.get_center() - Vector2(icon_side, icon_side) * 0.5,
 			Vector2(icon_side, icon_side)), false, ink.lerp(Color(0.35, 0.35, 0.35), 0.5) if dead else ink)
 	if dead:
 		var x := Color(0.1, 0, 0)
